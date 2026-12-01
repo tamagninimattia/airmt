@@ -12,9 +12,10 @@ import * as position from './views/position.js';
 import * as dashboard from './views/dashboard.js';
 import * as closing from './views/closing.js';
 import * as importView from './views/import.js';
+import * as backup from './views/backup.js';
 
 const routes = { dashboard, giornale: journal, budget, partitario: accounts, patrimonio: position,
-                 chiusure: closing, apertura: opening, avvio: setup, impostazioni: settings, importa: importView };
+                 chiusure: closing, apertura: opening, avvio: setup, impostazioni: settings, importa: importView, backup };
 let session = null;
 
 // Senza piano dei conti si parte dall'Avvio; altrimenti dalla Dashboard sugli schermi larghi

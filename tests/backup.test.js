@@ -1,0 +1,45 @@
+// Backup e ripristino: contenuto del file e controlli prima del ripristino (dati di prova inventati)
+import { test, eq, ok } from './runner.js';
+import * as B from '../js/backup-model.js';
+
+const tables = () => ({
+  accounts: [{ id: 'a1', user_id: 'u', name: 'Cassa', type: 'patrimoniale', standard_causale_id: null },
+             { id: 'a2', user_id: 'u', name: 'Spesa', type: 'economico', standard_causale_id: 'c1' }],
+  causali: [{ id: 'c1', user_id: 'u', code: 'COSCAS', kind: 'costo', debit_account_id: null, credit_account_id: 'a1' }],
+  years: [{ user_id: 'u', year: 2027, target: 100, status: 'attivo' }],
+  months: [{ user_id: 'u', year: 2027, month: 1, closed: false }],
+  opening_balances: [{ user_id: 'u', year: 2027, account_id: 'a1', amount: 10 }],
+  entries: [{ id: 'e1', user_id: 'u', entry_date: '2027-01-02', causale_id: 'c1', debit_account_id: 'a2',
+              credit_account_id: 'a1', amount: 5, import_id: null }],
+  favorites: [{ id: 'f1', user_id: 'u', name: 'Spesa', causale_id: 'c1', economic_account_id: 'a2' }]
+});
+
+test('backup: file senza utente, tutte le tabelle', () => {
+  const b = B.buildBackup(tables(), new Date('2027-03-04T10:00:00Z'));
+  eq([b.app, b.version, b.exported_at], ['AirTM', 1, '2027-03-04T10:00:00.000Z']);
+  eq(Object.keys(b.tables), B.BACKUP_TABLES.map((t) => t.name), 'una voce per tabella, anche vuota');
+  ok(Object.values(b.tables).flat().every((r) => !('user_id' in r)), 'niente user_id');
+  eq(b.tables.budget_accounts, [], 'tabella assente = elenco vuoto');
+  eq(B.backupFileName(new Date('2027-03-04T10:00:00Z')), 'airtm-backup-2027-03-04.json');
+  eq(B.backupCounts(b).find((c) => c.name === 'entries').count, 1);
+  eq(B.validateBackup(b), [], 'il backup appena fatto si può ripristinare');
+});
+
+test('backup: controlli prima del ripristino', () => {
+  ok(/non è un backup/.test(B.validateBackup({ foo: 1 })[0]), 'file qualsiasi');
+  ok(/Versione/.test(B.validateBackup({ app: 'AirTM', version: 9, tables: {} })[0]), 'versione futura');
+  const t = tables();
+  t.entries[0].causale_id = 'cX';
+  t.months.push({ year: 2030, month: 1 });
+  const errs = B.validateBackup(B.buildBackup(t)).join(' ');
+  ok(/1 righe di entries puntano a causali/.test(errs), 'causale mancante');
+  ok(/1 righe di months puntano a anni/.test(errs), 'anno mancante');
+});
+
+test('backup: righe da reinserire', () => {
+  const b = B.buildBackup(tables());
+  const acc = B.restoreRows(b, 'accounts', 'me');
+  ok(acc.every((r) => r.user_id === 'me' && r.standard_causale_id === null), 'conti con l\'utente collegato, canale dopo');
+  eq(B.restoreRows(b, 'entries', 'me')[0].user_id, 'me');
+  eq(B.chunks([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);
+});
