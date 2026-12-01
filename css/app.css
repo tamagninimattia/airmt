@@ -451,7 +451,7 @@ table.grid td.a.prov { color: var(--prov); font-style: italic; background: var(-
 /* Dashboard */
 main:has(.dash) { max-width: 76rem; }
 .dash .checks li.info { background: var(--surface-muted); color: var(--muted); }
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); gap: .75rem; margin: .5rem 0 1rem; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); gap: .75rem; margin: .5rem 0 1rem; }
 .tile { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: .8rem 1rem; display: flex; flex-direction: column; gap: .15rem; }
 .tile-label { color: var(--muted); font-size: .86rem; }
 .tile-value { font-size: 1.5rem; font-weight: 600; letter-spacing: -.01em; }
@@ -465,8 +465,14 @@ table.summary caption { caption-side: bottom; text-align: left; padding: .5rem .
 table.summary th[scope=row] { font-weight: 400; text-align: left; }
 table.summary tr.strong th, table.summary tr.strong td { font-weight: 600; }
 table.list td.neg { color: var(--error); }
-.target-form { margin-top: 1rem; }
-.target-form input { width: 10rem; text-align: right; }
+/* Dashboard: residuo imprevisti (mese e anno) e target modificabile */
+.tile-pair { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+.tile-pair span { color: var(--muted); font-size: .86rem; text-transform: capitalize; }
+.tile-pair strong { font-size: 1.15rem; font-weight: 600; }
+.tile-pair.neg strong { color: var(--error); }
+.target-tile .row { flex-wrap: nowrap; align-items: stretch; gap: .4rem; margin-top: .3rem; }
+.target-tile input { flex: 1 1 auto; width: auto; min-width: 0; min-height: 0; padding: .3rem .5rem; text-align: right; font-size: 1.15rem; font-weight: 600; }
+.target-tile button { flex: none; }
 
 /* Grafici */
 .chart-box { position: relative; margin: 0; }
@@ -487,6 +493,7 @@ table.list td.neg { color: var(--error); }
 .chart .bar.actual { fill: var(--c-actual); }
 .chart .bar.budget { fill: var(--c-budget); }
 .chart .delta { fill: var(--muted); font-size: 12px; font-weight: 600; }
+.chart .value { fill: var(--ink); font-size: 12px; font-weight: 600; }
 .chart .delta.over { fill: var(--error); }
 .chart .crosshair { stroke: var(--field-border); stroke-width: 1; }
 .chart .hit { fill: transparent; }

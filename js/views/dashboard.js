@@ -1,11 +1,12 @@
-// Dashboard: avvisi, numeri chiave, riepilogo annuale con il target, due grafici e gli scostamenti principali
+// Dashboard: avvisi, schede di fine anno (patrimonio, liquidità, risultato, imprevisti, target),
+// andamento del patrimonio e budget dei costi per sezione
 import { sb, rows } from '../db.js';
 import { h, say, busy, noYear } from '../ui.js';
 import { loadYear, yearList, pickYear } from '../data.js';
-import { computeActual, computeBudget, suggestAdjustments, variance } from '../engine/year.js';
+import { computeActual, computeBudget, suggestAdjustments, budgetSummary } from '../engine/year.js';
 import { currentMonth, alignmentByMonth } from '../budget-model.js';
-import { comparisonPeriod, summaryColumns, keyFigures, sectionVariances, topVariances, wealthSeries } from '../dashboard-model.js';
-import { lineChart, barChart } from '../charts.js';
+import { yearEndFigures, sectionBudgets, wealthSeries } from '../dashboard-model.js';
+import { lineChart, valueBars } from '../charts.js';
 import { MONTHS, fmtAmount, fmtEuro, parseAmount, isoDate } from '../format.js';
 
 let S = null;
@@ -23,48 +24,32 @@ function compute() {
   const { data } = S;
   S.result = { actual: computeActual(data), budget: computeBudget(data) };
   S.cur = currentMonth(data.months);
-  S.period = comparisonPeriod(data.months);
   S.align = alignmentByMonth(suggestAdjustments(data), S.result.budget.adjustments, S.cur);
 }
 
-const signed = (v) => (v > 0 ? '+' : '') + fmtAmount(v);
-
 function draw() {
-  const { data, result, period } = S;
-  const summary = summaryColumns(data, result, period);
-  const k = keyFigures(data, result, period);
-  const monthName = MONTHS[k.month - 1];
+  const { data, result } = S;
+  const summary = budgetSummary(data, result.budget);
+  const k = yearEndFigures(data, result);
+  const budgetLine = (v) => `budget ${fmtAmount(v)} €`;
 
   S.root.replaceChildren(h('div', { class: 'dash' },
     h('div', { class: 'budget-head' },
       h('h1', null, 'Dashboard ' + data.year),
       S.years.length > 1 && h('nav', { class: 'tabs', 'aria-label': 'Anni' },
         S.years.map((y) => h('a', { href: '#/dashboard/' + y, 'aria-current': y === data.year ? 'page' : null }, y)))),
-    alerts(summary.year),
+    alerts(summary),
     h('div', { class: 'tiles' },
-      tile('Patrimonio a fine ' + monthName, k.patrimonio,
-        `${signed(k.patrimonio - k.patrimonioIniziale)} € da inizio anno · budget ${fmtAmount(k.patrimonioBudget)} €`),
-      tile('Risultato, ' + period.label.replace(/ \(.*\)$/, ''), k.risultato,
-        `budget ${fmtAmount(k.risultatoBudget)} € · scostamento ${signed(variance('ricavo', k.risultatoBudget, k.risultato))} €`,
-        variance('ricavo', k.risultatoBudget, k.risultato) < 0),
-      tile('Liquidità a fine ' + monthName, k.liquidita, `budget ${fmtAmount(k.liquiditaBudget)} €`, k.liquidita < 0),
-      tile('Imprevisti di ' + monthName, k.imprevistiMese,
-        summary.year.targetRaggiungibile ? `quota dei ${summary.year.openMonths} mesi non chiusi` : 'negativi: target non raggiungibile',
-        k.imprevistiMese < 0)),
+      tile('Patrimonio a fine anno', k.patrimonio, budgetLine(k.patrimonioBudget), k.patrimonio < 0),
+      tile('Liquidità a fine anno', k.liquidita, budgetLine(k.liquiditaBudget), k.liquidita < 0),
+      tile('Risultato economico a fine anno', k.risultato, budgetLine(k.risultatoBudget), k.risultato < 0),
+      contingencyTile(k, summary),
+      targetTile(summary)),
     h('div', { class: 'dash-cols' },
-      h('section', { class: 'card', 'aria-labelledby': 'riep-title' },
-        h('h2', { id: 'riep-title' }, 'Riepilogo annuale'),
-        summaryTable(summary),
-        targetForm(summary.year)),
       h('section', { class: 'card' },
         lineChart({ title: 'Andamento del patrimonio', ...wealthChartData(),
-                    caption: 'Saldi a fine mese. Il traguardo è patrimonio iniziale + target.' }))),
-    h('div', { class: 'dash-cols' },
-      h('section', { class: 'card' }, sectionChart()),
-      h('section', { class: 'card', 'aria-labelledby': 'top-title' },
-        h('h2', { id: 'top-title' }, 'Scostamenti principali'),
-        h('p', { class: 'hint' }, 'Le voci più sfavorevoli, ' + period.label + '.'),
-        topTable()))));
+                    caption: 'Saldi a fine mese. Il traguardo è patrimonio iniziale + target.' })),
+      h('section', { class: 'card' }, sectionChart()))));
 }
 
 function wealthChartData() {
@@ -73,29 +58,11 @@ function wealthChartData() {
 }
 
 function sectionChart() {
-  const items = sectionVariances(S.data, S.result, S.period).map((x) => ({ ...x, label: x.section }));
+  const items = sectionBudgets(S.data, S.result).map((x) => ({ label: x.section, value: x.value }));
   if (!items.length) {
-    return h('div', null, h('h2', null, 'Costi per sezione'), h('p', { class: 'muted' }, 'Nessun costo nel periodo.'));
+    return h('div', null, h('h2', null, 'Costi per sezione'), h('p', { class: 'muted' }, 'Nessun costo a budget.'));
   }
-  return barChart({ title: 'Costi per sezione', items,
-                    caption: S.period.label + '. A destra lo scostamento: ▲ dove il consuntivo supera il budget.' });
-}
-
-function topTable() {
-  const items = topVariances(S.data, S.result, S.period);
-  if (!items.length) return h('p', { class: 'muted' }, 'Nessuna voce sfavorevole nel periodo.');
-  return h('div', { class: 'table-wrap' }, h('table', { class: 'list' },
-    h('thead', null, h('tr', null,
-      h('th', { scope: 'col' }, 'Voce'),
-      h('th', { scope: 'col', class: 'num' }, 'Budget'),
-      h('th', { scope: 'col', class: 'num' }, 'Consuntivo'),
-      h('th', { scope: 'col', class: 'num' }, 'Scost.'))),
-    h('tbody', null, items.map((x) => h('tr', null,
-      h('td', null, h('a', { href: '#/budget/' + S.data.year }, x.account.name),
-        h('span', { class: 'muted' }, ' · ' + x.account.kind)),
-      h('td', { class: 'num' }, fmtAmount(x.budget)),
-      h('td', { class: 'num' }, fmtAmount(x.actual)),
-      h('td', { class: 'num neg' }, '▲ ' + signed(x.variance)))))));
+  return valueBars({ title: 'Costi per sezione', items, caption: 'Budget dell\'anno, imprevisti esclusi.' });
 }
 
 function tile(label, value, sub, bad = false) {
@@ -105,8 +72,43 @@ function tile(label, value, sub, bad = false) {
     h('span', { class: 'tile-sub' }, sub));
 }
 
+// Imprevisti: solo budget; il residuo del mese corrente e quello di tutto l'anno (mesi non chiusi)
+function contingencyTile(k, summary) {
+  const line = (label, v) => h('div', { class: 'tile-pair' + (v < 0 ? ' neg' : '') },
+    h('span', null, label), h('strong', null, fmtEuro(v)));
+  return h('div', { class: 'tile' },
+    h('span', { class: 'tile-label' }, 'Residuo imprevisti'),
+    line(MONTHS[k.month - 1], k.imprevistiMese),
+    line('anno', k.imprevistiAnno),
+    !summary.targetRaggiungibile && h('span', { class: 'tile-sub' }, 'negativi: target non raggiungibile'));
+}
+
+function targetTile(year) {
+  const input = h('input', { id: 'target', inputmode: 'decimal', autocomplete: 'off', value: fmtAmount(year.target) });
+  const save = h('button', { type: 'submit', class: 'small' }, 'Salva');
+  const form = h('form', { class: 'tile target-tile' },
+    h('label', { class: 'tile-label', for: 'target' }, 'Target di risparmio annuo (€)'),
+    h('div', { class: 'row' }, input, save));
+  form.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const v = parseAmount(input.value);
+    if (Number.isNaN(v) || v < 0) {
+      say('Target non valido: scrivi un importo positivo, come 10.000.', true);
+      return;
+    }
+    busy(save, 'Salvataggio del target', async () => {
+      await rows(sb.from('years').update({ target: v }).eq('year', S.data.year));
+      S.data.target = v;
+      compute();
+      draw();
+      say('Target salvato: imprevisti ricalcolati.');
+    });
+  });
+  return form;
+}
+
 function alerts(year) {
-  const { result, period } = S;
+  const { result } = S;
   const items = [];
   const months = (s) => s.map((v, m) => (v !== 0 ? MONTHS[m] : null)).filter(Boolean).join(', ');
   if (S.data.status === 'bozza') {
@@ -132,61 +134,5 @@ function alerts(year) {
     }
   }
   if (!items.length) items.push(h('li', { class: 'ok' }, 'Tutto in ordine: target raggiungibile, Var allineate, quadrature a 0.'));
-  if (period.partial) items.push(h('li', { class: 'info' }, 'Nessun mese chiuso: i confronti usano ' + MONTHS[S.cur - 1] + ', che è ancora in corso.'));
   return h('ul', { class: 'checks', role: 'status' }, items);
-}
-
-function summaryTable({ year, budget, actual }) {
-  const { period } = S;
-  const money = (v) => (v == null ? '' : fmtAmount(v));
-  const row = (label, kind, y, b, a, strong = false) => {
-    const v = kind && b != null && a != null ? variance(kind, b, a) : null;
-    return h('tr', { class: strong ? 'strong' : null },
-      h('th', { scope: 'row' }, label),
-      h('td', { class: 'num' }, money(y)),
-      h('td', { class: 'num' }, money(b)),
-      h('td', { class: 'num' }, money(a)),
-      h('td', { class: 'num' + (v != null && v < 0 ? ' neg' : '') }, v == null ? '' : signed(v)));
-  };
-  return h('div', { class: 'table-wrap' }, h('table', { class: 'list summary' },
-    h('caption', { class: 'hint' }, 'Periodo: ' + period.label + '.'),
-    h('thead', null, h('tr', null,
-      h('th', { scope: 'col' }, ''),
-      h('th', { scope: 'col', class: 'num' }, 'Budget anno'),
-      h('th', { scope: 'col', class: 'num', title: period.label }, 'Budget periodo'),
-      h('th', { scope: 'col', class: 'num', title: period.label }, 'Consuntivo'),
-      h('th', { scope: 'col', class: 'num' }, 'Scost.'))),
-    h('tbody', null,
-      row('Ricavi', 'ricavo', year.ricavi, budget.ricavi, actual.ricavi),
-      row('Costi esclusi imprevisti', 'costo', year.costiEsclusi, budget.costiEsclusi, actual.costiEsclusi),
-      row('Risultato lordo', 'ricavo', year.lordo, budget.lordo, actual.lordo, true),
-      row('Target', null, year.target, null, null),
-      row('Spendibile indiviso (imprevisti)', null, year.spendibile, budget.imprevisti, actual.imprevisti),
-      row(`Quota mensile (${year.openMonths} mesi non chiusi)`, null, year.quotaMensile, null, null),
-      row('Costi con imprevisti', 'costo', year.costiConImprevisti, budget.costiConImprevisti, actual.costiConImprevisti),
-      row('Risultato netto', 'ricavo', year.netto, budget.netto, actual.netto, true))));
-}
-
-function targetForm(year) {
-  const input = h('input', { id: 'target', inputmode: 'decimal', autocomplete: 'off', value: fmtAmount(year.target) });
-  const save = h('button', { type: 'submit' }, 'Salva target');
-  const form = h('form', { class: 'target-form' },
-    h('label', { for: 'target' }, 'Target di risparmio annuo (€)'),
-    h('div', { class: 'row' }, input, save));
-  form.addEventListener('submit', (ev) => {
-    ev.preventDefault();
-    const v = parseAmount(input.value);
-    if (Number.isNaN(v) || v < 0) {
-      say('Target non valido: scrivi un importo positivo, come 10.000.', true);
-      return;
-    }
-    busy(save, 'Salvataggio del target', async () => {
-      await rows(sb.from('years').update({ target: v }).eq('year', S.data.year));
-      S.data.target = v;
-      compute();
-      draw();
-      say('Target salvato: imprevisti ricalcolati.');
-    });
-  });
-  return form;
 }

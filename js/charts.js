@@ -1,7 +1,7 @@
 // Due grafici SVG semplici, senza librerie: linee (andamento nel tempo) e barre orizzontali
-// (budget contro consuntivo per categoria). Colori dalla palette validata (blu/arancio:
+// di una sola serie con le etichette dati (budget per categoria). Colori dalla palette validata (blu/arancio:
 // ΔE daltonici 24,7, contrasto ≥ 3:1 sul bianco); il budget è anche tratteggiato nel grafico
-// a linee, così le serie si distinguono senza il colore. Legenda sempre presente, tooltip al passaggio.
+// a linee, così le serie si distinguono senza il colore. Legenda dove ci sono due serie, tooltip al passaggio.
 import { h } from './ui.js';
 import { fmtAmount, MONTHS } from './format.js';
 
@@ -140,49 +140,36 @@ export function lineChart({ title, budget, actual, goal, caption }) {
   return figure;
 }
 
-/**
- * Barre orizzontali budget contro consuntivo per categoria, con lo scostamento a destra.
- * items: [{ label, budget, actual, variance }] — variance < 0 = sfavorevole
- */
-export function barChart({ title, items, caption }) {
-  const max = Math.max(1, ...items.flatMap((i) => [i.budget, i.actual]));
+// Barre orizzontali di una sola serie (es. budget per sezione), con l'importo in fondo a ogni barra.
+// Una serie: niente legenda, il titolo la nomina; tooltip al passaggio come negli altri grafici.
+export function valueBars({ title, items, caption, cls = 'budget', seriesLabel = 'Budget' }) {
+  const max = Math.max(1, ...items.map((i) => i.value));
   const figure = h('figure', { class: 'chart-box' },
-    h('figcaption', null, h('strong', null, title), caption && h('span', { class: 'hint' }, caption)),
-    legend([{ cls: 'actual', label: 'Consuntivo' }, { cls: 'budget', label: 'Budget' }]));
+    h('figcaption', null, h('strong', null, title), caption && h('span', { class: 'hint' }, caption)));
   const tip = tooltip(figure);
 
   responsive(figure, (W) => {
-    const L = W < 420 ? 112 : 150, R = 72, ROW = 38, BAR = 12, GAP = 2, T = 6;
+    const L = W < 420 ? 112 : 150, R = 84, ROW = 28, BAR = 14, T = 4;
     const H = T + items.length * ROW;
     const len = (v) => (Math.max(0, v) * (W - L - R)) / max;
-    // barra con l'estremità dei dati arrotondata (4px) e la base squadrata
-    const bar = (yTop, v, cls) => {
-      const w = len(v);
-      if (w <= 0) return null;
-      const r = Math.min(4, w, BAR / 2);
-      return s('path', { class: 'bar ' + cls,
-        d: `M${L},${yTop} H${L + w - r} Q${L + w},${yTop} ${L + w},${yTop + r} V${yTop + BAR - r} Q${L + w},${yTop + BAR} ${L + w - r},${yTop + BAR} H${L} Z` });
-    };
     const svg = s('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img',
-      'aria-label': title + ': ' + items.map((i) => `${i.label} budget ${whole(i.budget)}, consuntivo ${whole(i.actual)}`).join('; ') },
+      'aria-label': title + ': ' + items.map((i) => `${i.label} ${whole(i.value)}`).join('; ') },
       s('line', { x1: L, x2: L, y1: 0, y2: H, class: 'baseline' }));
 
     items.forEach((i, k) => {
       const top = T + k * ROW;
-      const over = i.variance < 0;
+      const w = len(i.value);
+      const r = Math.min(4, w, BAR / 2);
       const row = s('g', { class: 'bar-row' },
-        s('text', { x: L - 8, y: top + BAR + 4, class: 'label', 'text-anchor': 'end' }, i.label),
-        bar(top, i.budget, 'budget'),
-        bar(top + BAR + GAP, i.actual, 'actual'),
-        i.variance !== 0 && s('text', { x: W - 4, y: top + BAR + 4, 'text-anchor': 'end', class: 'delta' + (over ? ' over' : '') },
-          (over ? '▲ ' : '+') + whole(i.variance)),
-        s('rect', { x: 0, y: top - 4, width: W, height: ROW - 2, class: 'hit' }));
+        s('text', { x: L - 8, y: top + BAR - 2, class: 'label', 'text-anchor': 'end' }, i.label),
+        w > 0 && s('path', { class: 'bar ' + cls,
+          d: `M${L},${top} H${L + w - r} Q${L + w},${top} ${L + w},${top + r} V${top + BAR - r} Q${L + w},${top + BAR} ${L + w - r},${top + BAR} H${L} Z` }),
+        // etichetta dati: subito dopo la barra, nell'inchiostro del testo
+        s('text', { x: L + w + 6, y: top + BAR - 2, class: 'value' }, whole(i.value) + ' €'),
+        s('rect', { x: 0, y: top - 6, width: W, height: ROW, class: 'hit' }));
       row.addEventListener('pointerenter', (ev) => tip.show([
         h('strong', null, i.label),
-        h('div', null, h('span', { class: 'swatch budget' }), 'Budget ', fmtAmount(i.budget), ' €'),
-        h('div', null, h('span', { class: 'swatch actual' }), 'Consuntivo ', fmtAmount(i.actual), ' €'),
-        h('div', null, over ? 'Sforato di ' + fmtAmount(-i.variance) + ' €'
-          : i.variance > 0 ? 'Risparmio ' + fmtAmount(i.variance) + ' €' : 'In linea con il budget')],
+        h('div', null, h('span', { class: 'swatch ' + cls }), seriesLabel + ' ', fmtAmount(i.value), ' €')],
         ev.clientX, ev.clientY));
       row.addEventListener('pointerleave', () => tip.hide());
       svg.append(row);
