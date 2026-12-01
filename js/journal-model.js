@@ -1,5 +1,5 @@
 // Regole del Giornale: funzioni pure, senza DOM né Supabase.
-import { MONTHS } from './format.js';
+import { MONTHS, fmtAmount } from './format.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -169,4 +169,18 @@ export function periodicDates(first, until, step = 1, max = 60) {
     out.push(`${y}-${String(m).padStart(2, '0')}-${String(Math.min(day, last)).padStart(2, '0')}`);
   }
   return out;
+}
+
+// Ricerca nel Giornale: ogni parola cercata deve comparire in voce, conti, causale, note o importo
+// (maiuscole e accenti non contano; l'importo si cerca come 42,50, 42,5 o 42.5).
+const fold = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+export function matchEntry(e, query, { account = () => null, causale = () => null } = {}) {
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const c = causale(e.causale_id);
+  const amount = Number(e.amount).toFixed(2);
+  const text = fold([e.economic_account_name, account(e.debit_account_id)?.name, account(e.credit_account_id)?.name,
+    e.causale_code, c?.code, c?.description, e.note, amount, amount.replace('.', ','),
+    fmtAmount(Number(e.amount)), e.entry_date].join(' | '));
+  return words.every((w) => text.includes(w));
 }

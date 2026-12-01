@@ -187,3 +187,17 @@ test('giornale: date delle registrazioni periodiche', () => {
   eq(J.periodicDates('', '2027-04'), [], 'senza data');
   eq(J.periodicDates('2027-01-01', '2035-12', 1, 24).length, 24, 'al massimo max date');
 });
+
+test('giornale: ricerca delle registrazioni', () => {
+  const e = { causale_id: 'c', causale_code: 'COSCCRED', economic_account_name: 'Ristoranti', note: 'Cena con Luca',
+              debit_account_id: 'r', credit_account_id: 'k', amount: 1042.5, entry_date: '2027-01-14' };
+  const ctx = { account: (id) => ({ r: { name: 'Ristoranti' }, k: { name: 'Carta di credito (corrente)' } })[id],
+                causale: () => ({ code: 'COSCCRED', description: 'Costi su carta di credito' }) };
+  ok(J.matchEntry(e, '', ctx), 'ricerca vuota');
+  ok(J.matchEntry(e, 'luca ristor', ctx), 'più parole, maiuscole');
+  ok(J.matchEntry(e, 'carta', ctx), 'conto o causale');
+  ok(J.matchEntry(e, '1042,5', ctx) && J.matchEntry(e, '1.042,50', ctx) && J.matchEntry(e, '1042.50', ctx), 'importo');
+  ok(J.matchEntry(e, '2027-01', ctx), 'data');
+  ok(!J.matchEntry(e, 'pizza', ctx), 'parola assente');
+  ok(J.matchEntry({ ...e, note: 'caffè' }, 'caffe', ctx), 'accenti');
+});

@@ -124,17 +124,21 @@ function draw() {
   }
 }
 
-// Movimenti reali di tutto l'anno, con saldo progressivo (per i conti economici: totale progressivo)
+// Movimenti reali di tutto l'anno dal più recente, con saldo progressivo (per i conti economici:
+// totale progressivo); in cima il saldo finale, in fondo l'iniziale. L'importo apre la registrazione nel Giornale.
 function ledgerSection() {
   const { data, account } = S;
   const s = sides(account);
   const patrimonial = account.type === 'patrimoniale';
   const { start, lines, end } = accountLedger(data, account.id, { provisional: S.showProv ? S.provisional : [] });
-  const money = (v) => (v ? fmtAmount(v) : '');
   const bal = (v) => (v == null ? h('td') : h('td', { class: 'num' + (v < 0 ? ' neg' : '') }, fmtAmount(v)));
+  const month = (date) => monthParam({ year: data.year, month: +date.slice(5, 7) });
   // la data apre il Giornale del mese del movimento
-  const day = (date) => h('a', { href: '#/giornale/' + monthParam({ year: data.year, month: +date.slice(5, 7) }),
-                               title: 'Apri il mese nel Giornale' }, fmtDay(date));
+  const day = (date) => h('a', { href: '#/giornale/' + month(date), title: 'Apri il mese nel Giornale' }, fmtDay(date));
+  const money = (l, v) => (v
+    ? h('a', { href: '#/giornale/' + month(l.date) + '?modifica=' + encodeURIComponent(l.id),
+               title: 'Apri la registrazione nel Giornale' }, fmtAmount(v))
+    : '');
 
   return h('section', { class: 'ledger', 'aria-labelledby': 'ledger-title' },
     h('div', { class: 'ledger-head' },
@@ -147,13 +151,13 @@ function ledgerSection() {
           h('th', { scope: 'col', class: 'num' }, s.minusLabel),
           h('th', { scope: 'col', class: 'num' }, patrimonial ? 'Saldo' : 'Progressivo'))),
         h('tbody', null,
-          patrimonial && h('tr', { class: 'edge' }, h('td', { colspan: 5 }, 'Saldo iniziale'), bal(start)),
+          h('tr', { class: 'edge' }, h('td', { colspan: 5 }, patrimonial ? 'Saldo finale' : 'Totale dell\'anno'), bal(end)),
           lines.length
-            ? lines.map((l) => h('tr', { class: l.provisional ? 'provisional' : null },
+            ? [...lines].reverse().map((l) => h('tr', { class: l.provisional ? 'provisional' : null },
                 h('td', null, day(l.date)), h('td', null, l.label),
                 h('td', { class: 'muted' }, l.note, l.provisional && h('span', { class: 'badge prov' }, 'provvisorio')),
-                h('td', { class: 'num' }, money(l.plus)),
-                h('td', { class: 'num' }, money(l.minus)), bal(l.balance)))
+                h('td', { class: 'num amt' }, money(l, l.plus)),
+                h('td', { class: 'num amt' }, money(l, l.minus)), bal(l.balance)))
             : h('tr', null, h('td', { colspan: 6, class: 'muted' }, 'Nessun movimento in quest\'anno.')),
-          h('tr', { class: 'edge' }, h('td', { colspan: 5 }, patrimonial ? 'Saldo finale' : 'Totale dell\'anno'), bal(end))))));
+          patrimonial && h('tr', { class: 'edge' }, h('td', { colspan: 5 }, 'Saldo iniziale'), bal(start))))));
 }

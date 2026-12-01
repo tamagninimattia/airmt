@@ -1,6 +1,6 @@
 // Giornale: registrazioni del mese con l'Alert di canale, movimenti provvisori e preferiti.
 // Pensato per il telefono.
-import { sb, rows } from '../db.js';
+import { sb, rows, rowsAll } from '../db.js';
 import { h, say, clearMsg, confirmBox, promptBox } from '../ui.js';
 import * as J from '../journal-model.js';
 import { sortByOrder, groupBy } from '../settings-model.js';
@@ -36,6 +36,7 @@ export async function render(root, { params, query = new URLSearchParams() }) {
     entries: [], list: h('ul', { class: 'entries' }), summary: h('p', { class: 'alert-summary', hidden: true }),
     matured: h('div', { class: 'alert-summary matured', role: 'status', hidden: true }),
     favorites: [], favList: h('div', { class: 'fav-list' }),
+    showAll: loadShowAll(), search: '',
     form: null
   };
 
@@ -53,7 +54,7 @@ export async function render(root, { params, query = new URLSearchParams() }) {
       ctx.matured,
       ctx.form.el,
       ctx.summary,
-      h('h2', null, 'Registrazioni del mese'),
+      listHead(ctx),
       ctx.list),
     h('aside', { class: 'journal-side' },
       h('section', { class: 'card', 'aria-labelledby': 'fav-title' },
@@ -64,7 +65,15 @@ export async function render(root, { params, query = new URLSearchParams() }) {
 
   // arrivo dal "+" del Budget: si compila il form e si toglie la richiesta dall'indirizzo,
   // così ricaricando la pagina non si ricompila (replaceState non fa scattare il router)
-  if ([...query.keys()].length) {
+  if (query.has('modifica')) {
+    // arrivo dal Partitario: si apre in modifica la registrazione cliccata
+    history.replaceState(null, '', '#/giornale/' + J.monthParam(view));
+    const id = query.get('modifica');
+    const e = ctx.entries.find((x) => x.id === id)
+      ?? (await rows(sb.from('entries_enriched').select('*').eq('id', id)))[0];
+    if (e) ctx.form.edit(e);
+    else say('Non trovo la registrazione: forse è stata eliminata.', true);
+  } else if ([...query.keys()].length) {
     history.replaceState(null, '', '#/giornale/' + J.monthParam(view));
     const p = J.prefillFromQuery(query, accounts, causali);
     if (p) ctx.form.applyPrefill(p);
@@ -72,11 +81,43 @@ export async function render(root, { params, query = new URLSearchParams() }) {
   }
 }
 
+// La scelta "tutti i mesi" si ricorda nel browser
+function loadShowAll() {
+  try { return localStorage.getItem('giornale.tutti') === '1'; } catch { return false; }
+}
+function saveShowAll(on) {
+  try { localStorage.setItem('giornale.tutti', on ? '1' : '0'); } catch { /* ignorato */ }
+}
+
+// Intestazione dell'elenco: titolo, interruttore "tutti i mesi" e ricerca
+function listHead(ctx) {
+  const title = h('h2', null);
+  const setTitle = () => { title.textContent = ctx.showAll ? 'Tutte le registrazioni' : 'Registrazioni del mese'; };
+  setTitle();
+  const all = h('input', { type: 'checkbox', class: 'switch', role: 'switch', checked: ctx.showAll });
+  all.addEventListener('change', async () => {
+    ctx.showAll = all.checked;
+    saveShowAll(all.checked);
+    setTitle();
+    await loadEntries(ctx);
+  });
+  const search = h('input', { type: 'search', class: 'entry-search', placeholder: 'Cerca: voce, conto, note, importo…',
+                              'aria-label': 'Cerca una registrazione', autocomplete: 'off' });
+  search.addEventListener('input', () => { ctx.search = search.value; drawList(ctx); });
+  return h('div', { class: 'list-head' },
+    h('div', { class: 'list-title' }, title,
+      h('label', { class: 'check' }, all, ' Tutti i mesi')),
+    search);
+}
+
 async function loadEntries(ctx) {
-  const { from, to } = J.monthBounds(ctx.view.year, ctx.view.month);
-  ctx.entries = await rows(sb.from('entries_enriched').select('*')
-    .gte('entry_date', from).lt('entry_date', to)
-    .order('entry_date', { ascending: false }).order('created_at', { ascending: false }));
+  const ordered = (q) => q.order('entry_date', { ascending: false }).order('created_at', { ascending: false }).order('id');
+  if (ctx.showAll) {
+    ctx.entries = await rowsAll(() => ordered(sb.from('entries_enriched').select('*')));
+  } else {
+    const { from, to } = J.monthBounds(ctx.view.year, ctx.view.month);
+    ctx.entries = await rows(ordered(sb.from('entries_enriched').select('*').gte('entry_date', from).lt('entry_date', to)));
+  }
   drawList(ctx);
 }
 
@@ -84,21 +125,31 @@ const entryTitle = (ctx, e) => e.economic_account_name || ctx.causale(e.causale_
 const entrySign = (e) => (e.causale_kind === 'ricavo' ? '+' : e.causale_kind === 'costo' ? '−' : '');
 
 function drawList(ctx) {
-  const alerts = ctx.entries.filter((e) => e.channel_alert).length;
+  // l'avviso delle Var riguarda sempre il mese in testa, anche quando l'elenco mostra tutti i mesi
+  const month = J.monthParam(ctx.view);
+  const alerts = ctx.entries.filter((e) => e.channel_alert && e.entry_date.startsWith(month)).length;
   ctx.summary.hidden = !alerts;
   ctx.summary.textContent = alerts === 1
     ? '1 registrazione fuori canale o storno questo mese: ricorda le Var +/- nel Budget.'
     : `${alerts} registrazioni fuori canale o storni questo mese: ricorda le Var +/- nel Budget.`;
 
-  if (!ctx.entries.length) {
-    ctx.list.replaceChildren(h('li', { class: 'empty' }, 'Nessuna registrazione in questo mese.'));
+  const list = ctx.entries.filter((e) => J.matchEntry(e, ctx.search, ctx));
+  if (!list.length) {
+    ctx.list.replaceChildren(h('li', { class: 'empty' }, ctx.search.trim() ? 'Nessuna registrazione trovata.'
+      : ctx.showAll ? 'Nessuna registrazione.' : 'Nessuna registrazione in questo mese.'));
     return;
   }
-  ctx.list.replaceChildren(...ctx.entries.map((e) => {
+  // con tutti i mesi, un'intestazione a ogni cambio di mese (l'elenco va dal più recente)
+  let last = null;
+  ctx.list.replaceChildren(...list.flatMap((e) => {
     const title = entryTitle(ctx, e);
     const cls = 'entry ' + e.causale_kind + (e.provisional ? ' provisional' : '') +
       (e.id === ctx.form.editingId() ? ' editing' : '');
-    return h('li', { class: cls },
+    const ym = e.entry_date.slice(0, 7);
+    const head = ctx.showAll && ym !== last
+      ? h('li', { class: 'month-head' }, monthLabel(+ym.slice(0, 4), +ym.slice(5, 7))) : null;
+    last = ym;
+    return [head, h('li', { class: cls },
       h('button', { type: 'button', class: 'entry-open', 'aria-label': 'Modifica ' + title + ' del ' + fmtDay(e.entry_date) +
                       (e.provisional ? ' (provvisorio)' : ''),
                     onclick: () => ctx.form.edit(e) },
@@ -113,7 +164,7 @@ function drawList(ctx) {
       // duplica: stessa registrazione come nuova, da modificare prima di registrare
       h('button', { type: 'button', class: 'entry-dup', title: 'Duplica',
                     'aria-label': 'Duplica ' + title + ' del ' + fmtDay(e.entry_date), onclick: () => ctx.form.duplicate(e) },
-        icon('i-copia')));
+        icon('i-copia')))].filter(Boolean);
   }));
 }
 

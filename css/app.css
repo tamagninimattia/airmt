@@ -257,6 +257,13 @@ dl.totals dd.strong { font-weight: 600; }
 ul.entries { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
 ul.entries li + li { border-top: 1px solid var(--line-soft); }
 ul.entries li.empty { padding: 1rem; color: var(--muted); }
+/* elenco delle registrazioni: titolo con "Tutti i mesi", ricerca, intestazioni di mese */
+.list-head { margin: 1.25rem 0 .6rem; }
+.list-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem 1rem; }
+.list-title h2 { margin: 0; }
+.list-title label.check { margin: 0; }
+.entry-search { margin-top: .55rem; }
+ul.entries li.month-head { padding: .45rem .9rem; background: var(--surface-2); color: var(--muted); font-size: .82rem; font-weight: 600; text-transform: capitalize; }
 ul.entries li.entry { display: flex; align-items: stretch; }
 ul.entries button.entry-open {
   all: unset; box-sizing: border-box; cursor: pointer; flex: 1 1 auto; min-width: 0;
