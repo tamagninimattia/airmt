@@ -332,8 +332,7 @@ function favoriteItem(ctx, f) {
 
 // Senza categorie un solo elenco; con le categorie un riquadro espandibile per ognuna, più "Senza categoria"
 function drawFavorites(ctx) {
-  ctx.favAdd.replaceChildren(ctx.groupsReady
-    ? h('button', { type: 'button', class: 'quiet small', onclick: () => addFavoriteGroup(ctx) }, '+ Categoria') : '');
+  ctx.favAdd.replaceChildren(h('button', { type: 'button', class: 'quiet small', onclick: () => addFavoriteGroup(ctx) }, '+ Categoria'));
   if (!ctx.favorites.length && !ctx.favGroups.length) {
     ctx.favList.replaceChildren(h('p', { class: 'muted' },
       'Nessun preferito. Compila una registrazione e premi la stella ☆ per salvarla qui.'));
@@ -368,6 +367,10 @@ function drawFavorites(ctx) {
 }
 
 async function addFavoriteGroup(ctx) {
+  if (!ctx.groupsReady) {
+    say('Per le categorie dei preferiti esegui una volta migrazione_categorie_preferiti.sql nel SQL Editor di Supabase, poi ricarica la pagina.', true);
+    return;
+  }
   const res = await promptBox({ title: 'Nuova categoria di preferiti', label: 'Nome', ok: 'Crea categoria' });
   if (!res) return;
   clearMsg();
