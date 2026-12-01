@@ -231,6 +231,7 @@ dl.totals dd.strong { font-weight: 600; }
 .journal-cols { display: grid; gap: 1.5rem; }
 .journal-side { display: grid; gap: 1rem; align-content: start; }
 .journal-side .card > p { margin: 0; }
+.journal > .fav-card { margin-bottom: 1rem; }   /* telefono: preferiti sotto il mese, prima del form */
 @media (min-width: 64rem) {
   main:has(.journal-cols) { max-width: 96rem; }
   .journal-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2rem; align-items: start; }

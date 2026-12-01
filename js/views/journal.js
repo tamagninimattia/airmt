@@ -43,22 +43,30 @@ export async function render(root, { params, query = new URLSearchParams() }) {
   const closed = months.some((m) => m.year === view.year && m.month === view.month && m.closed);
   ctx.form = entryForm(ctx);
 
-  // due colonne sugli schermi larghi: a sinistra inserimento e registrazioni, a destra i preferiti
-  root.replaceChildren(h('div', { class: 'journal-cols' },
-    h('div', { class: 'journal' },
-      h('nav', { class: 'month-nav', 'aria-label': 'Mese' },
-        h('a', { href: '#/giornale/' + J.monthParam(J.shiftMonth(view, -1)), 'aria-label': 'Mese precedente' }, '‹'),
-        h('span', null, monthLabel(view.year, view.month), closed && h('span', { class: 'badge muted' }, 'chiuso')),
-        h('a', { href: '#/giornale/' + J.monthParam(J.shiftMonth(view, 1)), 'aria-label': 'Mese successivo' }, '›')),
-      ctx.matured,
-      ctx.form.el,
-      ctx.summary,
-      listHead(ctx),
-      ctx.list),
-    h('aside', { class: 'journal-side' },
-      h('section', { class: 'card', 'aria-labelledby': 'fav-title' },
-        h('div', { class: 'fav-head' }, h('h2', { id: 'fav-title' }, 'Preferiti'), ctx.favAdd),
-        ctx.favList))));
+  // due colonne sugli schermi larghi: a sinistra inserimento e registrazioni, a destra i preferiti;
+  // sul telefono i preferiti stanno sotto il mese, prima del form
+  const favCard = h('section', { class: 'card fav-card', 'aria-labelledby': 'fav-title' },
+    h('div', { class: 'fav-head' }, h('h2', { id: 'fav-title' }, 'Preferiti'), ctx.favAdd),
+    ctx.favList);
+  const side = h('aside', { class: 'journal-side' });
+  const left = h('div', { class: 'journal' },
+    h('nav', { class: 'month-nav', 'aria-label': 'Mese' },
+      h('a', { href: '#/giornale/' + J.monthParam(J.shiftMonth(view, -1)), 'aria-label': 'Mese precedente' }, '‹'),
+      h('span', null, monthLabel(view.year, view.month), closed && h('span', { class: 'badge muted' }, 'chiuso')),
+      h('a', { href: '#/giornale/' + J.monthParam(J.shiftMonth(view, 1)), 'aria-label': 'Mese successivo' }, '›')),
+    ctx.matured,
+    ctx.form.el,
+    ctx.summary,
+    listHead(ctx),
+    ctx.list);
+  root.replaceChildren(h('div', { class: 'journal-cols' }, left, side));
+  const placeFavorites = () => {
+    if (WIDE.matches) side.append(favCard);
+    else left.insertBefore(favCard, ctx.form.el);
+    if (ctx.favLoaded) drawFavorites(ctx);   // aperte/chiuse cambiano tra telefono e schermo largo
+  };
+  placeFavorites();
+  WIDE.onchange = placeFavorites;
 
   await Promise.all([loadEntries(ctx), loadMatured(ctx), loadFavorites(ctx)]);
 
@@ -193,17 +201,24 @@ async function loadFavorites(ctx) {
                                                                   () => { ctx.groupsReady = false; return []; })
   ]);
   ctx.favorites = J.sortFavorites(favorites);
+  ctx.favLoaded = true;
   ctx.favGroups = J.sortFavorites(groups);
   drawFavorites(ctx);
 }
 
-// Categorie chiuse, ricordate nel browser ('' = Senza categoria)
-function loadClosedGroups() {
-  try { return new Set(JSON.parse(localStorage.getItem('preferiti.chiusi')) || []); } catch { return new Set(); }
+// Schermo largo: due colonne, preferiti a destra (stesso limite del CSS)
+const WIDE = window.matchMedia('(min-width: 64rem)');
+
+// Categorie aperte o chiuse, ricordate nel browser ('' = Senza categoria). Sugli schermi larghi si
+// ricordano le chiuse (di base tutte aperte); sul telefono le aperte (di base tutte chiuse).
+const groupStateKey = () => (WIDE.matches ? 'preferiti.chiusi' : 'preferiti.aperti.telefono');
+function loadGroupState() {
+  try { return new Set(JSON.parse(localStorage.getItem(groupStateKey())) || []); } catch { return new Set(); }
 }
-function saveClosedGroups(set) {
-  try { localStorage.setItem('preferiti.chiusi', JSON.stringify([...set])); } catch { /* ignorato */ }
+function saveGroupState(set) {
+  try { localStorage.setItem(groupStateKey(), JSON.stringify([...set])); } catch { /* ignorato */ }
 }
+const isGroupOpen = (set, key) => (WIDE.matches ? !set.has(key) : set.has(key));
 
 // Disposizione a schermo: per ogni elenco la categoria e i preferiti nell'ordine mostrato
 const favLayout = (box) => [...box.querySelectorAll('ul.favs')]
@@ -425,11 +440,11 @@ function drawFavorites(ctx) {
   if (!ctx.favGroups.length) {
     box.append(list(null, grouped[0].items));
   } else {
-    const closed = loadClosedGroups();
+    const state = loadGroupState();
     for (const { group, items } of grouped) {
       const key = group?.id ?? '';
       const color = J.FAVORITE_COLORS.some((c) => c.key === group?.color) ? group.color : null;
-      const details = h('details', { class: 'fav-group' + (color ? ' cat-' + color : ''), 'data-group': key, open: !closed.has(key) },
+      const details = h('details', { class: 'fav-group' + (color ? ' cat-' + color : ''), 'data-group': key, open: isGroupOpen(state, key) },
         h('summary', null,
           group && h('span', { class: 'grp-grip', tabindex: '0', role: 'button', title: 'Trascina per riordinare le categorie',
                                'aria-label': 'Sposta la categoria «' + group.name + '» (frecce per spostare)' }, '⠿'),
@@ -439,9 +454,9 @@ function drawFavorites(ctx) {
             onclick: (ev) => { ev.preventDefault(); ev.stopPropagation(); manageFavoriteGroup(ctx, group); } }, '⋯')),
         list(group?.id, items));
       details.addEventListener('toggle', () => {
-        const set = loadClosedGroups();
-        if (details.open) set.delete(key); else set.add(key);
-        saveClosedGroups(set);
+        const set = loadGroupState();
+        if (details.open === WIDE.matches) set.delete(key); else set.add(key);
+        saveGroupState(set);
       });
       box.append(details);
     }
