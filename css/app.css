@@ -326,6 +326,7 @@ li.fav:hover { border-color: var(--accent); }
 .fav-grip:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 li.fav.dragging { border-color: var(--accent); box-shadow: 0 6px 18px rgb(0 0 0 / .45); opacity: .85; }
 li.fav.dragging .fav-grip { cursor: grabbing; color: var(--accent-text); }
+body.sorting { user-select: none; cursor: grabbing; }
 button.fav-use { all: unset; box-sizing: border-box; cursor: pointer; flex: 1; min-width: 0; padding: .55rem .75rem; min-height: 3.1rem; }
 button.fav-use strong, button.fav-use small { display: block; overflow-wrap: anywhere; }
 button.fav-use strong { font-weight: 600; }

@@ -214,8 +214,9 @@ function makeSortable(ctx, ul) {
     ev.preventDefault();
     const li = grip.closest('li');
     const before = ids().join();
-    grip.setPointerCapture(ev.pointerId);
+    const pointer = ev.pointerId;
     li.classList.add('dragging');
+    document.body.classList.add('sorting');
     // posizioni delle caselle fissate all'inizio: il preferito va nella casella più vicina al puntatore.
     // Con le posizioni ferme lo spostamento non rimbalza e la prima casella si raggiunge da tutta la sua area.
     const slots = [...ul.children].map((x) => {
@@ -224,6 +225,7 @@ function makeSortable(ctx, ul) {
     });
     const scrollY0 = window.scrollY;
     const move = (e) => {
+      if (e.pointerId !== pointer) return;
       const py = e.clientY + window.scrollY - scrollY0;
       let idx = 0;
       slots.forEach((s, i) => {
@@ -232,14 +234,20 @@ function makeSortable(ctx, ul) {
       const others = [...ul.children].filter((x) => x !== li);
       if ([...ul.children].indexOf(li) !== idx) ul.insertBefore(li, others[idx] ?? null);
     };
-    const up = () => {
-      grip.removeEventListener('pointermove', move);
+    // movimento e rilascio si ascoltano sulla pagina: spostando il preferito nell'elenco la maniglia
+    // si stacca e si riattacca, e il browser smetterebbe di mandarle gli eventi (si fermava dopo una casella)
+    const up = (e) => {
+      if (e.pointerId !== pointer) return;
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', up);
+      document.removeEventListener('pointercancel', up);
       li.classList.remove('dragging');
+      document.body.classList.remove('sorting');
       if (ids().join() !== before) saveFavoriteOrder(ctx, ids());
     };
-    grip.addEventListener('pointermove', move);
-    grip.addEventListener('pointerup', up, { once: true });
-    grip.addEventListener('pointercancel', up, { once: true });
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', up);
+    document.addEventListener('pointercancel', up);
   });
   ul.addEventListener('keydown', (ev) => {
     const grip = ev.target.closest('.fav-grip');
