@@ -222,3 +222,11 @@ test('giornale: categorie dei preferiti', () => {
   eq(J.favoriteLayoutChanges([{ groupId: 'g1', ids: ['b', 'a'] }, { groupId: 'g2', ids: ['c'] }, { groupId: null, ids: ['d'] }], favs),
      [{ id: 'b', sort_order: 1, group_id: 'g1' }, { id: 'a', sort_order: 2, group_id: 'g1' }, { id: 'd', sort_order: 1, group_id: null }]);
 });
+
+test('giornale: ordine e colori delle categorie dei preferiti', () => {
+  const groups = [{ id: 'a', sort_order: 1 }, { id: 'b', sort_order: 2 }, { id: 'c', sort_order: 3 }];
+  eq(J.orderChanges(['c', 'a', 'b'], groups), [{ id: 'c', sort_order: 1 }, { id: 'a', sort_order: 2 }, { id: 'b', sort_order: 3 }]);
+  eq(J.orderChanges(['a', 'b', 'c'], groups), [], 'già in ordine');
+  eq(J.FAVORITE_COLORS.length, 8);
+  eq(new Set(J.FAVORITE_COLORS.map((c) => c.key)).size, 8, 'chiavi diverse');
+});

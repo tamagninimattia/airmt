@@ -229,27 +229,73 @@ async function saveFavoriteLayout(ctx, layout) {
   }
 }
 
-// Riordino trascinando la maniglia ⠿ (mouse e dito; da tastiera con le frecce), anche da una categoria
-// all'altra. Le caselle possibili si fissano all'inizio (e dopo ogni cambio di categoria): il preferito va
-// nella più vicina al puntatore, così non rimbalza. Ogni elenco ha anche una casella "in fondo"; le
-// categorie chiuse ricevono il preferito sulla loro intestazione.
-function makeSortable(ctx, box) {
+// Salva il nuovo ordine delle categorie
+async function saveGroupOrder(ctx, ids) {
+  const changes = J.orderChanges(ids, ctx.favGroups);
+  if (!changes.length) return;
+  try {
+    await Promise.all(changes.map((x) => rows(sb.from('favorite_groups').update({ sort_order: x.sort_order }).eq('id', x.id))));
+    for (const x of changes) ctx.favGroups.find((g) => g.id === x.id).sort_order = x.sort_order;
+    ctx.favGroups = J.sortFavorites(ctx.favGroups);
+  } catch (e) {
+    say('Ordine delle categorie non salvato: ' + e.message + '.', true);
+    await loadFavorites(ctx);
+  }
+}
+
+// Trascinamento con il puntatore: dalla maniglia ⠿ parte subito (anche col dito); col mouse anche da
+// tutto il riquadro, ma solo dopo qualche pixel di movimento, così un clic resta un clic. Movimento e
+// rilascio si ascoltano sulla pagina (spostando l'elemento il browser smetterebbe di mandarglieli).
+// start(ev) prepara e restituisce { move(e), end() }.
+function dragFrom(box, ev, start) {
+  const pointer = ev.pointerId;
+  const x0 = ev.clientX, y0 = ev.clientY;
+  let drag = ev.target.closest('.fav-grip, .grp-grip') ? start(ev) : null;
+  if (!drag && ev.pointerType !== 'mouse') return;
+  document.body.classList.add('sorting');
+  const move = (e) => {
+    if (e.pointerId !== pointer) return;
+    if (!drag) {
+      if (Math.hypot(e.clientX - x0, e.clientY - y0) < 6) return;
+      drag = start(ev);
+      box.dataset.dragged = '1';   // il clic che segue il rilascio non deve aprire nulla
+    }
+    drag.move(e);
+  };
+  const up = (e) => {
+    if (e.pointerId !== pointer) return;
+    document.removeEventListener('pointermove', move);
+    document.removeEventListener('pointerup', up);
+    document.removeEventListener('pointercancel', up);
+    document.body.classList.remove('sorting');
+    drag?.end();
+    setTimeout(() => { delete box.dataset.dragged; }, 0);
+  };
+  document.addEventListener('pointermove', move);
+  document.addEventListener('pointerup', up);
+  document.addEventListener('pointercancel', up);
+}
+
+// Casella più vicina al puntatore tra quelle fissate all'inizio: con le posizioni ferme non rimbalza
+const nearest = (slots, e, scrollY0) => {
+  const py = e.clientY + window.scrollY - scrollY0;
+  const dist = (s) => Math.hypot(s.x - e.clientX, s.y - py);
+  return slots.reduce((a, s) => (dist(s) < dist(a) ? s : a));
+};
+const centerOf = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+
+// Preferiti: riordino e cambio di categoria. Ogni elenco ha una casella "in fondo"; le categorie chiuse
+// ricevono il preferito sulla loro intestazione.
+function sortFavoritesIn(ctx, box) {
   const slotsOf = () => {
     const out = [];
     for (const ul of box.querySelectorAll('ul.favs')) {
       const details = ul.closest('details');
-      if (details && !details.open) {
-        const r = details.querySelector('summary').getBoundingClientRect();
-        out.push({ ul, index: Infinity, x: r.left + r.width / 2, y: r.top + r.height / 2 });
-        continue;
-      }
+      if (details && !details.open) { out.push({ ul, index: Infinity, ...centerOf(details.querySelector('summary')) }); continue; }
       const items = [...ul.children];
-      items.forEach((li, index) => {
-        const r = li.getBoundingClientRect();
-        out.push({ ul, index, x: r.left + r.width / 2, y: r.top + r.height / 2 });
-      });
+      items.forEach((li, index) => out.push({ ul, index, ...centerOf(li) }));
       const u = ul.getBoundingClientRect();
-      if (!items.length) { out.push({ ul, index: 0, x: u.left + u.width / 2, y: u.top + u.height / 2 }); continue; }
+      if (!items.length) { out.push({ ul, index: 0, ...centerOf(ul) }); continue; }
       // casella dopo l'ultimo: accanto, se l'ultimo è nella colonna di sinistra, altrimenti sotto
       const r = items.at(-1).getBoundingClientRect();
       const left = r.left - u.left < u.width / 4;
@@ -259,52 +305,87 @@ function makeSortable(ctx, box) {
     }
     return out;
   };
-
-  box.addEventListener('pointerdown', (ev) => {
-    const grip = ev.target.closest('.fav-grip');
-    if (!grip) return;
-    ev.preventDefault();
-    const li = grip.closest('li');
+  return (ev) => {
+    const li = ev.target.closest('li.fav');
     const before = JSON.stringify(favLayout(box));
-    const pointer = ev.pointerId;
     li.classList.add('dragging');
-    document.body.classList.add('sorting');
     let slots = slotsOf();
     let scrollY0 = window.scrollY;
-    const move = (e) => {
-      if (e.pointerId !== pointer) return;
-      const py = e.clientY + window.scrollY - scrollY0;
-      const dist = (s) => Math.hypot(s.x - e.clientX, s.y - py);
-      const best = slots.reduce((a, s) => (dist(s) < dist(a) ? s : a));
-      const others = [...best.ul.children].filter((x) => x !== li);
-      const at = others[Math.min(best.index, others.length)] ?? null;
-      const changedList = li.parentNode !== best.ul;
-      if (changedList || (at !== li.nextSibling && at !== li)) best.ul.insertBefore(li, at);
-      if (changedList) { slots = slotsOf(); scrollY0 = window.scrollY; }
+    return {
+      move(e) {
+        const best = nearest(slots, e, scrollY0);
+        const others = [...best.ul.children].filter((x) => x !== li);
+        const at = others[Math.min(best.index, others.length)] ?? null;
+        const changedList = li.parentNode !== best.ul;
+        if (changedList || (at !== li.nextSibling && at !== li)) best.ul.insertBefore(li, at);
+        if (changedList) { slots = slotsOf(); scrollY0 = window.scrollY; }
+      },
+      end() {
+        li.classList.remove('dragging');
+        const after = favLayout(box);
+        if (JSON.stringify(after) !== before) saveFavoriteLayout(ctx, after);
+      }
     };
-    // movimento e rilascio si ascoltano sulla pagina: spostando il preferito la maniglia si stacca e si
-    // riattacca, e il browser smetterebbe di mandarle gli eventi
-    const up = (e) => {
-      if (e.pointerId !== pointer) return;
-      document.removeEventListener('pointermove', move);
-      document.removeEventListener('pointerup', up);
-      document.removeEventListener('pointercancel', up);
-      li.classList.remove('dragging');
-      document.body.classList.remove('sorting');
-      const after = favLayout(box);
-      if (JSON.stringify(after) !== before) saveFavoriteLayout(ctx, after);
+  };
+}
+
+// Categorie: riordino trascinandone l'intestazione ("Senza categoria" resta sempre in fondo)
+function sortGroupsIn(ctx, box) {
+  return (ev) => {
+    const det = ev.target.closest('details.fav-group');
+    const groups = () => [...box.querySelectorAll('details.fav-group[data-group]:not([data-group=""])')];
+    const last = box.querySelector('details.fav-group[data-group=""]');
+    const before = groups().map((d) => d.dataset.group).join();
+    const slots = groups().map((d, index) => ({ index, ...centerOf(d.querySelector('summary')) }));
+    const scrollY0 = window.scrollY;
+    det.classList.add('dragging');
+    return {
+      move(e) {
+        const best = nearest(slots, e, scrollY0);
+        const others = groups().filter((d) => d !== det);
+        const at = others[best.index] ?? last;
+        if (at !== det.nextSibling && at !== det) box.insertBefore(det, at);
+      },
+      end() {
+        det.classList.remove('dragging');
+        const ids = groups().map((d) => d.dataset.group);
+        if (ids.join() !== before) saveGroupOrder(ctx, ids);
+      }
     };
-    document.addEventListener('pointermove', move);
-    document.addEventListener('pointerup', up);
-    document.addEventListener('pointercancel', up);
+  };
+}
+
+function makeSortable(ctx, box) {
+  const favStart = sortFavoritesIn(ctx, box);
+  const groupStart = sortGroupsIn(ctx, box);
+  box.addEventListener('pointerdown', (ev) => {
+    if (ev.button !== 0 || ev.target.closest('.fav-menu')) return;
+    const li = ev.target.closest('li.fav');
+    const summary = ev.target.closest('details.fav-group[data-group]:not([data-group=""]) > summary');
+    if (!li && !summary) return;
+    if (ev.target.closest('.fav-grip, .grp-grip') || ev.pointerType === 'mouse') ev.preventDefault();
+    dragFrom(box, ev, li ? favStart : groupStart);
   });
+  // dopo un trascinamento il clic di rilascio non compila il form e non apre/chiude la categoria
+  box.addEventListener('click', (ev) => {
+    if (box.dataset.dragged) { ev.preventDefault(); ev.stopPropagation(); }
+  }, true);
 
   box.addEventListener('keydown', (ev) => {
-    const grip = ev.target.closest('.fav-grip');
+    const grip = ev.target.closest('.fav-grip, .grp-grip');
     if (!grip || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(ev.key)) return;
     ev.preventDefault();
-    const li = grip.closest('li');
     const back = ev.key === 'ArrowUp' || ev.key === 'ArrowLeft';
+    if (grip.classList.contains('grp-grip')) {
+      const det = grip.closest('details');
+      const sib = back ? det.previousElementSibling : det.nextElementSibling;
+      if (!sib || sib.dataset.group === '') return;
+      box.insertBefore(det, back ? sib : sib.nextSibling);
+      grip.focus();
+      saveGroupOrder(ctx, [...box.querySelectorAll('details.fav-group[data-group]:not([data-group=""])')].map((d) => d.dataset.group));
+      return;
+    }
+    const li = grip.closest('li');
     const sib = back ? li.previousElementSibling : li.nextElementSibling;
     if (!sib) return;
     li.parentNode.insertBefore(li, back ? sib : sib.nextSibling);
@@ -347,11 +428,14 @@ function drawFavorites(ctx) {
     const closed = loadClosedGroups();
     for (const { group, items } of grouped) {
       const key = group?.id ?? '';
-      const details = h('details', { class: 'fav-group', open: !closed.has(key) },
+      const color = J.FAVORITE_COLORS.some((c) => c.key === group?.color) ? group.color : null;
+      const details = h('details', { class: 'fav-group' + (color ? ' cat-' + color : ''), 'data-group': key, open: !closed.has(key) },
         h('summary', null,
+          group && h('span', { class: 'grp-grip', tabindex: '0', role: 'button', title: 'Trascina per riordinare le categorie',
+                               'aria-label': 'Sposta la categoria «' + group.name + '» (frecce per spostare)' }, '⠿'),
           h('span', { class: 'fav-group-name' }, group ? group.name : 'Senza categoria'),
           h('span', { class: 'fav-group-count' }, String(items.length)),
-          group && h('button', { type: 'button', class: 'fav-menu', 'aria-label': 'Rinomina o elimina la categoria «' + group.name + '»',
+          group && h('button', { type: 'button', class: 'fav-menu', 'aria-label': 'Modifica la categoria «' + group.name + '»',
             onclick: (ev) => { ev.preventDefault(); ev.stopPropagation(); manageFavoriteGroup(ctx, group); } }, '⋯')),
         list(group?.id, items));
       details.addEventListener('toggle', () => {
@@ -366,42 +450,82 @@ function drawFavorites(ctx) {
   ctx.favList.replaceChildren(box);
 }
 
+// Finestra di una categoria: nome e colore (palette dell'app), più "Elimina" per una categoria esistente.
+// Restituisce { name, color }, { remove: true } oppure null.
+function groupDialog({ title, name = '', color = null, ok, canDelete = false }) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v) => { if (done) return; done = true; dlg.close(); dlg.remove(); resolve(v); };
+    const input = h('input', { id: 'grp-name', autocomplete: 'off', maxlength: 40, value: name });
+    const error = h('p', { class: 'form-error', role: 'alert', hidden: true }, 'Scrivi un nome.');
+    const swatch = (key, label) => h('label', { class: 'swatch-pick' + (key ? ' cat-' + key : ' none'), title: label },
+      h('input', { type: 'radio', name: 'grp-color', value: key ?? '', checked: (color ?? null) === key }),
+      h('span', { class: 'swatch-dot', 'aria-hidden': 'true' }), h('span', { class: 'sr-only' }, label));
+    const form = h('form', { method: 'dialog', novalidate: true },
+      h('h2', null, title),
+      h('div', { class: 'field' }, h('label', { for: 'grp-name' }, 'Nome'), input),
+      h('fieldset', { class: 'swatches' }, h('legend', null, 'Colore'),
+        swatch(null, 'Nessun colore'), J.FAVORITE_COLORS.map((c) => swatch(c.key, c.label))),
+      error,
+      h('div', { class: 'actions' },
+        h('button', { type: 'submit' }, ok),
+        h('button', { type: 'button', class: 'quiet', onclick: () => finish(null) }, 'Annulla'),
+        canDelete && h('button', { type: 'button', class: 'danger quiet push', onclick: () => finish({ remove: true }) }, 'Elimina')));
+    form.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      if (!input.value.trim()) { error.hidden = false; input.setAttribute('aria-invalid', 'true'); input.focus(); return; }
+      finish({ name: input.value.trim(), color: form.querySelector('input[name=grp-color]:checked')?.value || null });
+    });
+    const dlg = h('dialog', { class: 'sheet small' }, form);
+    dlg.addEventListener('close', () => finish(null));
+    document.body.append(dlg);
+    dlg.showModal();
+    input.select();
+  });
+}
+
 async function addFavoriteGroup(ctx) {
   if (!ctx.groupsReady) {
     say('Per le categorie dei preferiti esegui una volta migrazione_categorie_preferiti.sql nel SQL Editor di Supabase, poi ricarica la pagina.', true);
     return;
   }
-  const res = await promptBox({ title: 'Nuova categoria di preferiti', label: 'Nome', ok: 'Crea categoria' });
+  const res = await groupDialog({ title: 'Nuova categoria di preferiti', ok: 'Crea categoria' });
   if (!res) return;
   clearMsg();
   try {
-    await rows(sb.from('favorite_groups').insert({ name: res.value, sort_order: J.nextFavoriteOrder(ctx.favGroups) }));
+    const rec = { name: res.name, sort_order: J.nextFavoriteOrder(ctx.favGroups) };
+    if (res.color) rec.color = res.color;
+    await rows(sb.from('favorite_groups').insert(rec));
     await loadFavorites(ctx);
-    say('Categoria «' + res.value + '» creata: trascinaci dentro i preferiti con la maniglia ⠿.');
+    say('Categoria «' + res.name + '» creata: trascinaci dentro i preferiti.');
   } catch (e) {
     say('Categoria non creata: ' + e.message + '. Hai eseguito migrazione_categorie_preferiti.sql?', true);
   }
 }
 
 async function manageFavoriteGroup(ctx, g) {
-  const res = await promptBox({ title: 'Categoria «' + g.name + '»', label: 'Nome', value: g.name, ok: 'Salva nome',
-    alt: { label: 'Elimina', danger: true } });
+  const res = await groupDialog({ title: 'Categoria «' + g.name + '»', name: g.name, color: g.color ?? null,
+    ok: 'Salva', canDelete: true });
   if (!res) return;
   clearMsg();
   try {
-    if (res.alt) {
+    if (res.remove) {
       const ok = await confirmBox({ title: 'Eliminare la categoria?',
         lines: ['«' + g.name + '» sparirà; i suoi preferiti passano in «Senza categoria».'], ok: 'Elimina', danger: true });
       if (!ok) return;
       await rows(sb.from('favorite_groups').delete().eq('id', g.id));
       say('Categoria «' + g.name + '» eliminata.');
-    } else if (res.value !== g.name) {
-      await rows(sb.from('favorite_groups').update({ name: res.value }).eq('id', g.id));
-      say('Categoria rinominata in «' + res.value + '».');
+    } else {
+      const rec = {};
+      if (res.name !== g.name) rec.name = res.name;
+      if ((res.color ?? null) !== (g.color ?? null)) rec.color = res.color;
+      if (!Object.keys(rec).length) return;
+      await rows(sb.from('favorite_groups').update(rec).eq('id', g.id));
+      say('Categoria «' + res.name + '» aggiornata.');
     }
     await loadFavorites(ctx);
   } catch (e) {
-    say('Categoria non aggiornata: ' + e.message + '.', true);
+    say('Categoria non aggiornata: ' + e.message + (/color/.test(e.message) ? '. Esegui l\'ultima versione di migrazione_categorie_preferiti.sql' : '') + '.', true);
   }
 }
 

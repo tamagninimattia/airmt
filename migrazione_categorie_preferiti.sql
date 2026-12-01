@@ -18,6 +18,8 @@ create table if not exists favorite_groups (
 );
 create index if not exists favorite_groups_user_idx on favorite_groups (user_id);
 alter table favorites add column if not exists group_id uuid references favorite_groups(id) on delete set null;
+-- colore della categoria (chiave della palette dell'app: blu, arancio, acqua, giallo, magenta, verde, viola, rosso)
+alter table favorite_groups add column if not exists color text;
 
 alter table favorite_groups enable row level security;
 drop policy if exists "own rows" on favorite_groups;

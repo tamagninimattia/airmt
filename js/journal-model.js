@@ -223,3 +223,18 @@ export function favoriteLayoutChanges(layout, favorites) {
   }
   return out;
 }
+
+// Colori delle categorie dei preferiti: gli 8 toni della palette di riferimento (versione per fondo scuro).
+// Il nome resta sempre scritto: il colore aiuta a riconoscerle, non le identifica da solo.
+export const FAVORITE_COLORS = [
+  { key: 'blu', label: 'Blu' }, { key: 'arancio', label: 'Arancio' }, { key: 'acqua', label: 'Acqua' },
+  { key: 'giallo', label: 'Giallo' }, { key: 'magenta', label: 'Magenta' }, { key: 'verde', label: 'Verde' },
+  { key: 'viola', label: 'Viola' }, { key: 'rosso', label: 'Rosso' }
+];
+
+// Nuovo ordine (1, 2, 3, …) di un elenco riordinato: solo le righe in cui sort_order cambia
+export function orderChanges(orderedIds, list) {
+  const byId = new Map(list.map((x) => [x.id, x]));
+  return orderedIds.map((id, i) => ({ id, sort_order: i + 1 }))
+    .filter((x) => byId.has(x.id) && Number(byId.get(x.id).sort_order) !== x.sort_order);
+}
