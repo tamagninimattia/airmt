@@ -47,7 +47,7 @@ function draw() {
   const { data, month } = S;
   S.root.replaceChildren(h('div', { class: 'dash' },
     h('div', { class: 'budget-head' },
-      h('h1', null, 'Chiusure ' + data.year),
+      h('h1', null, 'Chiusure'),
       S.years.length > 1 && h('nav', { class: 'tabs', 'aria-label': 'Anni' },
         S.years.map((y) => h('a', { href: href(y, month), 'aria-current': y === data.year ? 'page' : null }, y)))),
     h('nav', { class: 'month-strip', 'aria-label': 'Mesi' },

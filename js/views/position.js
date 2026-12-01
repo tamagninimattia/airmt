@@ -58,7 +58,7 @@ function draw() {
 
   S.root.replaceChildren(h('div', { class: 'budget' },
     h('div', { class: 'budget-head' },
-      h('h1', null, 'Situazione patrimoniale ' + data.year),
+      h('h1', null, 'Situazione patrimoniale'),
       S.years.length > 1 && h('nav', { class: 'tabs', 'aria-label': 'Anni' },
         S.years.map((y) => h('a', { href: '#/patrimonio/' + y, 'aria-current': y === data.year ? 'page' : null }, y))),
       h('div', { class: 'head-checks' },

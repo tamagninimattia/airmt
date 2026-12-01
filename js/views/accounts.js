@@ -107,7 +107,7 @@ function draw() {
 
   S.root.replaceChildren(h('div', { class: 'budget' },
     h('div', { class: 'budget-head' },
-      h('h1', null, 'Partitario ' + data.year),
+      h('h1', null, 'Partitario'),
       S.years.length > 1 && h('nav', { class: 'tabs', 'aria-label': 'Anni' },
         S.years.map((y) => h('a', { href: href(y, account), 'aria-current': y === data.year ? 'page' : null }, y))),
       picker,

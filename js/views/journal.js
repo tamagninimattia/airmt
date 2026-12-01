@@ -46,7 +46,6 @@ export async function render(root, { params, query = new URLSearchParams() }) {
   // due colonne sugli schermi larghi: a sinistra inserimento e registrazioni, a destra i preferiti
   root.replaceChildren(h('div', { class: 'journal-cols' },
     h('div', { class: 'journal' },
-      h('h1', null, 'Giornale'),
       h('nav', { class: 'month-nav', 'aria-label': 'Mese' },
         h('a', { href: '#/giornale/' + J.monthParam(J.shiftMonth(view, -1)), 'aria-label': 'Mese precedente' }, '‹'),
         h('span', null, monthLabel(view.year, view.month), closed && h('span', { class: 'badge muted' }, 'chiuso')),

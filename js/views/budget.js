@@ -100,7 +100,7 @@ function draw() {
 
   S.root.replaceChildren(h('div', { class: 'budget' },
     h('div', { class: 'budget-head' },
-      h('h1', null, 'Budget ' + S.data.year),
+      h('h1', null, 'Budget'),
       S.years.length > 1 && h('nav', { class: 'tabs', 'aria-label': 'Anni' },
         S.years.map((y) => h('a', { href: '#/budget/' + y, 'aria-current': y === S.data.year ? 'page' : null }, y))),
       h('div', { class: 'head-checks' },

@@ -35,7 +35,7 @@ function draw() {
 
   S.root.replaceChildren(h('div', { class: 'dash' },
     h('div', { class: 'budget-head' },
-      h('h1', null, 'Dashboard ' + data.year),
+      h('h1', null, 'Dashboard'),
       S.years.length > 1 && h('nav', { class: 'tabs', 'aria-label': 'Anni' },
         S.years.map((y) => h('a', { href: '#/dashboard/' + y, 'aria-current': y === data.year ? 'page' : null }, y)))),
     alerts(summary),
