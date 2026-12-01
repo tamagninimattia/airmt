@@ -40,9 +40,9 @@ function draw() {
         S.years.map((y) => h('a', { href: '#/dashboard/' + y, 'aria-current': y === data.year ? 'page' : null }, y)))),
     alerts(summary),
     h('div', { class: 'tiles' },
-      tile('Patrimonio a fine anno', k.patrimonio, budgetLine(k.patrimonioBudget), k.patrimonio < 0),
-      tile('Liquidità a fine anno', k.liquidita, budgetLine(k.liquiditaBudget), k.liquidita < 0),
-      tile('Risultato economico a fine anno', k.risultato, budgetLine(k.risultatoBudget), k.risultato < 0),
+      tile('Patrimonio finale', k.patrimonio, budgetLine(k.patrimonioBudget), k.patrimonio < 0),
+      tile('Liquidità finale', k.liquidita, budgetLine(k.liquiditaBudget), k.liquidita < 0),
+      tile('Risultato economico finale', k.risultato, budgetLine(k.risultatoBudget), k.risultato < 0),
       contingencyTile(k, summary),
       targetTile(summary)),
     h('div', { class: 'dash-cols' },
@@ -87,7 +87,7 @@ function targetTile(year) {
   const input = h('input', { id: 'target', inputmode: 'decimal', autocomplete: 'off', value: fmtAmount(year.target) });
   const save = h('button', { type: 'submit', class: 'small' }, 'Salva');
   const form = h('form', { class: 'tile target-tile' },
-    h('label', { class: 'tile-label', for: 'target' }, 'Target di risparmio annuo (€)'),
+    h('label', { class: 'tile-label', for: 'target' }, 'Target di risparmio annuo'),
     h('div', { class: 'row' }, input, save));
   form.addEventListener('submit', (ev) => {
     ev.preventDefault();
