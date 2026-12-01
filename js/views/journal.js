@@ -187,8 +187,64 @@ async function loadMatured(ctx) {
 // --- Preferiti ---
 
 async function loadFavorites(ctx) {
-  ctx.favorites = await rows(sb.from('favorites').select('*').order('name'));
+  ctx.favorites = J.sortFavorites(await rows(sb.from('favorites').select('*').order('name')));
   drawFavorites(ctx);
+}
+
+// Salva il nuovo ordine dei preferiti dopo un trascinamento (solo le righe che cambiano)
+async function saveFavoriteOrder(ctx, ids) {
+  const changes = J.favoriteOrderChanges(ids, ctx.favorites);
+  if (!changes.length) return;
+  try {
+    await Promise.all(changes.map((x) => rows(sb.from('favorites').update({ sort_order: x.sort_order }).eq('id', x.id))));
+    for (const x of changes) ctx.favorites.find((f) => f.id === x.id).sort_order = x.sort_order;
+    ctx.favorites = J.sortFavorites(ctx.favorites);
+  } catch (e) {
+    say('Ordine dei preferiti non salvato: ' + e.message + '. Hai eseguito migrazione_ordine_preferiti.sql?', true);
+    await loadFavorites(ctx);
+  }
+}
+
+// Riordino trascinando la maniglia ⠿ (mouse e dito con i pointer event; da tastiera con le frecce).
+// Durante il trascinamento il preferito si sposta nell'elenco sotto il puntatore; al rilascio si salva.
+function makeSortable(ctx, ul) {
+  const ids = () => [...ul.children].map((li) => li.dataset.id);
+  ul.addEventListener('pointerdown', (ev) => {
+    const grip = ev.target.closest('.fav-grip');
+    if (!grip) return;
+    ev.preventDefault();
+    const li = grip.closest('li');
+    const before = ids().join();
+    grip.setPointerCapture(ev.pointerId);
+    li.classList.add('dragging');
+    const move = (e) => {
+      const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('li.fav');
+      if (!over || over === li || over.parentNode !== ul) return;
+      const r = over.getBoundingClientRect();
+      const after = e.clientY > r.bottom - r.height / 2 || (e.clientY >= r.top && e.clientX > r.left + r.width / 2);
+      ul.insertBefore(li, after ? over.nextSibling : over);
+    };
+    const up = () => {
+      grip.removeEventListener('pointermove', move);
+      li.classList.remove('dragging');
+      if (ids().join() !== before) saveFavoriteOrder(ctx, ids());
+    };
+    grip.addEventListener('pointermove', move);
+    grip.addEventListener('pointerup', up, { once: true });
+    grip.addEventListener('pointercancel', up, { once: true });
+  });
+  ul.addEventListener('keydown', (ev) => {
+    const grip = ev.target.closest('.fav-grip');
+    if (!grip || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(ev.key)) return;
+    ev.preventDefault();
+    const li = grip.closest('li');
+    const back = ev.key === 'ArrowUp' || ev.key === 'ArrowLeft';
+    const sib = back ? li.previousElementSibling : li.nextElementSibling;
+    if (!sib) return;
+    ul.insertBefore(li, back ? sib : sib.nextSibling);
+    grip.focus();
+    saveFavoriteOrder(ctx, ids());
+  });
 }
 
 function favoriteDetail(ctx, f) {
@@ -202,13 +258,17 @@ function drawFavorites(ctx) {
       'Nessun preferito. Compila una registrazione e premi la stella ☆ per salvarla qui.'));
     return;
   }
-  ctx.favList.replaceChildren(h('ul', { class: 'favs' }, ctx.favorites.map((f) => h('li', { class: 'fav' },
+  const ul = h('ul', { class: 'favs' }, ctx.favorites.map((f) => h('li', { class: 'fav', 'data-id': f.id },
+    h('span', { class: 'fav-grip', tabindex: '0', role: 'button', title: 'Trascina per riordinare',
+                'aria-label': 'Sposta «' + f.name + '» (frecce per spostare)' }, '⠿'),
     h('button', { type: 'button', class: 'fav-use', title: 'Compila la registrazione con «' + f.name + '»',
                   onclick: () => ctx.form.applyFavorite(f) },
       h('strong', null, f.name),
       h('small', null, favoriteDetail(ctx, f))),
     h('button', { type: 'button', class: 'fav-menu', 'aria-label': 'Rinomina o elimina «' + f.name + '»',
-                  onclick: () => manageFavorite(ctx, f) }, '⋯')))));
+                  onclick: () => manageFavorite(ctx, f) }, '⋯'))));
+  makeSortable(ctx, ul);
+  ctx.favList.replaceChildren(ul);
 }
 
 async function manageFavorite(ctx, f) {
@@ -418,7 +478,10 @@ function entryForm(ctx) {
       label: 'Nome', value: J.favoriteName(c, a), ok: 'Salva preferito' });
     if (!res) return;
     try {
-      await rows(sb.from('favorites').insert(J.buildFavorite(res.value, c, a?.id, value, note.value)));
+      const rec = J.buildFavorite(res.value, c, a?.id, value, note.value);
+      // in fondo all'elenco (se la colonna dell'ordine c'è: migrazione_ordine_preferiti.sql)
+      if (ctx.favorites.some((f) => 'sort_order' in f)) rec.sort_order = J.nextFavoriteOrder(ctx.favorites);
+      await rows(sb.from('favorites').insert(rec));
       await loadFavorites(ctx);
       say('Preferito «' + res.value + '» salvato.');
     } catch (e) {

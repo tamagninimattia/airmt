@@ -201,3 +201,13 @@ test('giornale: ricerca delle registrazioni', () => {
   ok(!J.matchEntry(e, 'pizza', ctx), 'parola assente');
   ok(J.matchEntry({ ...e, note: 'caffè' }, 'caffe', ctx), 'accenti');
 });
+
+test('giornale: ordine dei preferiti', () => {
+  const favs = [{ id: 'a', name: 'Zeta', sort_order: 0 }, { id: 'b', name: 'Alfa', sort_order: 0 },
+                { id: 'c', name: 'Beta', sort_order: 2 }];
+  eq(J.sortFavorites(favs).map((f) => f.id), ['b', 'a', 'c'], 'a parità alfabetico, poi sort_order');
+  eq(J.favoriteOrderChanges(['c', 'b', 'a'], favs), [{ id: 'c', sort_order: 1 }, { id: 'b', sort_order: 2 }, { id: 'a', sort_order: 3 }]);
+  eq(J.favoriteOrderChanges(['b', 'c'], [{ id: 'b', sort_order: 1 }, { id: 'c', sort_order: 2 }]), [], 'già in ordine');
+  eq(J.nextFavoriteOrder(favs), 3, 'in fondo');
+  eq(J.nextFavoriteOrder([]), 1);
+});

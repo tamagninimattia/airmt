@@ -174,6 +174,8 @@ create table if not exists favorites (
   note                text,
   created_at          timestamptz not null default now()
 );
+-- ordine scelto trascinando i preferiti (a parità, ordine alfabetico)
+alter table favorites add column if not exists sort_order int not null default 0;
 create index if not exists favorites_user_idx on favorites (user_id);
 
 -- Importazioni del Giornale da Excel: ogni caricamento ha una riga qui e le sue registrazioni

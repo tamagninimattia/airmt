@@ -184,3 +184,20 @@ export function matchEntry(e, query, { account = () => null, causale = () => nul
     fmtAmount(Number(e.amount)), e.entry_date].join(' | '));
   return words.every((w) => text.includes(w));
 }
+
+// Preferiti nell'ordine scelto trascinandoli (sort_order); a parità, in ordine alfabetico
+export function sortFavorites(list) {
+  return [...list].sort((a, b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0)
+    || String(a.name).localeCompare(String(b.name), 'it'));
+}
+
+// Dopo un trascinamento: le righe da aggiornare perché sort_order segua il nuovo ordine (1, 2, 3, …)
+export function favoriteOrderChanges(orderedIds, favorites) {
+  const byId = new Map(favorites.map((f) => [f.id, f]));
+  return orderedIds.map((id, i) => ({ id, sort_order: i + 1 }))
+    .filter((x) => byId.has(x.id) && Number(byId.get(x.id).sort_order) !== x.sort_order);
+}
+
+// Un preferito nuovo va in fondo all'elenco
+export const nextFavoriteOrder = (favorites) =>
+  favorites.reduce((m, f) => Math.max(m, Number(f.sort_order) || 0), 0) + 1;
