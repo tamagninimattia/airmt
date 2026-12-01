@@ -125,11 +125,7 @@ export async function render(root, { session, params }) {
     h('h1', null, 'Apertura anno'),
     years.length > 1 && h('nav', { class: 'tabs', 'aria-label': 'Anni' },
       years.map((y) => h('a', { href: '#/apertura/' + y.year, 'aria-current': y.year === year ? 'page' : null }, y.year))),
-    h('p', { class: 'lede' },
-      'Anno ' + year + ' ' + STATUS[chosen.status] + '. ',
-      editable
-        ? 'I saldi sono naturali: un debito si scrive positivo. Quando sono giusti, attiva l\'anno.'
-        : 'I saldi iniziali sono bloccati. Per correggerli riporta l\'anno in bozza.'),
+    h('p', { class: 'lede' }, 'Anno ' + year + ' ' + STATUS[chosen.status] + '.'),
     form,
     next && h('div', { class: 'actions status' }, statusBtn, statusHint)));
   refresh();

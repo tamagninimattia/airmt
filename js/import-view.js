@@ -112,8 +112,8 @@ export function importCard(ctx, onDone) {
   loadImports();
   return h('section', { class: 'card import-card', 'aria-labelledby': 'imp-title' },
     h('h2', { id: 'imp-title' }, 'Carica un file'),
-    h('p', { class: 'hint' }, 'Una riga per registrazione: Data, Da (da dove escono i soldi), A (dove vanno), Importo, Note. ',
-      h('a', { href: 'data:text/csv;charset=utf-8,' + encodeURIComponent(TEMPLATE), download: 'modello-giornale.csv' }, 'Scarica il modello'), '.'),
+    h('p', { class: 'hint' },
+      h('a', { href: 'data:text/csv;charset=utf-8,' + encodeURIComponent(TEMPLATE), download: 'modello-giornale.csv' }, 'Scarica il modello')),
     drop, picker,
     h('h3', null, 'Importazioni fatte'),
     list);

@@ -22,7 +22,6 @@ export async function render(root, { params }) {
   state.body = h('div');
   root.replaceChildren(
     h('h1', null, 'Impostazioni'),
-    h('p', { class: 'lede' }, 'Aggiungi, modifica o elimina conti e causali. Il Budget, il Giornale e le schede conto si aggiornano di conseguenza.'),
     h('nav', { class: 'tabs', 'aria-label': 'Sezioni delle impostazioni' },
       TABS.map((t) => h('a', { href: '#/impostazioni/' + t.id,
                                'aria-current': t.id === state.tab ? 'page' : null }, t.label))),

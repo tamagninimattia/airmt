@@ -58,8 +58,7 @@ function draw() {
         targetForm(summary.year)),
       h('section', { class: 'card' },
         lineChart({ title: 'Andamento del patrimonio', ...wealthChartData(),
-                    caption: 'Saldi a fine mese. Il traguardo è patrimonio iniziale + target.' }),
-        h('p', { class: 'hint' }, h('a', { href: '#/patrimonio/' + data.year }, 'Apri la situazione patrimoniale'), ' per i valori mese per mese.'))),
+                    caption: 'Saldi a fine mese. Il traguardo è patrimonio iniziale + target.' }))),
     h('div', { class: 'dash-cols' },
       h('section', { class: 'card' }, sectionChart()),
       h('section', { class: 'card', 'aria-labelledby': 'top-title' },
@@ -173,8 +172,7 @@ function targetForm(year) {
   const save = h('button', { type: 'submit' }, 'Salva target');
   const form = h('form', { class: 'target-form' },
     h('label', { for: 'target' }, 'Target di risparmio annuo (€)'),
-    h('div', { class: 'row' }, input, save),
-    h('p', { class: 'hint' }, 'Cambiando il target gli imprevisti si ricalcolano sui mesi non chiusi.'));
+    h('div', { class: 'row' }, input, save));
   form.addEventListener('submit', (ev) => {
     ev.preventDefault();
     const v = parseAmount(input.value);

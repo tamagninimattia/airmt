@@ -107,8 +107,6 @@ function draw() {
         h('label', { class: 'check' }, showZero, ' Mostra anche le righe a zero'),
         h('label', { class: 'check' }, prov, ` Mostra i movimenti provvisori (${S.provisional.length})`))),
     S.status,
-    S.showProv && h('p', { class: 'hint prov-hint' }, 'Il Progr. in lilla comprende movimenti provvisori: è una previsione, non entra in Var, controlli, Dashboard e Chiusure.'),
-    h('p', { class: 'hint' }, 'Clicca un mese per esploderlo. Scrivi nelle celle per cambiare il budget: si salva da solo, Invio passa alla riga sotto. Con ⋯ copi un importo su tutti i mesi o dividi il totale annuo. Trascina il bordo destro di «Voce» per allargare la colonna.'),
     h('div', { class: 'grid-wrap' }, table)));
 
   update();

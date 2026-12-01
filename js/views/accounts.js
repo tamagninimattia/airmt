@@ -139,7 +139,6 @@ function ledgerSection() {
   return h('section', { class: 'ledger', 'aria-labelledby': 'ledger-title' },
     h('div', { class: 'ledger-head' },
       h('h2', { id: 'ledger-title' }, 'Movimenti del ' + data.year)),
-    S.showProv && h('p', { class: 'hint' }, 'I provvisori sono in lilla: non contano nei saldi, che restano quelli delle registrazioni confermate.'),
     h('div', { class: 'table-wrap ledger-wrap' },
       h('table', { class: 'list' },
         h('thead', null, h('tr', null,

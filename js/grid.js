@@ -104,7 +104,8 @@ export const budgetReached = (row, b, a) => Boolean(b && cellVariance(row, b, a)
 // Griglia in sola lettura. rows: { key, type, label, code?, href?, kind?, budget, actual?, total, negRed?, badge?, calc? }
 // calc: budget calcolato dall'app, nome in corsivo con la spiegazione passandoci sopra
 // type: 'head' | 'sub' | 'line' | 'total' | 'check'
-export function readGrid({ rows, expanded, cur, closed, onToggle, label }) {
+// marks: Map key -> [12 mesi + totale] delle celle Progr. che comprendono movimenti provvisori (in lilla)
+export function readGrid({ rows, expanded, cur, closed, onToggle, label, marks = null }) {
   const ncols = columnCount(expanded);
   const body = rows.map((row) => {
     if (row.type === 'head' || row.type === 'sub') {
@@ -122,7 +123,7 @@ export function readGrid({ rows, expanded, cur, closed, onToggle, label }) {
       cells.push(td);
       if (expanded.has(m)) {
         const a = row.actual?.[m] ?? null;
-        const ta = h('td', { class: 'num a' + (m + 1 > cur ? ' future' : '') });
+        const ta = h('td', { class: 'num a' + (m + 1 > cur ? ' future' : '') + (marks?.get(row.key)?.[m] ? ' prov' : '') });
         const ts = h('td', { class: 'num s' });
         setNum(ta, a, row);
         setNum(ts, cellVariance(row, b, a), row, { scost: true });
@@ -131,7 +132,7 @@ export function readGrid({ rows, expanded, cur, closed, onToggle, label }) {
     }
     const tb = rowTotal(row, row.budget);
     const ta = rowTotal(row, row.actual);
-    const tds = [h('td', { class: 'num mstart tot' }), h('td', { class: 'num a tot' }), h('td', { class: 'num s tot' })];
+    const tds = [h('td', { class: 'num mstart tot' }), h('td', { class: 'num a tot' + (marks?.get(row.key)?.[12] ? ' prov' : '') }), h('td', { class: 'num s tot' })];
     setNum(tds[0], tb, row);
     setNum(tds[1], ta, row);
     setNum(tds[2], cellVariance(row, tb, ta), row, { scost: true });

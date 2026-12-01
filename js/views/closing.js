@@ -88,9 +88,6 @@ function reconciliationCard() {
   fill.addEventListener('click', () => fillReconciliations(fill, list));
   return [
     h('h2', { id: 'rec-title' }, 'Riconciliazione di ' + MONTHS[month - 1]),
-    h('p', { class: 'hint' }, 'Scrivi il saldo reale a fine mese (estratto conto, app della banca, contanti contati): ' +
-      'lo confronto con il saldo calcolato dalle registrazioni. Lascia vuoto per i conti che non controlli. ' +
-      'Se i saldi calcolati sono giusti, «Usa i saldi calcolati» li copia nei conti ancora vuoti.'),
     h('div', { class: 'actions tight' }, fill),
     h('div', { class: 'table-wrap' }, h('table', { class: 'list rec' },
       h('thead', null, h('tr', null,
@@ -206,8 +203,8 @@ function closeCard() {
   return [
     h('h2', { id: 'close-title' }, 'Chiusura di ' + name),
     h('p', { class: 'lede-small' }, closed
-      ? `Mese chiuso${row.closed_at ? ' il ' + new Date(row.closed_at).toLocaleDateString('it-IT') : ''}. Si può riaprire.`
-      : 'Mese aperto. Prima di chiuderlo allinea il budget del mese al consuntivo, qui sotto o con le frecce ← del Budget.'),
+      ? `Mese chiuso${row.closed_at ? ' il ' + new Date(row.closed_at).toLocaleDateString('it-IT') : ''}.`
+      : 'Mese aperto.'),
     h('ul', { class: 'checklist' },
       item(!c.budgetDiffs.length, c.budgetDiffs.length
         ? `${c.budgetDiffs.length} voci con budget diverso dal consuntivo`
