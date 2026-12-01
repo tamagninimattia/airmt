@@ -316,7 +316,8 @@ button.link { all: unset; cursor: pointer; color: var(--warn-ink); text-decorati
 button.link:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 /* Preferiti: pulsanti che compilano il form, con il menu ⋯ per rinominare o eliminare */
-ul.favs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr)); gap: .5rem; }
+/* preferiti su due colonne, testo intero (va a capo invece di troncarsi) */
+ul.favs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
 li.fav { display: flex; background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 li.fav:hover { border-color: var(--accent); }
 /* maniglia per riordinare i preferiti trascinandoli */
@@ -326,7 +327,7 @@ li.fav:hover { border-color: var(--accent); }
 li.fav.dragging { border-color: var(--accent); box-shadow: 0 6px 18px rgb(0 0 0 / .45); opacity: .85; }
 li.fav.dragging .fav-grip { cursor: grabbing; color: var(--accent-text); }
 button.fav-use { all: unset; box-sizing: border-box; cursor: pointer; flex: 1; min-width: 0; padding: .55rem .75rem; min-height: 3.1rem; }
-button.fav-use strong, button.fav-use small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.fav-use strong, button.fav-use small { display: block; overflow-wrap: anywhere; }
 button.fav-use strong { font-weight: 600; }
 button.fav-use small { color: var(--muted); font-size: .82rem; }
 button.fav-menu { all: unset; cursor: pointer; padding: 0 .8rem; color: var(--muted); font-weight: 600; }
