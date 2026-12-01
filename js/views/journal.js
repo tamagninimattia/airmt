@@ -216,12 +216,21 @@ function makeSortable(ctx, ul) {
     const before = ids().join();
     grip.setPointerCapture(ev.pointerId);
     li.classList.add('dragging');
+    // posizioni delle caselle fissate all'inizio: il preferito va nella casella più vicina al puntatore.
+    // Con le posizioni ferme lo spostamento non rimbalza e la prima casella si raggiunge da tutta la sua area.
+    const slots = [...ul.children].map((x) => {
+      const r = x.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    const scrollY0 = window.scrollY;
     const move = (e) => {
-      const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('li.fav');
-      if (!over || over === li || over.parentNode !== ul) return;
-      const r = over.getBoundingClientRect();
-      const after = e.clientY > r.bottom - r.height / 2 || (e.clientY >= r.top && e.clientX > r.left + r.width / 2);
-      ul.insertBefore(li, after ? over.nextSibling : over);
+      const py = e.clientY + window.scrollY - scrollY0;
+      let idx = 0;
+      slots.forEach((s, i) => {
+        if (Math.hypot(s.x - e.clientX, s.y - py) < Math.hypot(slots[idx].x - e.clientX, slots[idx].y - py)) idx = i;
+      });
+      const others = [...ul.children].filter((x) => x !== li);
+      if ([...ul.children].indexOf(li) !== idx) ul.insertBefore(li, others[idx] ?? null);
     };
     const up = () => {
       grip.removeEventListener('pointermove', move);
