@@ -327,6 +327,24 @@ li.fav:hover { border-color: var(--accent); }
 li.fav.dragging { border-color: var(--accent); box-shadow: 0 6px 18px rgb(0 0 0 / .45); opacity: .85; }
 li.fav.dragging .fav-grip { cursor: grabbing; color: var(--accent-text); }
 body.sorting { user-select: none; cursor: grabbing; }
+/* categorie dei preferiti: riquadri espandibili con il nome, il numero e il menu ⋯ */
+.fav-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.fav-head h2 { margin: 0; }
+.fav-list { margin-top: .6rem; }
+.fav-groups { display: grid; gap: .6rem; }
+details.fav-group { border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+details.fav-group > summary { display: flex; align-items: center; gap: .5rem; padding: .45rem .5rem .45rem .75rem; cursor: pointer; font-weight: 600; list-style: none; }
+details.fav-group > summary::-webkit-details-marker { display: none; }
+details.fav-group > summary::before { content: "▸"; color: var(--muted); transition: transform .15s; }
+details.fav-group[open] > summary::before { transform: rotate(90deg); }
+details.fav-group > summary:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; border-radius: 10px; }
+.fav-group-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.fav-group-count { color: var(--muted); font-size: .82rem; font-weight: 500; }
+details.fav-group > summary .fav-menu { padding: .2rem .5rem; border-radius: 6px; }
+details.fav-group > ul.favs { padding: 0 .5rem .5rem; }
+/* elenco vuoto: casella dove lasciare un preferito */
+ul.favs:empty { min-height: 2.6rem; border: 1px dashed var(--line); border-radius: 8px; }
+ul.favs:empty::before { content: "Trascina qui i preferiti"; grid-column: 1 / -1; align-self: center; text-align: center; color: var(--muted); font-size: .82rem; }
 button.fav-use { all: unset; box-sizing: border-box; cursor: pointer; flex: 1; min-width: 0; padding: .55rem .75rem; min-height: 3.1rem; }
 button.fav-use strong, button.fav-use small { display: block; overflow-wrap: anywhere; }
 button.fav-use strong { font-weight: 600; }

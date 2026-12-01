@@ -191,13 +191,35 @@ export function sortFavorites(list) {
     || String(a.name).localeCompare(String(b.name), 'it'));
 }
 
-// Dopo un trascinamento: le righe da aggiornare perché sort_order segua il nuovo ordine (1, 2, 3, …)
-export function favoriteOrderChanges(orderedIds, favorites) {
-  const byId = new Map(favorites.map((f) => [f.id, f]));
-  return orderedIds.map((id, i) => ({ id, sort_order: i + 1 }))
-    .filter((x) => byId.has(x.id) && Number(byId.get(x.id).sort_order) !== x.sort_order);
-}
 
 // Un preferito nuovo va in fondo all'elenco
 export const nextFavoriteOrder = (favorites) =>
   favorites.reduce((m, f) => Math.max(m, Number(f.sort_order) || 0), 0) + 1;
+
+// Categorie dei preferiti nell'ordine scelto (sort_order, poi nome); in fondo "Senza categoria" (group null)
+// con i preferiti senza categoria o con una categoria che non esiste più. Senza categorie: un solo gruppo.
+export function groupFavorites(favorites, groups = []) {
+  const list = sortFavorites(groups);
+  const known = new Set(list.map((g) => g.id));
+  const sorted = sortFavorites(favorites);
+  return [
+    ...list.map((group) => ({ group, items: sorted.filter((f) => f.group_id === group.id) })),
+    { group: null, items: sorted.filter((f) => !known.has(f.group_id)) }
+  ];
+}
+
+// Dopo uno spostamento: per ogni preferito la categoria e la posizione (1, 2, 3, … in ogni categoria);
+// restituisce solo le righe che cambiano. layout: [{ groupId, ids }] come appare a schermo.
+export function favoriteLayoutChanges(layout, favorites) {
+  const byId = new Map(favorites.map((f) => [f.id, f]));
+  const out = [];
+  for (const { groupId, ids } of layout) {
+    ids.forEach((id, i) => {
+      const f = byId.get(id);
+      if (!f) return;
+      const group_id = groupId ?? null;
+      if (Number(f.sort_order) !== i + 1 || (f.group_id ?? null) !== group_id) out.push({ id, sort_order: i + 1, group_id });
+    });
+  }
+  return out;
+}

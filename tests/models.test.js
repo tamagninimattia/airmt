@@ -206,8 +206,19 @@ test('giornale: ordine dei preferiti', () => {
   const favs = [{ id: 'a', name: 'Zeta', sort_order: 0 }, { id: 'b', name: 'Alfa', sort_order: 0 },
                 { id: 'c', name: 'Beta', sort_order: 2 }];
   eq(J.sortFavorites(favs).map((f) => f.id), ['b', 'a', 'c'], 'a parità alfabetico, poi sort_order');
-  eq(J.favoriteOrderChanges(['c', 'b', 'a'], favs), [{ id: 'c', sort_order: 1 }, { id: 'b', sort_order: 2 }, { id: 'a', sort_order: 3 }]);
-  eq(J.favoriteOrderChanges(['b', 'c'], [{ id: 'b', sort_order: 1 }, { id: 'c', sort_order: 2 }]), [], 'già in ordine');
   eq(J.nextFavoriteOrder(favs), 3, 'in fondo');
   eq(J.nextFavoriteOrder([]), 1);
+});
+
+test('giornale: categorie dei preferiti', () => {
+  const groups = [{ id: 'g2', name: 'Spesa', sort_order: 2 }, { id: 'g1', name: 'Casa', sort_order: 1 }];
+  const favs = [{ id: 'a', name: 'Affitto', group_id: 'g1', sort_order: 1 }, { id: 'b', name: 'Bar', group_id: null, sort_order: 0 },
+                { id: 'c', name: 'Coop', group_id: 'g2', sort_order: 1 }, { id: 'd', name: 'Dentista', group_id: 'gX', sort_order: 0 }];
+  const g = J.groupFavorites(favs, groups);
+  eq(g.map((x) => [x.group?.id ?? null, x.items.map((f) => f.id)]), [['g1', ['a']], ['g2', ['c']], [null, ['b', 'd']]],
+     'categorie in ordine, in fondo quelli senza categoria (anche se la categoria non esiste più)');
+  eq(J.groupFavorites(favs.slice(0, 2)).map((x) => [x.group, x.items.length]), [[null, 2]], 'senza categorie: un solo gruppo');
+  // sposto Bar in cima a Casa: cambiano Bar (categoria e posizione) e Affitto (posizione)
+  eq(J.favoriteLayoutChanges([{ groupId: 'g1', ids: ['b', 'a'] }, { groupId: 'g2', ids: ['c'] }, { groupId: null, ids: ['d'] }], favs),
+     [{ id: 'b', sort_order: 1, group_id: 'g1' }, { id: 'a', sort_order: 2, group_id: 'g1' }, { id: 'd', sort_order: 1, group_id: null }]);
 });

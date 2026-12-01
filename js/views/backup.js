@@ -5,7 +5,7 @@ import { h, say, clearMsg, confirmBox } from '../ui.js';
 import * as B from '../backup-model.js';
 
 // tabelle aggiunte con le migrazioni: se mancano nel database il backup le lascia vuote
-const OPTIONAL = new Set(['favorites', 'imports']);
+const OPTIONAL = new Set(['favorites', 'imports', 'favorite_groups']);
 
 export async function render(root, { session }) {
   const userId = session.user.id;

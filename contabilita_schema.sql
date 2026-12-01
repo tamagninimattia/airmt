@@ -177,6 +177,17 @@ create table if not exists favorites (
 -- ordine scelto trascinando i preferiti (a parità, ordine alfabetico)
 alter table favorites add column if not exists sort_order int not null default 0;
 create index if not exists favorites_user_idx on favorites (user_id);
+-- Categorie dei preferiti: riquadri espandibili con un nome scelto; un preferito senza categoria
+-- sta in "Senza categoria". Eliminare una categoria non elimina i suoi preferiti.
+create table if not exists favorite_groups (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  name       text not null check (length(btrim(name)) > 0),
+  sort_order int not null default 0,
+  created_at timestamptz not null default now()
+);
+create index if not exists favorite_groups_user_idx on favorite_groups (user_id);
+alter table favorites add column if not exists group_id uuid references favorite_groups(id) on delete set null;
 
 -- Importazioni del Giornale da Excel: ogni caricamento ha una riga qui e le sue registrazioni
 -- puntano a lei. Eliminare l'importazione elimina le sue registrazioni ("Annulla importazione").
@@ -263,6 +274,12 @@ create policy "own rows" on imports for all to authenticated
 alter table favorites enable row level security;
 drop policy if exists "own rows" on favorites;
 create policy "own rows" on favorites for all to authenticated
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()));
+
+alter table favorite_groups enable row level security;
+drop policy if exists "own rows" on favorite_groups;
+create policy "own rows" on favorite_groups for all to authenticated
   using (user_id = (select auth.uid()))
   with check (user_id = (select auth.uid()));
 

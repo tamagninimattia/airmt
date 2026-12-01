@@ -18,6 +18,7 @@ export const BACKUP_TABLES = [
   { name: 'reconciliations',     order: ['year', 'month', 'account_id'],          label: 'saldi per controllo' },
   { name: 'imports',             order: ['id'],                                   label: 'importazioni' },
   { name: 'entries',             order: ['id'],                                   label: 'registrazioni' },
+  { name: 'favorite_groups',     order: ['id'],                                   label: 'categorie dei preferiti' },
   { name: 'favorites',           order: ['id'],                                   label: 'preferiti' }
 ];
 
@@ -79,6 +80,7 @@ export function validateBackup(b) {
   check('entries', 'import_id', imports, 'importazioni', true);
   check('favorites', 'causale_id', causali, 'causali');
   check('favorites', 'economic_account_id', accounts, 'conti', true);
+  check('favorites', 'group_id', new Set(T('favorite_groups').map((r) => r.id)), 'categorie dei preferiti', true);
   return errors;
 }
 
