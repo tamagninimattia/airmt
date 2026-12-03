@@ -80,20 +80,34 @@ export function eurekaMigrationCard(session, status) {
       }
       const userId = session.user.id;
       const pseudo = { tables: old };
+      const skipped = [];
       let dossierMap = new Map();
       for (const t of EUREKA_TABLES) {
-        const list = B.restoreRows(pseudo, t.name, userId, dossierMap);
+        let list = B.restoreRows(pseudo, t.name, userId, dossierMap);
         if (!list.length) continue;
         progress(`Inserisco ${list.length} ${t.label}…`);
+        // colonne che il vecchio database ha in più (non usate dall'app): si saltano e si segnalano
+        const insert = async (q) => {
+          for (;;) {
+            try { return await q(list); } catch (e) {
+              const col = e.message.match(/Could not find the '([^']+)' column/)?.[1];
+              if (!col || !(col in list[0])) throw e;
+              skipped.push(t.name + '.' + col);
+              list = list.map(({ [col]: _, ...r }) => r);
+            }
+          }
+        };
         if (t.name === 'dossier') {
-          dossierMap = B.dossierIdMap(old.dossier, await rows(sb.from('dossier').insert(list).select('id, nome')));
+          dossierMap = B.dossierIdMap(old.dossier, await insert((l) => rows(sb.from('dossier').insert(l).select('id, nome'))));
           continue;
         }
-        for (const part of B.chunks(list)) await rows(sb.from(t.name).insert(part));
+        await insert(async (l) => { for (const part of B.chunks(l)) await rows(sb.from(t.name).insert(part)); });
       }
       progress('');
       password.value = '';
-      say('Dati della vecchia Eureka portati in AirTM: ' + counts + '. Aprila dal menu per controllarli.');
+      say('Dati della vecchia Eureka portati in AirTM: ' + counts + '.' +
+          (skipped.length ? ' Colonne del vecchio database non usate dall\'app e quindi saltate: ' + skipped.join(', ') + '.' : '') +
+          ' Aprila dal menu per controllarli.');
     } catch (e) {
       progress('');
       say('Dati di Eureka non portati: ' + e.message + '. Puoi riprovare: i dati già portati vengono sostituiti.', true);
