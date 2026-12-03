@@ -94,6 +94,12 @@ code { background: var(--surface-muted); color: var(--ink); padding: .05rem .3re
 #nav .nav-sub a { padding: .45rem .7rem; font-size: .95rem; font-weight: 400; }
 #nav .nav-sub a[aria-current] { font-weight: 600; }
 .nav-group { display: flex; align-items: center; gap: .65rem; padding: .7rem .75rem .25rem; margin-top: .35rem; color: var(--muted); font-size: .78rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+/* "Impostazioni" si apre e si chiude con un clic (sotto-schede nascoste di base, aperte nelle sue pagine) */
+#nav button.nav-group { width: 100%; box-sizing: border-box; margin-top: .35rem; padding: .6rem .75rem; border: 0; border-radius: 8px; background: transparent; color: var(--muted); text-align: left; font-size: .78rem; font-weight: 600; }
+#nav button.nav-group:hover { background: var(--card); color: var(--ink); filter: none; }
+#nav button.nav-group:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+#nav button.nav-group .chev { margin-left: auto; font-size: .8rem; transition: transform .15s; }
+#nav button.nav-group[aria-expanded="true"] .chev { transform: rotate(90deg); }
 .side-foot { margin-top: auto; display: flex; flex-direction: column; align-items: flex-start; gap: .4rem; padding: .75rem .5rem 0; border-top: 1px solid var(--line); }
 .who { color: var(--muted); font-size: .85rem; overflow-wrap: anywhere; }
 #btn-logout { display: inline-flex; align-items: center; gap: .45rem; }

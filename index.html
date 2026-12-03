@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=202612040038">
+<link rel="stylesheet" href="css/app.css?v=202612040041">
 <link rel="manifest" href="manifest.webmanifest?v=5">
 <link rel="icon" href="icons/favicon-32.png?v=3" type="image/png" sizes="32x32">
 <link rel="icon" href="icons/favicon-16.png?v=3" type="image/png" sizes="16x16">
@@ -35,8 +35,8 @@
     <a href="#/budget" data-route="budget"><svg class="ico" aria-hidden="true"><use href="#i-budget"/></svg>Budget</a>
     <a href="#/partitario" data-route="partitario"><svg class="ico" aria-hidden="true"><use href="#i-partitario"/></svg>Partitario</a>
     <a href="#/patrimonio" data-route="patrimonio"><svg class="ico" aria-hidden="true"><use href="#i-patrimonio"/></svg>Patrimonio</a>
-    <span class="nav-group" id="nav-settings"><svg class="ico" aria-hidden="true"><use href="#i-impostazioni"/></svg>Impostazioni</span>
-    <div class="nav-sub" role="group" aria-labelledby="nav-settings">
+    <button type="button" class="nav-group" id="nav-settings" aria-expanded="false" aria-controls="nav-sub"><svg class="ico" aria-hidden="true"><use href="#i-impostazioni"/></svg>Impostazioni<span class="chev" aria-hidden="true">▸</span></button>
+    <div class="nav-sub" id="nav-sub" role="group" aria-labelledby="nav-settings" hidden>
       <a href="#/chiusure" data-route="chiusure"><svg class="ico" aria-hidden="true"><use href="#i-chiusure"/></svg>Chiusure</a>
       <a href="#/impostazioni/patrimoniali" data-route="impostazioni/patrimoniali"><svg class="ico" aria-hidden="true"><use href="#i-patrimoniali"/></svg>Conti patrimoniali</a>
       <a href="#/impostazioni/economici" data-route="impostazioni/economici"><svg class="ico" aria-hidden="true"><use href="#i-economici"/></svg>Conti economici</a>
@@ -110,6 +110,6 @@
   };
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script type="module" src="js/app.js?v=202612040038"></script>
+<script type="module" src="js/app.js?v=202612040041"></script>
 </body>
 </html>

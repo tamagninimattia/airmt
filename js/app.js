@@ -65,6 +65,11 @@ function setSettings(open) {
   $('fab-settings')?.setAttribute('aria-expanded', String(open));
 }
 const SETTINGS_ROUTES = ['impostazioni', 'chiusure', 'apertura', 'importa', 'backup'];
+// Menu laterale: le sotto-schede delle Impostazioni si vedono solo con il gruppo aperto
+function setSettingsNav(open) {
+  $('nav-settings')?.setAttribute('aria-expanded', String(open));
+  if ($('nav-sub')) $('nav-sub').hidden = !open;
+}
 
 async function route() {
   clearMsg();
@@ -102,6 +107,8 @@ async function route() {
       if (a.dataset.route === navName) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');
     }
+    // nelle pagine delle Impostazioni il gruppo del menu laterale è aperto, altrove chiuso
+    setSettingsNav(SETTINGS_ROUTES.includes(name));
     // telefono: l'icona Impostazioni della barra si accende nelle sue sotto-schede
     if (SETTINGS_ROUTES.includes(name)) $('fab-settings')?.setAttribute('aria-current', 'page');
     else $('fab-settings')?.removeAttribute('aria-current');
@@ -130,6 +137,7 @@ if (!configured) {
   window.addEventListener('hashchange', route);
   syncLogoVideo = setupLogoVideo();
   $('menu-fab')?.addEventListener('click', () => setMenu(!document.body.classList.contains('fab-open')));
+  $('nav-settings')?.addEventListener('click', () => setSettingsNav($('nav-settings').getAttribute('aria-expanded') !== 'true'));
   $('fab-settings')?.addEventListener('click', () => setSettings(!document.body.classList.contains('fab-settings-open')));
   // un tocco fuori dal menu lo chiude; scegliendo una voce si chiude da solo
   document.addEventListener('click', (ev) => {
