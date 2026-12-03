@@ -26,29 +26,33 @@ async function defaultRoute() {
   return window.matchMedia('(min-width: 900px)').matches ? 'dashboard' : 'giornale';
 }
 
-// Logo animato del menu laterale (loop continuo: l'ultimo fotogramma si raccorda con il primo).
-// Parte solo dove il menu è una colonna fissa (sul telefono il logo grande non si vede e il video
-// non si scarica) e mai con "riduci movimento": lì resta il poster, che è il primo fotogramma.
+// Logo animato (loop continuo: l'ultimo fotogramma si raccorda con il primo): sul desktop nel menu
+// laterale, sul telefono al centro della barra in basso. Parte solo quello visibile (l'altro non si
+// scarica) e mai con "riduci movimento": lì resta il poster, che è il primo fotogramma.
 function setupLogoVideo() {
-  const v = $('logo-video');
-  if (!v) return;
   const wide = window.matchMedia('(min-width: 56.01rem)');
   const still = window.matchMedia('(prefers-reduced-motion: reduce)');
-
-  const sync = () => {
-    if (wide.matches && !still.matches) {
+  const play = (v, on) => {
+    if (!v) return;
+    if (on && !still.matches) {
       v.preload = 'auto';
       v.play().catch(() => {});   // se il browser blocca l'avvio resta il poster
     } else {
       v.pause();
     }
   };
+  const sync = () => {
+    play($('logo-video'), wide.matches);
+    play($('tab-video'), !wide.matches && Boolean(session));
+  };
   wide.addEventListener('change', sync);
   still.addEventListener('change', sync);
   sync();
+  return sync;
 }
+let syncLogoVideo = () => {};
 
-// Sul telefono il pulsante Impostazioni della barra in basso apre e chiude il pannello delle sotto-schede
+// Sul telefono l'ingranaggio in alto a destra apre e chiude il pannello delle Impostazioni
 function setMenu(open) {
   document.body.classList.toggle('menu-open', open);
   $('tab-settings').setAttribute('aria-expanded', String(open));
@@ -60,6 +64,8 @@ async function route() {
   $('side').hidden = !session;
   document.body.classList.toggle('auth', Boolean(session));   // con l'accesso compare il menu laterale
   $('tabbar').hidden = !session;
+  $('tab-settings').hidden = !session;
+  syncLogoVideo();
   setMenu(false);
   if (!session) {
     login.render(view);
@@ -89,12 +95,14 @@ async function route() {
       if (a.dataset.route === navName) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');
     }
-    // barra in basso del telefono: le sotto-schede (e l'Apertura anno) accendono Impostazioni
+    // telefono: la voce della barra in basso; le sotto-schede (e l'Apertura anno) accendono l'ingranaggio
     const tab = ['impostazioni', 'chiusure', 'apertura', 'importa', 'backup'].includes(name) ? 'impostazioni' : name;
     for (const t of document.querySelectorAll('#tabbar [data-tab]')) {
       if (t.dataset.tab === tab) t.setAttribute('aria-current', 'page');
       else t.removeAttribute('aria-current');
     }
+    if (tab === 'impostazioni') $('tab-settings').setAttribute('aria-current', 'page');
+    else $('tab-settings').removeAttribute('aria-current');
     await routes[name].render(view, { session, params, query });
   } catch (e) {
     view.replaceChildren();
@@ -109,7 +117,7 @@ if (!configured) {
     'Usa solo la chiave pubblica (anon), mai la ', h('code', null, 'service_role'), '.'));
 } else {
   window.addEventListener('hashchange', route);
-  setupLogoVideo();
+  syncLogoVideo = setupLogoVideo();
   $('tab-settings').addEventListener('click', () => setMenu(!document.body.classList.contains('menu-open')));
   // un tocco fuori dal pannello lo chiude
   document.addEventListener('click', (ev) => {

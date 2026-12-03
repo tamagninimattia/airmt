@@ -586,34 +586,53 @@ table.rec td:last-child { width: 40%; }
 /* ---------------------------------------------------------------------
    Telefono e schermi stretti
    --------------------------------------------------------------------- */
-.tabbar { display: none; }
+.tabbar, .gear-btn { display: none; }
 
 @media (max-width: 56rem) {
-  /* con l'accesso niente barra in alto: si naviga dalla barra in basso */
+  /* con l'accesso niente barra in alto: si naviga dalla barra in basso; spazio in alto per l'ingranaggio
+     e per la barra di stato dell'iPhone */
   body.auth .top { display: none; }
-  body.auth main { padding-top: 1rem; padding-bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
+  body.auth main { padding-top: calc(3.4rem + env(safe-area-inset-top)); padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
   .tabbar:not([hidden]) {
-    display: grid; grid-template-columns: repeat(5, 1fr); align-items: center;
+    display: grid; grid-template-columns: 1fr 1fr 5.5rem 1fr 1fr; align-items: center;
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
     padding: .3rem .25rem calc(.3rem + env(safe-area-inset-bottom));
     background: var(--side-bg); border-top: 1px solid var(--line);
   }
-  .tabbar a, .tabbar button {
+  .tabbar a {
     all: unset; box-sizing: border-box; display: grid; place-items: center; height: 3.1rem; cursor: pointer;
     color: var(--muted); border-radius: 10px; -webkit-tap-highlight-color: transparent;
   }
   .tabbar .ico { width: 1.55rem; height: 1.55rem; }
-  .tabbar [aria-current], .tabbar #tab-settings[aria-expanded="true"] { color: var(--accent-text); background: var(--surface-muted); }
-  .tabbar a:focus-visible, .tabbar button:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
-  /* Impostazioni: il logo dell'app; attiva o con il pannello aperto, con un anello verde */
-  .tabbar .tab-logo img { width: 2rem; height: 2rem; border-radius: 50%; display: block; }
-  .tabbar .tab-logo[aria-current] img, .tabbar .tab-logo[aria-expanded="true"] img { box-shadow: 0 0 0 2px var(--accent); }
+  .tabbar a[aria-current]:not(.tab-logo) { color: var(--accent-text); background: var(--surface-muted); }
+  .tabbar a:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+  /* Giornale: il logo animato, grande e rialzato sopra la barra, con un anello verde quando è la pagina aperta */
+  .tabbar .tab-logo { height: 3.1rem; position: relative; overflow: visible; }
+  .tabbar .tab-logo video {
+    position: absolute; left: 50%; bottom: .2rem; transform: translateX(-50%);
+    width: 4.6rem; height: 4.6rem; border-radius: 50%; object-fit: cover; background: var(--side-bg);
+    border: 4px solid var(--side-bg); box-shadow: 0 0 0 1px var(--line), 0 -4px 18px rgb(0 0 0 / .5);
+  }
+  .tabbar .tab-logo[aria-current] video { box-shadow: 0 0 0 2px var(--accent), 0 -4px 18px rgb(0 0 0 / .5); }
+  .tabbar .tab-logo:focus-visible { outline: none; }
+  .tabbar .tab-logo:focus-visible video { outline: 3px solid var(--focus); outline-offset: 2px; }
 
-  /* Impostazioni: pannello dal basso, sopra la barra, con le sole sotto-schede, l'utente e "Esci" */
+  /* Impostazioni: ingranaggio fisso in alto a destra */
+  .gear-btn:not([hidden]) {
+    all: unset; box-sizing: border-box; display: grid; place-items: center; cursor: pointer;
+    position: fixed; top: calc(.6rem + env(safe-area-inset-top)); right: .75rem; z-index: 21;
+    width: 2.5rem; height: 2.5rem; border-radius: 50%;
+    color: var(--muted); background: var(--card); border: 1px solid var(--line); -webkit-tap-highlight-color: transparent;
+  }
+  .gear-btn .ico { width: 1.25rem; height: 1.25rem; }
+  .gear-btn[aria-current], .gear-btn[aria-expanded="true"] { color: var(--accent-text); border-color: var(--accent); }
+  .gear-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+  /* pannello delle Impostazioni: scende dall'ingranaggio, con le sole sotto-schede, l'utente e "Esci" */
   body.menu-open .side:not([hidden]) {
-    display: flex; position: fixed; left: 0; right: 0; bottom: calc(3.7rem + env(safe-area-inset-bottom)); z-index: 19;
-    max-height: 75vh; overflow-y: auto; padding: .75rem 1rem 1rem;
-    border-right: 0; border-top: 1px solid var(--line); border-radius: 14px 14px 0 0; box-shadow: 0 -10px 30px rgb(0 0 0 / .5);
+    display: flex; position: fixed; left: .5rem; right: .5rem; top: calc(3.5rem + env(safe-area-inset-top)); z-index: 22;
+    max-height: calc(100vh - 10rem); overflow-y: auto; padding: .6rem .75rem .9rem;
+    border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 34px rgb(0 0 0 / .55);
   }
   .side .brand, #nav > a, #nav > .nav-group { display: none; }
   .nav-sub { margin: 0; padding: 0; border-left: 0; }
