@@ -52,11 +52,18 @@ function setupLogoVideo() {
 }
 let syncLogoVideo = () => {};
 
-// Sul telefono il logo volante in basso a destra apre e chiude il menu completo
+// Sul telefono il logo volante in basso a destra apre e chiude la barra verticale delle icone;
+// l'icona Impostazioni apre a fianco il riquadro delle sotto-schede
 function setMenu(open) {
-  document.body.classList.toggle('menu-open', open);
+  document.body.classList.toggle('fab-open', open);
   $('menu-fab')?.setAttribute('aria-expanded', String(open));
+  if (!open) setSettings(false);
 }
+function setSettings(open) {
+  document.body.classList.toggle('fab-settings-open', open);
+  $('fab-settings')?.setAttribute('aria-expanded', String(open));
+}
+const SETTINGS_ROUTES = ['impostazioni', 'chiusure', 'apertura', 'importa', 'backup'];
 
 async function route() {
   clearMsg();
@@ -64,14 +71,14 @@ async function route() {
   if ($('side')) $('side').hidden = !session;
   document.body.classList.toggle('auth', Boolean(session));   // con l'accesso compare il menu laterale
   // gli elementi del guscio possono mancare se il browser tiene ancora un index.html vecchio: mai bloccarsi
-  if ($('menu-fab')) $('menu-fab').hidden = !session;
+  for (const id of ['menu-fab', 'fab-bar', 'fab-panel', 'fab-dim']) if ($(id)) $(id).hidden = !session;
   syncLogoVideo();
   setMenu(false);
   if (!session) {
     login.render(view);
     return;
   }
-  if ($('who')) $('who').textContent = session.user.email;
+  for (const id of ['who', 'who-m']) if ($(id)) $(id).textContent = session.user.email;
 
   // #/vista/parametri?chiave=valore: la parte dopo ? arriva alla vista come query
   const [path, qs = ''] = location.hash.replace(/^#\/?/, '').split('?');
@@ -91,10 +98,13 @@ async function route() {
     // l'Apertura anno non è nel menu, ci si arriva dalle Chiusure, che restano evidenziate
     const navName = name === 'impostazioni' ? 'impostazioni/' + (params[0] || 'patrimoniali')
       : name === 'apertura' ? 'chiusure' : name;
-    for (const a of document.querySelectorAll('#nav a[data-route]')) {
+    for (const a of document.querySelectorAll('#nav a[data-route], #fab-bar a[data-route], #fab-panel a[data-route]')) {
       if (a.dataset.route === navName) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');
     }
+    // telefono: l'icona Impostazioni della barra si accende nelle sue sotto-schede
+    if (SETTINGS_ROUTES.includes(name)) $('fab-settings')?.setAttribute('aria-current', 'page');
+    else $('fab-settings')?.removeAttribute('aria-current');
     await routes[name].render(view, { session, params, query });
   } catch (e) {
     view.replaceChildren();
@@ -110,18 +120,21 @@ if (!configured) {
 } else {
   window.addEventListener('hashchange', route);
   syncLogoVideo = setupLogoVideo();
-  $('menu-fab')?.addEventListener('click', () => setMenu(!document.body.classList.contains('menu-open')));
-  // un tocco fuori dal pannello lo chiude
+  $('menu-fab')?.addEventListener('click', () => setMenu(!document.body.classList.contains('fab-open')));
+  $('fab-settings')?.addEventListener('click', () => setSettings(!document.body.classList.contains('fab-settings-open')));
+  // un tocco fuori dal menu lo chiude; scegliendo una voce si chiude da solo
   document.addEventListener('click', (ev) => {
-    if (document.body.classList.contains('menu-open') && !ev.target.closest('#side, #menu-fab')) setMenu(false);
+    if (document.body.classList.contains('fab-open') && !ev.target.closest('#fab-bar, #fab-panel, #menu-fab')) setMenu(false);
   });
   document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') setMenu(false); });
-  $('side')?.addEventListener('click', (ev) => { if (ev.target.closest('a')) setMenu(false); });
+  for (const id of ['fab-bar', 'fab-panel']) $(id)?.addEventListener('click', (ev) => { if (ev.target.closest('a')) setMenu(false); });
 
-  $('btn-logout')?.addEventListener('click', async () => {
+  const logout = async () => {
     const { error } = await sb.auth.signOut();
     if (error) say('Uscita non riuscita: ' + error.message + '.', true);
-  });
+  };
+  $('btn-logout')?.addEventListener('click', logout);
+  $('btn-logout-m')?.addEventListener('click', logout);
 
   // Ridisegna solo quando cambia l'utente: i rinnovi del token non devono cancellare i form aperti
   sb.auth.onAuthStateChange((event, s) => {

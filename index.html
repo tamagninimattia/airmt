@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=202612032229">
+<link rel="stylesheet" href="css/app.css?v=202612032240">
 <link rel="manifest" href="manifest.webmanifest?v=4">
 <link rel="icon" href="icons/favicon-32.png?v=2" type="image/png" sizes="32x32">
 <link rel="icon" href="icons/favicon-16.png?v=2" type="image/png" sizes="16x16">
@@ -49,8 +49,29 @@
   </div>
 </aside>
 
-<!-- telefono: il logo animato è un pulsante "volante" in basso a destra che apre il menu completo -->
-<button type="button" class="menu-fab" id="menu-fab" aria-label="Menu" aria-expanded="false" aria-controls="side" hidden><video id="tab-video" src="icons/logo-video.mp4?v=3" poster="icons/logo-poster.jpg?v=3" loop muted playsinline preload="none" width="64" height="64" aria-hidden="true"></video></button>
+<!-- telefono: il logo animato è un pulsante "volante" in basso a destra; toccandolo ne esce verso l'alto una
+     barra verticale di icone; Impostazioni apre a fianco il riquadro con le sotto-schede ed "Esci" -->
+<div class="fab-dim" id="fab-dim" hidden></div>
+<nav class="fab-bar" id="fab-bar" aria-label="Menu" hidden>
+  <button type="button" id="fab-settings" aria-label="Impostazioni" aria-expanded="false" aria-controls="fab-panel"><svg class="ico" aria-hidden="true"><use href="#i-impostazioni"/></svg></button>
+  <span class="fab-sep" aria-hidden="true"></span>
+  <a href="#/patrimonio" data-route="patrimonio" aria-label="Patrimonio"><svg class="ico" aria-hidden="true"><use href="#i-patrimonio"/></svg></a>
+  <a href="#/partitario" data-route="partitario" aria-label="Partitario"><svg class="ico" aria-hidden="true"><use href="#i-partitario"/></svg></a>
+  <a href="#/dashboard" data-route="dashboard" aria-label="Dashboard"><svg class="ico" aria-hidden="true"><use href="#i-dashboard"/></svg></a>
+  <a href="#/budget" data-route="budget" aria-label="Budget"><svg class="ico" aria-hidden="true"><use href="#i-budget"/></svg></a>
+  <a href="#/giornale" data-route="giornale" aria-label="Giornale"><svg class="ico" aria-hidden="true"><use href="#i-giornale"/></svg></a>
+</nav>
+<div class="fab-panel" id="fab-panel" role="group" aria-label="Impostazioni" hidden>
+  <a href="#/chiusure" data-route="chiusure"><svg class="ico" aria-hidden="true"><use href="#i-chiusure"/></svg>Chiusure</a>
+  <a href="#/impostazioni/patrimoniali" data-route="impostazioni/patrimoniali"><svg class="ico" aria-hidden="true"><use href="#i-patrimoniali"/></svg>Conti patrimoniali</a>
+  <a href="#/impostazioni/economici" data-route="impostazioni/economici"><svg class="ico" aria-hidden="true"><use href="#i-economici"/></svg>Conti economici</a>
+  <a href="#/impostazioni/causali" data-route="impostazioni/causali"><svg class="ico" aria-hidden="true"><use href="#i-causali"/></svg>Causali</a>
+  <a href="#/importa" data-route="importa"><svg class="ico" aria-hidden="true"><use href="#i-importa"/></svg>Importa da Excel</a>
+  <a href="#/backup" data-route="backup"><svg class="ico" aria-hidden="true"><use href="#i-backup"/></svg>Backup</a>
+  <div class="fab-foot"><span class="who" id="who-m"></span>
+    <button type="button" class="quiet small" id="btn-logout-m"><svg class="ico" aria-hidden="true"><use href="#i-esci"/></svg>Esci</button></div>
+</div>
+<button type="button" class="menu-fab" id="menu-fab" aria-label="Menu" aria-expanded="false" aria-controls="fab-bar" hidden><video id="tab-video" src="icons/logo-video.mp4?v=3" poster="icons/logo-poster.jpg?v=3" loop muted playsinline preload="none" width="64" height="64" aria-hidden="true"></video></button>
 
 <!-- Icone del menu, disegnate sul modello di Lucide (https://lucide.dev, licenza ISC) -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -85,6 +106,6 @@
   };
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script type="module" src="js/app.js?v=202612032229"></script>
+<script type="module" src="js/app.js?v=202612032240"></script>
 </body>
 </html>
