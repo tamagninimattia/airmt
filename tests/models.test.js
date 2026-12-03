@@ -230,3 +230,10 @@ test('giornale: ordine e colori delle categorie dei preferiti', () => {
   eq(J.FAVORITE_COLORS.length, 8);
   eq(new Set(J.FAVORITE_COLORS.map((c) => c.key)).size, 8, 'chiavi diverse');
 });
+
+test('giornale: "Senza categoria" solo se contiene preferiti', () => {
+  const groups = [{ id: 'g1', name: 'Casa', sort_order: 1 }];
+  eq(J.groupFavorites([{ id: 'a', name: 'Affitto', group_id: 'g1' }], groups).map((x) => x.group?.id ?? null), ['g1'], 'vuota: nascosta');
+  eq(J.groupFavorites([{ id: 'b', name: 'Bar', group_id: null }], groups).map((x) => x.group?.id ?? null), ['g1', null], 'con un preferito vecchio: visibile');
+  eq(J.groupFavorites([], []).length, 1, 'senza categorie: un elenco unico (anche vuoto)');
+});

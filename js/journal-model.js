@@ -196,8 +196,9 @@ export function sortFavorites(list) {
 export const nextFavoriteOrder = (favorites) =>
   favorites.reduce((m, f) => Math.max(m, Number(f.sort_order) || 0), 0) + 1;
 
-// Categorie dei preferiti nell'ordine scelto (sort_order, poi nome); in fondo "Senza categoria" (group null)
-// con i preferiti senza categoria o con una categoria che non esiste più. Senza categorie: un solo gruppo.
+// Categorie dei preferiti nell'ordine scelto (sort_order, poi nome). La categoria è obbligatoria: "Senza
+// categoria" (group null) compare in fondo solo se contiene preferiti vecchi o di una categoria che non esiste
+// più, così non si perdono. Senza categorie: un solo gruppo.
 export function groupFavorites(favorites, groups = []) {
   const list = sortFavorites(groups);
   const known = new Set(list.map((g) => g.id));
@@ -205,7 +206,7 @@ export function groupFavorites(favorites, groups = []) {
   return [
     ...list.map((group) => ({ group, items: sorted.filter((f) => f.group_id === group.id) })),
     { group: null, items: sorted.filter((f) => !known.has(f.group_id)) }
-  ];
+  ].filter((g) => g.group || g.items.length || !list.length);
 }
 
 // Dopo uno spostamento: per ogni preferito la categoria e la posizione (1, 2, 3, … in ogni categoria);

@@ -525,8 +525,14 @@ async function manageFavoriteGroup(ctx, g) {
   clearMsg();
   try {
     if (res.remove) {
+      // la categoria è obbligatoria: si elimina solo vuota, altrimenti i preferiti resterebbero senza
+      const inside = ctx.favorites.filter((f) => f.group_id === g.id).length;
+      if (inside) {
+        say(`«${g.name}» contiene ${inside === 1 ? '1 preferito' : inside + ' preferiti'}: spostali in un'altra categoria (trascinandoli o dal loro ⋯) oppure eliminali, poi elimina la categoria.`, true);
+        return;
+      }
       const ok = await confirmBox({ title: 'Eliminare la categoria?',
-        lines: ['«' + g.name + '» sparirà; i suoi preferiti passano in «Senza categoria».'], ok: 'Elimina', danger: true });
+        lines: ['«' + g.name + '» è vuota e sparirà.'], ok: 'Elimina', danger: true });
       if (!ok) return;
       await rows(sb.from('favorite_groups').delete().eq('id', g.id));
       say('Categoria «' + g.name + '» eliminata.');
@@ -544,34 +550,45 @@ async function manageFavoriteGroup(ctx, g) {
   }
 }
 
-// Finestra di un preferito: nome e, se ci sono categorie, la categoria; "Elimina" per uno esistente.
-// Restituisce { name, groupId }, { remove: true } oppure null.
+// Finestra di un preferito: nome e categoria (obbligatoria: una esistente o "Nuova categoria…" con il suo
+// nome); "Elimina" per uno esistente. Senza la tabella delle categorie (migrazione non eseguita) solo il nome.
+// Restituisce { name, groupId, newGroup }, { remove: true } oppure null.
 function favoriteDialog(ctx, { title, lines = [], name, groupId = null, ok, canDelete = false }) {
   return new Promise((resolve) => {
     let done = false;
     const finish = (v) => { if (done) return; done = true; dlg.close(); dlg.remove(); resolve(v); };
     const input = h('input', { id: 'fav-name', autocomplete: 'off', maxlength: 60, value: name });
-    const known = ctx.favGroups.some((g) => g.id === groupId) ? groupId : null;
-    const group = ctx.favGroups.length
+    const NEW = '__nuova';
+    const chosen = ctx.favGroups.some((g) => g.id === groupId) ? groupId : ctx.favGroups[0]?.id ?? NEW;
+    const group = ctx.groupsReady
       ? h('select', { id: 'fav-group' },
-          ctx.favGroups.map((g) => h('option', { value: g.id, selected: g.id === known }, g.name)),
-          h('option', { value: '', selected: !known }, 'Senza categoria'))
+          ctx.favGroups.map((g) => h('option', { value: g.id, selected: g.id === chosen }, g.name)),
+          h('option', { value: NEW, selected: chosen === NEW }, 'Nuova categoria…'))
       : null;
-    const error = h('p', { class: 'form-error', role: 'alert', hidden: true }, 'Scrivi un nome.');
+    const newName = h('input', { id: 'fav-newgroup', autocomplete: 'off', maxlength: 40, placeholder: 'Es. Casa, Svago, Auto' });
+    const newField = h('div', { class: 'field', hidden: !group || group.value !== NEW },
+      h('label', { for: 'fav-newgroup' }, 'Nome della nuova categoria'), newName);
+    group?.addEventListener('change', () => { newField.hidden = group.value !== NEW; if (!newField.hidden) newName.focus(); });
+    const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
     const form = h('form', { method: 'dialog', novalidate: true },
       h('h2', null, title),
       lines.map((t) => h('p', null, t)),
       h('div', { class: 'field' }, h('label', { for: 'fav-name' }, 'Nome'), input),
       group && h('div', { class: 'field' }, h('label', { for: 'fav-group' }, 'Categoria'), group),
+      newField,
       error,
       h('div', { class: 'actions' },
         h('button', { type: 'submit' }, ok),
         h('button', { type: 'button', class: 'quiet', onclick: () => finish(null) }, 'Annulla'),
         canDelete && h('button', { type: 'button', class: 'danger quiet push', onclick: () => finish({ remove: true }) }, 'Elimina')));
+    const fail = (text, field) => { error.textContent = text; error.hidden = false; field.setAttribute('aria-invalid', 'true'); field.focus(); };
     form.addEventListener('submit', (ev) => {
       ev.preventDefault();
-      if (!input.value.trim()) { error.hidden = false; input.setAttribute('aria-invalid', 'true'); input.focus(); return; }
-      finish({ name: input.value.trim(), groupId: group ? group.value || null : null });
+      if (!input.value.trim()) return fail('Scrivi un nome.', input);
+      const isNew = group && group.value === NEW;
+      if (isNew && !newName.value.trim()) return fail('Scrivi il nome della nuova categoria.', newName);
+      finish({ name: input.value.trim(), groupId: group && !isNew ? group.value : null,
+               newGroup: isNew ? newName.value.trim() : null });
     });
     const dlg = h('dialog', { class: 'sheet small' }, form);
     dlg.addEventListener('close', () => finish(null));
@@ -579,6 +596,15 @@ function favoriteDialog(ctx, { title, lines = [], name, groupId = null, ok, canD
     dlg.showModal();
     input.select();
   });
+}
+
+// Categoria scelta nella finestra: se è nuova si crea prima (in fondo all'elenco) e se ne usa l'id
+async function resolveGroup(ctx, res) {
+  if (!res.newGroup) return res.groupId;
+  const [g] = await rows(sb.from('favorite_groups')
+    .insert({ name: res.newGroup, sort_order: J.nextFavoriteOrder(ctx.favGroups) }).select('id, name, sort_order'));
+  ctx.favGroups = J.sortFavorites([...ctx.favGroups, g]);
+  return g.id;
 }
 
 // Ultima categoria scelta per un preferito nuovo, ricordata nel browser
@@ -609,9 +635,10 @@ async function manageFavorite(ctx, f) {
     } else {
       const rec = {};
       if (res.name !== f.name) rec.name = res.name;
-      if (ctx.favGroups.length && res.groupId !== (f.group_id ?? null)) {
-        rec.group_id = res.groupId;
-        rec.sort_order = nextOrderIn(ctx, res.groupId);
+      const groupId = ctx.groupsReady ? await resolveGroup(ctx, res) : null;
+      if (ctx.groupsReady && groupId !== (f.group_id ?? null)) {
+        rec.group_id = groupId;
+        rec.sort_order = nextOrderIn(ctx, groupId);
       }
       if (!Object.keys(rec).length) return;
       await rows(sb.from('favorites').update(rec).eq('id', f.id));
@@ -808,13 +835,13 @@ function entryForm(ctx) {
     if (!res) return;
     try {
       const rec = J.buildFavorite(res.name, c, a?.id, value, note.value);
-      // nella categoria scelta, in fondo (se le colonne ci sono: migrazione_categorie_preferiti.sql)
-      if (res.groupId) rec.group_id = res.groupId;
-      if (ctx.favGroups.length) saveLastGroup(res.groupId);
-      if (ctx.favorites.some((f) => 'sort_order' in f) || ctx.groupsReady) rec.sort_order = nextOrderIn(ctx, res.groupId);
+      // nella categoria scelta (anche nuova), in fondo (se le colonne ci sono: migrazione_categorie_preferiti.sql)
+      const groupId = ctx.groupsReady ? await resolveGroup(ctx, res) : null;
+      if (groupId) { rec.group_id = groupId; saveLastGroup(groupId); }
+      if (ctx.favorites.some((f) => 'sort_order' in f) || ctx.groupsReady) rec.sort_order = nextOrderIn(ctx, groupId);
       await rows(sb.from('favorites').insert(rec));
       await loadFavorites(ctx);
-      say('Preferito «' + res.name + '» salvato' + (res.groupId ? ' in «' + ctx.favGroups.find((g) => g.id === res.groupId)?.name + '»' : '') + '.');
+      say('Preferito «' + res.name + '» salvato' + (groupId ? ' in «' + ctx.favGroups.find((g) => g.id === groupId)?.name + '»' : '') + '.');
     } catch (e) {
       error.textContent = 'Preferito non salvato: ' + e.message + '.';
       error.hidden = false;

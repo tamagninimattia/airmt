@@ -246,7 +246,8 @@ dl.totals dd.strong { font-weight: 600; }
   font-size: 1.5rem; color: var(--ink); text-decoration: none; background: var(--card); border: 1px solid var(--line);
 }
 .month-nav a:hover { background: var(--surface-muted); }
-.entry-form { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1rem; margin-bottom: 1.25rem; }
+/* riquadro "Nuova registrazione": bordo verde aurora per farlo risaltare (deciso con Mattia) */
+.entry-form { background: var(--card); border: 2px solid var(--accent); border-radius: 12px; padding: 1rem; margin-bottom: 1.25rem; }
 .entry-form h2 { margin-top: 0; }
 .entry-form input, .entry-form select { font-size: 1rem; min-height: 2.75rem; }
 .entry-form .actions { margin-top: .5rem; }
