@@ -49,16 +49,8 @@
   </div>
 </aside>
 
-<!-- barra in basso del telefono: al centro il logo animato, grande e rialzato, che apre il Giornale; ai lati le sezioni con le icone del menu laterale -->
-<nav class="tabbar" id="tabbar" aria-label="Sezioni" hidden>
-  <a href="#/dashboard" data-tab="dashboard" aria-label="Dashboard"><svg class="ico" aria-hidden="true"><use href="#i-dashboard"/></svg></a>
-  <a href="#/budget" data-tab="budget" aria-label="Budget"><svg class="ico" aria-hidden="true"><use href="#i-budget"/></svg></a>
-  <a href="#/giornale" data-tab="giornale" aria-label="Giornale" class="tab-logo"><video id="tab-video" src="icons/logo-video.mp4?v=3" poster="icons/logo-poster.jpg?v=3" loop muted playsinline preload="none" width="64" height="64" aria-hidden="true"></video></a>
-  <a href="#/patrimonio" data-tab="patrimonio" aria-label="Patrimonio"><svg class="ico" aria-hidden="true"><use href="#i-patrimonio"/></svg></a>
-  <a href="#/partitario" data-tab="partitario" aria-label="Partitario"><svg class="ico" aria-hidden="true"><use href="#i-partitario"/></svg></a>
-</nav>
-<!-- Impostazioni sul telefono: ingranaggio fisso in alto a destra, apre il pannello delle sotto-schede -->
-<button type="button" class="gear-btn" id="tab-settings" aria-label="Impostazioni" aria-expanded="false" aria-controls="side" hidden><svg class="ico" aria-hidden="true"><use href="#i-impostazioni"/></svg></button>
+<!-- telefono: il logo animato è un pulsante "volante" in basso a destra che apre il menu completo -->
+<button type="button" class="menu-fab" id="menu-fab" aria-label="Menu" aria-expanded="false" aria-controls="side" hidden><video id="tab-video" src="icons/logo-video.mp4?v=3" poster="icons/logo-poster.jpg?v=3" loop muted playsinline preload="none" width="64" height="64" aria-hidden="true"></video></button>
 
 <!-- Icone del menu, disegnate sul modello di Lucide (https://lucide.dev, licenza ISC) -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">

@@ -27,7 +27,7 @@ async function defaultRoute() {
 }
 
 // Logo animato (loop continuo: l'ultimo fotogramma si raccorda con il primo): sul desktop nel menu
-// laterale, sul telefono al centro della barra in basso. Parte solo quello visibile (l'altro non si
+// laterale, sul telefono nel pulsante volante del menu. Parte solo quello visibile (l'altro non si
 // scarica) e mai con "riduci movimento": lì resta il poster, che è il primo fotogramma.
 function setupLogoVideo() {
   const wide = window.matchMedia('(min-width: 56.01rem)');
@@ -52,10 +52,10 @@ function setupLogoVideo() {
 }
 let syncLogoVideo = () => {};
 
-// Sul telefono l'ingranaggio in alto a destra apre e chiude il pannello delle Impostazioni
+// Sul telefono il logo volante in basso a destra apre e chiude il menu completo
 function setMenu(open) {
   document.body.classList.toggle('menu-open', open);
-  $('tab-settings').setAttribute('aria-expanded', String(open));
+  $('menu-fab').setAttribute('aria-expanded', String(open));
 }
 
 async function route() {
@@ -63,8 +63,7 @@ async function route() {
   const view = $('view');
   $('side').hidden = !session;
   document.body.classList.toggle('auth', Boolean(session));   // con l'accesso compare il menu laterale
-  $('tabbar').hidden = !session;
-  $('tab-settings').hidden = !session;
+  $('menu-fab').hidden = !session;
   syncLogoVideo();
   setMenu(false);
   if (!session) {
@@ -95,14 +94,6 @@ async function route() {
       if (a.dataset.route === navName) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');
     }
-    // telefono: la voce della barra in basso; le sotto-schede (e l'Apertura anno) accendono l'ingranaggio
-    const tab = ['impostazioni', 'chiusure', 'apertura', 'importa', 'backup'].includes(name) ? 'impostazioni' : name;
-    for (const t of document.querySelectorAll('#tabbar [data-tab]')) {
-      if (t.dataset.tab === tab) t.setAttribute('aria-current', 'page');
-      else t.removeAttribute('aria-current');
-    }
-    if (tab === 'impostazioni') $('tab-settings').setAttribute('aria-current', 'page');
-    else $('tab-settings').removeAttribute('aria-current');
     await routes[name].render(view, { session, params, query });
   } catch (e) {
     view.replaceChildren();
@@ -118,10 +109,10 @@ if (!configured) {
 } else {
   window.addEventListener('hashchange', route);
   syncLogoVideo = setupLogoVideo();
-  $('tab-settings').addEventListener('click', () => setMenu(!document.body.classList.contains('menu-open')));
+  $('menu-fab').addEventListener('click', () => setMenu(!document.body.classList.contains('menu-open')));
   // un tocco fuori dal pannello lo chiude
   document.addEventListener('click', (ev) => {
-    if (document.body.classList.contains('menu-open') && !ev.target.closest('#side, #tab-settings')) setMenu(false);
+    if (document.body.classList.contains('menu-open') && !ev.target.closest('#side, #menu-fab')) setMenu(false);
   });
   document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') setMenu(false); });
   $('side').addEventListener('click', (ev) => { if (ev.target.closest('a')) setMenu(false); });
