@@ -644,9 +644,10 @@ table.rec td:last-child { width: 40%; }
   body.fab-open .fab-bar > :nth-child(5) { transition-delay: .21s; }
   body.fab-open .fab-bar > :nth-child(3) { transition-delay: .26s; }
   body.fab-open .fab-bar > :nth-child(1) { transition-delay: .31s; }
-  .fab-bar .fab-eureka img { width: 1.9rem; height: 1.9rem; border-radius: 50%; display: block; }
   /* Eureka sul telefono: a tutta pagina, il logo volante resta sopra */
   body.in-eureka main { padding: 0; }
+  /* Eureka parte sotto la barra di stato dell'iPhone (nell'app dalla schermata Home) */
+  body.in-eureka .eureka-frame { top: env(safe-area-inset-top); height: calc(100% - env(safe-area-inset-top)); }
 
   /* Impostazioni: riquadro volante a sinistra della barra, con i nomi scritti per intero */
   .fab-panel:not([hidden]) {

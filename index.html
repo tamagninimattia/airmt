@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=202612040023">
+<link rel="stylesheet" href="css/app.css?v=202612040029">
 <link rel="manifest" href="manifest.webmanifest?v=4">
 <link rel="icon" href="icons/favicon-32.png?v=3" type="image/png" sizes="32x32">
 <link rel="icon" href="icons/favicon-16.png?v=3" type="image/png" sizes="16x16">
@@ -54,7 +54,7 @@
      barra verticale di icone; Impostazioni apre a fianco il riquadro con le sotto-schede ed "Esci" -->
 <div class="fab-dim" id="fab-dim" hidden></div>
 <nav class="fab-bar" id="fab-bar" aria-label="Menu" hidden>
-  <a href="#/eureka" data-route="eureka" aria-label="Eureka" class="fab-eureka"><img src="eureka/icon-180.png" alt="" width="28" height="28"></a>
+  <a href="#/eureka" data-route="eureka" aria-label="Eureka"><svg class="ico" aria-hidden="true"><use href="#i-portafoglio"/></svg></a>
   <span class="fab-sep" aria-hidden="true"></span>
   <button type="button" id="fab-settings" aria-label="Impostazioni" aria-expanded="false" aria-controls="fab-panel"><svg class="ico" aria-hidden="true"><use href="#i-impostazioni"/></svg></button>
   <span class="fab-sep" aria-hidden="true"></span>
@@ -93,6 +93,7 @@
   <symbol id="i-stella" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/></symbol>
   <symbol id="i-ripeti" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></symbol>
   <symbol id="i-copia" viewBox="0 0 24 24"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+  <symbol id="i-portafoglio" viewBox="0 0 24 24"><path d="M17 14h.01"/><path d="M7 7h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14"/></symbol>
   <symbol id="i-esci" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
 </svg>
 
@@ -109,6 +110,6 @@
   };
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script type="module" src="js/app.js?v=202612040023"></script>
+<script type="module" src="js/app.js?v=202612040029"></script>
 </body>
 </html>
