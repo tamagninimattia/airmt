@@ -79,7 +79,6 @@ async function route() {
     login.render(view);
     return;
   }
-  for (const id of ['who', 'who-m']) if ($(id)) $(id).textContent = session.user.email;
 
   // #/vista/parametri?chiave=valore: la parte dopo ? arriva alla vista come query
   const [path, qs = ''] = location.hash.replace(/^#\/?/, '').split('?');
