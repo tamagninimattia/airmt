@@ -43,3 +43,19 @@ test('backup: righe da reinserire', () => {
   eq(B.restoreRows(b, 'entries', 'me')[0].user_id, 'me');
   eq(B.chunks([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);
 });
+
+test('backup: tabelle di Eureka senza id e con i dossier ricollegati per nome', () => {
+  const b = B.buildBackup({ ...tables(),
+    dossier: [{ id: 7, user_id: 'u', nome: 'Principale' }, { id: 9, user_id: 'u', nome: 'Pensione' }],
+    acquisti: [{ id: 100, user_id: 'u', titolo: 'ETF', dossier_id: 9 }, { id: 101, titolo: 'BTP', dossier_id: null },
+               { id: 102, titolo: 'Vecchio', dossier_id: 55 }] });
+  eq(B.validateBackup(b).length, 1, 'dossier 55 non nel file');
+  ok(/acquisti puntano a dossier/.test(B.validateBackup(b)[0]));
+  ok(B.isEureka('acquisti') && !B.isEureka('entries'));
+  const map = B.dossierIdMap(b.tables.dossier, [{ id: 1, nome: 'Principale' }, { id: 2, nome: 'Pensione' }]);
+  eq([...map], [[7, 1], [9, 2]]);
+  const acq = B.restoreRows(b, 'acquisti', 'me', map);
+  ok(acq.every((r) => !('id' in r) && r.user_id === 'me'), 'id rigenerati dal database');
+  eq(acq.map((r) => r.dossier_id), [2, null, null], 'dossier tradotto, sconosciuto = null');
+  eq(B.restoreRows(b, 'dossier', 'me').map((r) => r.nome), ['Principale', 'Pensione']);
+});

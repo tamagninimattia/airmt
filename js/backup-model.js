@@ -19,8 +19,17 @@ export const BACKUP_TABLES = [
   { name: 'imports',             order: ['id'],                                   label: 'importazioni' },
   { name: 'entries',             order: ['id'],                                   label: 'registrazioni' },
   { name: 'favorite_groups',     order: ['id'],                                   label: 'categorie dei preferiti' },
-  { name: 'favorites',           order: ['id'],                                   label: 'preferiti' }
+  { name: 'favorites',           order: ['id'],                                   label: 'preferiti' },
+  // Eureka (portafoglio titoli): id numerici generati dal database, rigenerati al ripristino
+  { name: 'dossier',             order: ['id'], label: 'dossier di Eureka',        eureka: true },
+  { name: 'anagrafica',          order: ['id'], label: 'titoli in anagrafica',     eureka: true },
+  { name: 'acquisti',            order: ['id'], label: 'acquisti',                 eureka: true },
+  { name: 'cedole',              order: ['id'], label: 'cedole e dividendi',       eureka: true },
+  { name: 'vendite',             order: ['id'], label: 'vendite',                  eureka: true },
+  { name: 'costi',               order: ['id'], label: 'costi del portafoglio',    eureka: true },
+  { name: 'port_prices',         order: ['id'], label: 'prezzi dei titoli',        eureka: true }
 ];
+export const isEureka = (name) => Boolean(BACKUP_TABLES.find((t) => t.name === name)?.eureka);
 
 // Contenuto del file: intestazione e righe di ogni tabella senza user_id
 export function buildBackup(tables, now = new Date()) {
@@ -81,15 +90,31 @@ export function validateBackup(b) {
   check('favorites', 'causale_id', causali, 'causali');
   check('favorites', 'economic_account_id', accounts, 'conti', true);
   check('favorites', 'group_id', new Set(T('favorite_groups').map((r) => r.id)), 'categorie dei preferiti', true);
+  const dossier = new Set(T('dossier').map((r) => r.id));
+  for (const t of ['acquisti', 'cedole', 'vendite', 'costi']) check(t, 'dossier_id', dossier, 'dossier di Eureka', true);
   return errors;
 }
 
 // Righe da inserire per una tabella, con l'utente collegato; i conti entrano prima senza canale
-// standard (che punta alle causali, non ancora inserite) e lo ricevono in un secondo passaggio
-export function restoreRows(backup, name, userId) {
-  return (backup.tables[name] ?? []).map((r) => ({
-    ...r, user_id: userId, ...(name === 'accounts' ? { standard_causale_id: null } : {})
-  }));
+// standard (che punta alle causali, non ancora inserite) e lo ricevono in un secondo passaggio.
+// Tabelle di Eureka: senza id (li rigenera il database, così i contatori restano giusti) e con
+// dossier_id tradotto nel nuovo id del dossier (dossierMap: vecchio id -> nuovo id; se manca, null).
+export function restoreRows(backup, name, userId, dossierMap = new Map()) {
+  return (backup.tables[name] ?? []).map((r) => {
+    if (isEureka(name)) {
+      const { id, ...rest } = r;
+      const row = { ...rest, user_id: userId };
+      if ('dossier_id' in row) row.dossier_id = row.dossier_id == null ? null : dossierMap.get(row.dossier_id) ?? null;
+      return row;
+    }
+    return { ...r, user_id: userId, ...(name === 'accounts' ? { standard_causale_id: null } : {}) };
+  });
+}
+
+// Dossier di Eureka: vecchio id -> nuovo id, abbinando per nome (unico per utente)
+export function dossierIdMap(oldRows, newRows) {
+  const byName = new Map(newRows.map((d) => [d.nome, d.id]));
+  return new Map(oldRows.filter((d) => byName.has(d.nome)).map((d) => [d.id, byName.get(d.nome)]));
 }
 
 // Divide un elenco in blocchi (gli inserimenti si mandano a pezzi)

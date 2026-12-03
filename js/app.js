@@ -13,9 +13,10 @@ import * as dashboard from './views/dashboard.js';
 import * as closing from './views/closing.js';
 import * as importView from './views/import.js';
 import * as backup from './views/backup.js';
+import * as eureka from './views/eureka.js';
 
 const routes = { dashboard, giornale: journal, budget, partitario: accounts, patrimonio: position,
-                 chiusure: closing, apertura: opening, avvio: setup, impostazioni: settings, importa: importView, backup };
+                 chiusure: closing, apertura: opening, avvio: setup, impostazioni: settings, importa: importView, backup, eureka };
 let session = null;
 
 // Senza piano dei conti si parte dall'Avvio; altrimenti dalla Dashboard sugli schermi larghi
@@ -105,6 +106,12 @@ async function route() {
     // telefono: l'icona Impostazioni della barra si accende nelle sue sotto-schede
     if (SETTINGS_ROUTES.includes(name)) $('fab-settings')?.setAttribute('aria-current', 'page');
     else $('fab-settings')?.removeAttribute('aria-current');
+    // Eureka occupa tutta la pagina (sul desktop senza il menu di AirTM); il selettore AirTM/Eureka segue
+    document.body.classList.toggle('in-eureka', name === 'eureka');
+    for (const a of document.querySelectorAll('.app-switch a')) {
+      if ((a.dataset.app === 'eureka') === (name === 'eureka')) a.setAttribute('aria-current', 'page');
+      else a.removeAttribute('aria-current');
+    }
     await routes[name].render(view, { session, params, query });
   } catch (e) {
     view.replaceChildren();
@@ -118,6 +125,8 @@ if (!configured) {
     h('code', null, 'APP_CONFIG'), ' l\'URL e la chiave anon di Project Settings → API e ricarica la pagina. ',
     'Usa solo la chiave pubblica (anon), mai la ', h('code', null, 'service_role'), '.'));
 } else {
+  // Eureka (nella cartella eureka/, stessa origine) usa la sessione di AirTM: supabase-js la rinnova da sé
+  window.airtmSession = async () => (await sb.auth.getSession()).data.session;
   window.addEventListener('hashchange', route);
   syncLogoVideo = setupLogoVideo();
   $('menu-fab')?.addEventListener('click', () => setMenu(!document.body.classList.contains('fab-open')));

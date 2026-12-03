@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=202612032240">
+<link rel="stylesheet" href="css/app.css?v=202612032326">
 <link rel="manifest" href="manifest.webmanifest?v=4">
 <link rel="icon" href="icons/favicon-32.png?v=3" type="image/png" sizes="32x32">
 <link rel="icon" href="icons/favicon-16.png?v=3" type="image/png" sizes="16x16">
@@ -27,6 +27,8 @@
 <aside class="side" id="side" hidden>
   <!-- logo animato: parte solo dove il menu laterale è visibile e senza "riduci movimento" (js/app.js) -->
   <a class="brand" href="#/"><video id="logo-video" class="logo" src="icons/logo-video.mp4?v=3" poster="icons/logo-poster.jpg?v=3" loop muted playsinline preload="none" width="192" height="192" aria-hidden="true"></video> AirTM</a>
+  <!-- passa da AirTM a Eureka (l'app dei titoli, nella cartella eureka/) -->
+  <div class="app-switch" role="group" aria-label="App"><a href="#/dashboard" data-app="airtm">AirTM</a><a href="#/eureka" data-app="eureka">Eureka</a></div>
   <nav id="nav" aria-label="Sezioni">
     <a href="#/dashboard" data-route="dashboard"><svg class="ico" aria-hidden="true"><use href="#i-dashboard"/></svg>Dashboard</a>
     <a href="#/giornale" data-route="giornale"><svg class="ico" aria-hidden="true"><use href="#i-giornale"/></svg>Giornale</a>
@@ -53,6 +55,8 @@
      barra verticale di icone; Impostazioni apre a fianco il riquadro con le sotto-schede ed "Esci" -->
 <div class="fab-dim" id="fab-dim" hidden></div>
 <nav class="fab-bar" id="fab-bar" aria-label="Menu" hidden>
+  <a href="#/eureka" data-route="eureka" aria-label="Eureka" class="fab-eureka"><img src="eureka/icon-180.png" alt="" width="28" height="28"></a>
+  <span class="fab-sep" aria-hidden="true"></span>
   <button type="button" id="fab-settings" aria-label="Impostazioni" aria-expanded="false" aria-controls="fab-panel"><svg class="ico" aria-hidden="true"><use href="#i-impostazioni"/></svg></button>
   <span class="fab-sep" aria-hidden="true"></span>
   <a href="#/patrimonio" data-route="patrimonio" aria-label="Patrimonio"><svg class="ico" aria-hidden="true"><use href="#i-patrimonio"/></svg></a>
@@ -106,6 +110,6 @@
   };
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script type="module" src="js/app.js?v=202612032240"></script>
+<script type="module" src="js/app.js?v=202612032326"></script>
 </body>
 </html>

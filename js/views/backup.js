@@ -3,9 +3,11 @@
 import { sb, rows, rowsAll } from '../db.js';
 import { h, say, clearMsg, confirmBox } from '../ui.js';
 import * as B from '../backup-model.js';
+import { eurekaMigrationCard } from '../eureka-migration.js';
 
 // tabelle aggiunte con le migrazioni: se mancano nel database il backup le lascia vuote
-const OPTIONAL = new Set(['favorites', 'imports', 'favorite_groups']);
+const OPTIONAL = new Set(['favorites', 'imports', 'favorite_groups',
+  'dossier', 'anagrafica', 'acquisti', 'cedole', 'vendite', 'costi', 'port_prices']);   // Eureka: migrazione_eureka.sql
 
 export async function render(root, { session }) {
   const userId = session.user.id;
@@ -82,6 +84,9 @@ export async function render(root, { session }) {
     h('section', { class: 'card', 'aria-labelledby': 'bk-imp' },
       h('h2', { id: 'bk-imp' }, 'Ripristina'),
       drop, picker),
+    h('section', { class: 'card', 'aria-labelledby': 'bk-eureka' },
+      h('h2', { id: 'bk-eureka' }, 'Eureka: porta i dati dalla vecchia app'),
+      eurekaMigrationCard(session, status)),
     status));
 }
 
@@ -133,11 +138,17 @@ async function restore(backup, userId, progress) {
     }
   }
 
+  let dossierMap = new Map();   // Eureka: i dossier ricevono id nuovi, i movimenti li seguono per nome
   for (const t of B.BACKUP_TABLES) {
-    const list = B.restoreRows(backup, t.name, userId);
+    const list = B.restoreRows(backup, t.name, userId, dossierMap);
     if (!list.length) continue;
     progress(`Inserisco ${list.length} ${t.label}…`);
     try {
+      if (t.name === 'dossier') {
+        const created = await rows(sb.from('dossier').insert(list).select('id, nome'));
+        dossierMap = B.dossierIdMap(backup.tables.dossier, created);
+        continue;
+      }
       for (const part of B.chunks(list)) await rows(sb.from(t.name).insert(part));
     } catch (e) {
       throw fail('inserimento di ' + t.label, e);

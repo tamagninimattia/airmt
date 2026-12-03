@@ -636,12 +636,16 @@ table.rec td:last-child { width: 40%; }
   .fab-sep { width: 2rem; height: 1px; background: var(--line); margin: .2rem 0; }
   body.fab-open .fab-bar a, body.fab-open .fab-bar button { opacity: 1; transform: none; }
   /* le icone compaiono dal basso verso l'alto, una dopo l'altra */
-  body.fab-open .fab-bar > :nth-child(7) { transition-delay: .05s; }
-  body.fab-open .fab-bar > :nth-child(6) { transition-delay: .09s; }
-  body.fab-open .fab-bar > :nth-child(5) { transition-delay: .13s; }
-  body.fab-open .fab-bar > :nth-child(4) { transition-delay: .17s; }
-  body.fab-open .fab-bar > :nth-child(3) { transition-delay: .21s; }
-  body.fab-open .fab-bar > :nth-child(1) { transition-delay: .26s; }
+  body.fab-open .fab-bar > :nth-child(9) { transition-delay: .05s; }
+  body.fab-open .fab-bar > :nth-child(8) { transition-delay: .09s; }
+  body.fab-open .fab-bar > :nth-child(7) { transition-delay: .13s; }
+  body.fab-open .fab-bar > :nth-child(6) { transition-delay: .17s; }
+  body.fab-open .fab-bar > :nth-child(5) { transition-delay: .21s; }
+  body.fab-open .fab-bar > :nth-child(3) { transition-delay: .26s; }
+  body.fab-open .fab-bar > :nth-child(1) { transition-delay: .31s; }
+  .fab-bar .fab-eureka img { width: 1.9rem; height: 1.9rem; border-radius: 50%; display: block; }
+  /* Eureka sul telefono: a tutta pagina, il logo volante resta sopra */
+  body.in-eureka main { padding: 0; }
 
   /* Impostazioni: riquadro volante a sinistra della barra, con i nomi scritti per intero */
   .fab-panel:not([hidden]) {
@@ -768,3 +772,17 @@ fieldset.swatches legend { font-weight: 600; margin-bottom: .4rem; padding: 0; }
 .swatch-pick input:checked + .swatch-dot { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--ink); }
 .swatch-pick input:focus-visible + .swatch-dot { outline: 3px solid var(--focus); outline-offset: 3px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* Eureka (cartella eureka/) dentro AirTM: riquadro a tutta pagina; sul desktop senza il menu di AirTM
+   (in Eureka c'è "Passa ad AirTM") */
+.eureka-frame { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: var(--side-bg); z-index: 1; }
+body.in-eureka #msg { position: relative; z-index: 2; }
+@media (min-width: 56.01rem) {
+  body.auth.in-eureka { display: block; }
+  body.auth.in-eureka .side { display: none !important; }
+}
+/* selettore AirTM / Eureka in cima al menu laterale */
+.app-switch { display: grid; grid-template-columns: 1fr 1fr; gap: .25rem; padding: .25rem; margin: 0 .25rem; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+.app-switch a { text-align: center; padding: .4rem .5rem; border-radius: 7px; color: var(--muted); text-decoration: none; font-weight: 600; font-size: .9rem; }
+.app-switch a:hover { color: var(--ink); }
+.app-switch a[aria-current] { background: var(--surface-muted); color: var(--accent-text); }
