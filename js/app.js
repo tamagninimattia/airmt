@@ -19,12 +19,11 @@ const routes = { dashboard, giornale: journal, budget, partitario: accounts, pat
                  chiusure: closing, apertura: opening, avvio: setup, impostazioni: settings, importa: importView, backup, eureka };
 let session = null;
 
-// Senza piano dei conti si parte dall'Avvio; altrimenti dalla Dashboard sugli schermi larghi
-// e dal Giornale sul telefono
+// Senza piano dei conti si parte dall'Avvio; altrimenti dalla Dashboard, su desktop e telefono
 async function defaultRoute() {
   const n = await countRows('accounts');
   if (!n) return 'avvio';
-  return window.matchMedia('(min-width: 900px)').matches ? 'dashboard' : 'giornale';
+  return 'dashboard';
 }
 
 // Logo animato (loop continuo: l'ultimo fotogramma si raccorda con il primo): sul desktop nel menu
