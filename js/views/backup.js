@@ -3,7 +3,6 @@
 import { sb, rows, rowsAll } from '../db.js';
 import { h, say, clearMsg, confirmBox } from '../ui.js';
 import * as B from '../backup-model.js';
-import { eurekaMigrationCard } from '../eureka-migration.js';
 
 // tabelle aggiunte con le migrazioni: se mancano nel database il backup le lascia vuote
 const OPTIONAL = new Set(['favorites', 'imports', 'favorite_groups',
@@ -84,9 +83,6 @@ export async function render(root, { session }) {
     h('section', { class: 'card', 'aria-labelledby': 'bk-imp' },
       h('h2', { id: 'bk-imp' }, 'Ripristina'),
       drop, picker),
-    h('section', { class: 'card', 'aria-labelledby': 'bk-eureka' },
-      h('h2', { id: 'bk-eureka' }, 'Eureka: porta i dati dalla vecchia app'),
-      eurekaMigrationCard(session, status)),
     status));
 }
 
