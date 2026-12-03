@@ -779,17 +779,47 @@ create index if not exists idx_cedole_dossier    on public.cedole   (dossier_id)
 create index if not exists idx_vendite_dossier   on public.vendite  (dossier_id);
 create index if not exists idx_costi_dossier     on public.costi    (dossier_id);
 
--- Ogni utente vede e modifica solo le proprie righe
-do $$
-declare t text;
-begin
-  foreach t in array array['dossier','anagrafica','acquisti','cedole','vendite','costi','port_prices']
-  loop
-    execute format('alter table public.%I enable row level security', t);
-    execute format('drop policy if exists "own rows" on public.%I', t);
-    execute format(
-      'create policy "own rows" on public.%I for all to authenticated
-         using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()))', t);
-    execute format('grant select, insert, update, delete on public.%I to authenticated', t);
-  end loop;
-end $$;
+-- Ogni utente vede e modifica solo le proprie righe (scritte tabella per tabella, così il controllo
+-- del SQL Editor le riconosce; "drop policy if exists" serve solo a poter rieseguire il file)
+alter table public.dossier enable row level security;
+drop policy if exists "own rows" on public.dossier;
+create policy "own rows" on public.dossier for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+grant select, insert, update, delete on public.dossier to authenticated;
+
+alter table public.anagrafica enable row level security;
+drop policy if exists "own rows" on public.anagrafica;
+create policy "own rows" on public.anagrafica for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+grant select, insert, update, delete on public.anagrafica to authenticated;
+
+alter table public.acquisti enable row level security;
+drop policy if exists "own rows" on public.acquisti;
+create policy "own rows" on public.acquisti for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+grant select, insert, update, delete on public.acquisti to authenticated;
+
+alter table public.cedole enable row level security;
+drop policy if exists "own rows" on public.cedole;
+create policy "own rows" on public.cedole for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+grant select, insert, update, delete on public.cedole to authenticated;
+
+alter table public.vendite enable row level security;
+drop policy if exists "own rows" on public.vendite;
+create policy "own rows" on public.vendite for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+grant select, insert, update, delete on public.vendite to authenticated;
+
+alter table public.costi enable row level security;
+drop policy if exists "own rows" on public.costi;
+create policy "own rows" on public.costi for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+grant select, insert, update, delete on public.costi to authenticated;
+
+alter table public.port_prices enable row level security;
+drop policy if exists "own rows" on public.port_prices;
+create policy "own rows" on public.port_prices for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+grant select, insert, update, delete on public.port_prices to authenticated;
+
