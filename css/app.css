@@ -593,7 +593,7 @@ table.rec td:last-child { width: 40%; }
   body.auth .top { display: none; }
   body.auth main { padding-top: 1rem; padding-bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
   .tabbar:not([hidden]) {
-    display: grid; grid-template-columns: repeat(6, 1fr); align-items: center;
+    display: grid; grid-template-columns: repeat(5, 1fr); align-items: center;
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
     padding: .3rem .25rem calc(.3rem + env(safe-area-inset-bottom));
     background: var(--side-bg); border-top: 1px solid var(--line);
@@ -605,9 +605,9 @@ table.rec td:last-child { width: 40%; }
   .tabbar .ico { width: 1.55rem; height: 1.55rem; }
   .tabbar [aria-current], .tabbar #tab-settings[aria-expanded="true"] { color: var(--accent-text); background: var(--surface-muted); }
   .tabbar a:focus-visible, .tabbar button:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
-  /* Dashboard: il logo dell'app; attiva, con un anello verde */
+  /* Impostazioni: il logo dell'app; attiva o con il pannello aperto, con un anello verde */
   .tabbar .tab-logo img { width: 2rem; height: 2rem; border-radius: 50%; display: block; }
-  .tabbar .tab-logo[aria-current] img { box-shadow: 0 0 0 2px var(--accent); }
+  .tabbar .tab-logo[aria-current] img, .tabbar .tab-logo[aria-expanded="true"] img { box-shadow: 0 0 0 2px var(--accent); }
 
   /* Impostazioni: pannello dal basso, sopra la barra, con le sole sotto-schede, l'utente e "Esci" */
   body.menu-open .side:not([hidden]) {

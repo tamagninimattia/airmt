@@ -49,14 +49,13 @@
   </div>
 </aside>
 
-<!-- barra in basso del telefono: le sezioni con le icone del menu laterale; Impostazioni apre il pannello delle sotto-schede -->
+<!-- barra in basso del telefono: le sezioni con le icone del menu laterale; Impostazioni (con il logo dell'app) apre il pannello delle sotto-schede -->
 <nav class="tabbar" id="tabbar" aria-label="Sezioni" hidden>
-  <a href="#/giornale" data-tab="giornale" aria-label="Giornale"><svg class="ico" aria-hidden="true"><use href="#i-giornale"/></svg></a>
-  <a href="#/budget" data-tab="budget" aria-label="Budget"><svg class="ico" aria-hidden="true"><use href="#i-budget"/></svg></a>
-  <a href="#/dashboard" data-tab="dashboard" aria-label="Dashboard" class="tab-logo"><img src="icons/icon-192.png?v=2" alt="" width="30" height="30"></a>
   <a href="#/patrimonio" data-tab="patrimonio" aria-label="Patrimonio"><svg class="ico" aria-hidden="true"><use href="#i-patrimonio"/></svg></a>
+  <a href="#/giornale" data-tab="giornale" aria-label="Giornale"><svg class="ico" aria-hidden="true"><use href="#i-giornale"/></svg></a>
+  <button type="button" id="tab-settings" class="tab-logo" data-tab="impostazioni" aria-label="Impostazioni" aria-expanded="false" aria-controls="side"><img src="icons/icon-192.png?v=2" alt="" width="30" height="30"></button>
+  <a href="#/dashboard" data-tab="dashboard" aria-label="Dashboard"><svg class="ico" aria-hidden="true"><use href="#i-dashboard"/></svg></a>
   <a href="#/partitario" data-tab="partitario" aria-label="Partitario"><svg class="ico" aria-hidden="true"><use href="#i-partitario"/></svg></a>
-  <button type="button" id="tab-settings" data-tab="impostazioni" aria-label="Impostazioni" aria-expanded="false" aria-controls="side"><svg class="ico" aria-hidden="true"><use href="#i-impostazioni"/></svg></button>
 </nav>
 
 <!-- Icone del menu, disegnate sul modello di Lucide (https://lucide.dev, licenza ISC) -->
