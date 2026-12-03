@@ -55,22 +55,23 @@ let syncLogoVideo = () => {};
 // Sul telefono il logo volante in basso a destra apre e chiude il menu completo
 function setMenu(open) {
   document.body.classList.toggle('menu-open', open);
-  $('menu-fab').setAttribute('aria-expanded', String(open));
+  $('menu-fab')?.setAttribute('aria-expanded', String(open));
 }
 
 async function route() {
   clearMsg();
   const view = $('view');
-  $('side').hidden = !session;
+  if ($('side')) $('side').hidden = !session;
   document.body.classList.toggle('auth', Boolean(session));   // con l'accesso compare il menu laterale
-  $('menu-fab').hidden = !session;
+  // gli elementi del guscio possono mancare se il browser tiene ancora un index.html vecchio: mai bloccarsi
+  if ($('menu-fab')) $('menu-fab').hidden = !session;
   syncLogoVideo();
   setMenu(false);
   if (!session) {
     login.render(view);
     return;
   }
-  $('who').textContent = session.user.email;
+  if ($('who')) $('who').textContent = session.user.email;
 
   // #/vista/parametri?chiave=valore: la parte dopo ? arriva alla vista come query
   const [path, qs = ''] = location.hash.replace(/^#\/?/, '').split('?');
@@ -109,15 +110,15 @@ if (!configured) {
 } else {
   window.addEventListener('hashchange', route);
   syncLogoVideo = setupLogoVideo();
-  $('menu-fab').addEventListener('click', () => setMenu(!document.body.classList.contains('menu-open')));
+  $('menu-fab')?.addEventListener('click', () => setMenu(!document.body.classList.contains('menu-open')));
   // un tocco fuori dal pannello lo chiude
   document.addEventListener('click', (ev) => {
     if (document.body.classList.contains('menu-open') && !ev.target.closest('#side, #menu-fab')) setMenu(false);
   });
   document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') setMenu(false); });
-  $('side').addEventListener('click', (ev) => { if (ev.target.closest('a')) setMenu(false); });
+  $('side')?.addEventListener('click', (ev) => { if (ev.target.closest('a')) setMenu(false); });
 
-  $('btn-logout').addEventListener('click', async () => {
+  $('btn-logout')?.addEventListener('click', async () => {
     const { error } = await sb.auth.signOut();
     if (error) say('Uscita non riuscita: ' + error.message + '.', true);
   });
