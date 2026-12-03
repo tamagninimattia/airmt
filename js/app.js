@@ -43,7 +43,8 @@ function setupLogoVideo() {
     }
   };
   const sync = () => {
-    play($('logo-video'), wide.matches);
+    // in Eureka il menu di AirTM è nascosto: il suo logo animato si ferma (Eureka ha il proprio)
+    play($('logo-video'), wide.matches && !document.body.classList.contains('in-eureka'));
     play($('tab-video'), !wide.matches && Boolean(session));
   };
   wide.addEventListener('change', sync);
@@ -107,6 +108,7 @@ async function route() {
     else $('fab-settings')?.removeAttribute('aria-current');
     // Eureka occupa tutta la pagina (sul desktop senza il menu di AirTM); il selettore AirTM/Eureka segue
     document.body.classList.toggle('in-eureka', name === 'eureka');
+    syncLogoVideo();
     for (const a of document.querySelectorAll('.app-switch a')) {
       if ((a.dataset.app === 'eureka') === (name === 'eureka')) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');

@@ -102,7 +102,8 @@ code { background: var(--surface-muted); color: var(--ink); padding: .05rem .3re
 @media (min-width: 56.01rem) {
   body.auth { display: grid; grid-template-columns: 15rem minmax(0, 1fr); }
   body.auth .top { display: none; }
-  body.auth .side:not([hidden]) { display: flex; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+  /* barra di scorrimento nascosta (si scorre lo stesso): così la barra di Eureka, uguale, resta allineata al pixel */
+  body.auth .side:not([hidden]) { display: flex; position: sticky; top: 0; height: 100vh; overflow-y: auto; scrollbar-width: none; }
   body.auth main { grid-column: 2; width: 100%; }
 }
 
