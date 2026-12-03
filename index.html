@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Contabilità personale</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -18,13 +18,12 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 </head>
 <body>
-<!-- barra in alto: sempre sul telefono, sul desktop solo prima dell'accesso -->
+<!-- barra in alto: solo prima dell'accesso (dopo, sul desktop c'è il menu laterale e sul telefono la barra in basso) -->
 <header class="top">
   <a class="brand" href="#/"><img src="icons/favicon-32.png?v=2" alt="" width="24" height="24"> AirTM</a>
-  <button type="button" class="menu-btn quiet" id="menu-btn" aria-expanded="false" aria-controls="side" hidden>☰ <span id="menu-label">Menu</span></button>
 </header>
 
-<!-- menu laterale: colonna fissa sul desktop, pannello a tutto schermo sul telefono -->
+<!-- menu laterale: colonna fissa sul desktop; sul telefono ne restano le Impostazioni, come pannello aperto dalla barra in basso -->
 <aside class="side" id="side" hidden>
   <!-- logo animato: parte solo dove il menu laterale è visibile e senza "riduci movimento" (js/app.js) -->
   <a class="brand" href="#/"><video id="logo-video" class="logo" src="icons/logo-video.mp4?v=3" poster="icons/logo-poster.jpg?v=3" loop muted playsinline preload="none" width="192" height="192" aria-hidden="true"></video> AirTM</a>
@@ -49,6 +48,16 @@
     <button type="button" class="quiet small" id="btn-logout"><svg class="ico" aria-hidden="true"><use href="#i-esci"/></svg>Esci</button>
   </div>
 </aside>
+
+<!-- barra in basso del telefono: le sezioni con le icone del menu laterale; Impostazioni apre il pannello delle sotto-schede -->
+<nav class="tabbar" id="tabbar" aria-label="Sezioni" hidden>
+  <a href="#/giornale" data-tab="giornale" aria-label="Giornale"><svg class="ico" aria-hidden="true"><use href="#i-giornale"/></svg></a>
+  <a href="#/budget" data-tab="budget" aria-label="Budget"><svg class="ico" aria-hidden="true"><use href="#i-budget"/></svg></a>
+  <a href="#/dashboard" data-tab="dashboard" aria-label="Dashboard" class="tab-logo"><img src="icons/icon-192.png?v=2" alt="" width="30" height="30"></a>
+  <a href="#/patrimonio" data-tab="patrimonio" aria-label="Patrimonio"><svg class="ico" aria-hidden="true"><use href="#i-patrimonio"/></svg></a>
+  <a href="#/partitario" data-tab="partitario" aria-label="Partitario"><svg class="ico" aria-hidden="true"><use href="#i-partitario"/></svg></a>
+  <button type="button" id="tab-settings" data-tab="impostazioni" aria-label="Impostazioni" aria-expanded="false" aria-controls="side"><svg class="ico" aria-hidden="true"><use href="#i-impostazioni"/></svg></button>
+</nav>
 
 <!-- Icone del menu, disegnate sul modello di Lucide (https://lucide.dev, licenza ISC) -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">

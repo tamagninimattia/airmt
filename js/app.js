@@ -48,10 +48,10 @@ function setupLogoVideo() {
   sync();
 }
 
-// Sul telefono il menu laterale è un pannello che il pulsante ☰ apre e chiude
+// Sul telefono il pulsante Impostazioni della barra in basso apre e chiude il pannello delle sotto-schede
 function setMenu(open) {
   document.body.classList.toggle('menu-open', open);
-  $('menu-btn').setAttribute('aria-expanded', String(open));
+  $('tab-settings').setAttribute('aria-expanded', String(open));
 }
 
 async function route() {
@@ -59,7 +59,7 @@ async function route() {
   const view = $('view');
   $('side').hidden = !session;
   document.body.classList.toggle('auth', Boolean(session));   // con l'accesso compare il menu laterale
-  $('menu-btn').hidden = !session;
+  $('tabbar').hidden = !session;
   setMenu(false);
   if (!session) {
     login.render(view);
@@ -86,11 +86,14 @@ async function route() {
     const navName = name === 'impostazioni' ? 'impostazioni/' + (params[0] || 'patrimoniali')
       : name === 'apertura' ? 'chiusure' : name;
     for (const a of document.querySelectorAll('#nav a[data-route]')) {
-      if (a.dataset.route === navName) {
-        a.setAttribute('aria-current', 'page');
-        $('menu-label').textContent = a.textContent.trim();
-      }
+      if (a.dataset.route === navName) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');
+    }
+    // barra in basso del telefono: le sotto-schede (e l'Apertura anno) accendono Impostazioni
+    const tab = ['impostazioni', 'chiusure', 'apertura', 'importa', 'backup'].includes(name) ? 'impostazioni' : name;
+    for (const t of document.querySelectorAll('#tabbar [data-tab]')) {
+      if (t.dataset.tab === tab) t.setAttribute('aria-current', 'page');
+      else t.removeAttribute('aria-current');
     }
     await routes[name].render(view, { session, params, query });
   } catch (e) {
@@ -107,7 +110,11 @@ if (!configured) {
 } else {
   window.addEventListener('hashchange', route);
   setupLogoVideo();
-  $('menu-btn').addEventListener('click', () => setMenu($('menu-btn').getAttribute('aria-expanded') !== 'true'));
+  $('tab-settings').addEventListener('click', () => setMenu(!document.body.classList.contains('menu-open')));
+  // un tocco fuori dal pannello lo chiude
+  document.addEventListener('click', (ev) => {
+    if (document.body.classList.contains('menu-open') && !ev.target.closest('#side, #tab-settings')) setMenu(false);
+  });
   document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') setMenu(false); });
   $('side').addEventListener('click', (ev) => { if (ev.target.closest('a')) setMenu(false); });
 
