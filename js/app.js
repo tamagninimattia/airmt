@@ -76,6 +76,7 @@ async function route() {
   const view = $('view');
   if ($('side')) $('side').hidden = !session;
   document.body.classList.toggle('auth', Boolean(session));   // con l'accesso compare il menu laterale
+  document.body.classList.remove('booting');                    // ora si sa se c'è una sessione
   // gli elementi del guscio possono mancare se il browser tiene ancora un index.html vecchio: mai bloccarsi
   for (const id of ['menu-fab', 'fab-bar', 'fab-panel', 'fab-dim']) if ($(id)) $(id).hidden = !session;
   syncLogoVideo();

@@ -69,6 +69,8 @@ code { background: var(--surface-muted); color: var(--ink); padding: .05rem .3re
 .ico { width: 1.15rem; height: 1.15rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Barra in alto (telefono, e desktop prima dell'accesso) */
+/* all'avvio, finché non si sa se c'è una sessione, niente barra in alto (altrimenti lampeggia prima del menu) */
+body.booting .top { display: none; }
 .top {
   display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem;
   padding: .7rem 1rem; background: var(--side-bg); border-bottom: 1px solid var(--line);
