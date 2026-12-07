@@ -9,7 +9,7 @@
 
 <link rel="apple-touch-icon" href="icon-180.png">
 
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root {
   --bg:#1a1a19;--bg1:#242422;--bg2:#2a2a28;--bg3:#2f2e2c;
@@ -19,19 +19,19 @@
   --red:#e05470;--rdim:rgba(224,84,112,0.1);
   --blue:#5b9bd5;--bdim:rgba(91,155,213,0.12);
   --text:#f5f4ee;--text2:#a8a69d;--text3:#76746c;
-  --serif:'IBM Plex Sans',system-ui,sans-serif;--sans:'IBM Plex Sans',system-ui,sans-serif;--mono:'IBM Plex Mono',monospace;
+  --serif:'IBM Plex Sans',system-ui,sans-serif;--sans:'IBM Plex Sans',system-ui,sans-serif;--mono:'IBM Plex Sans',system-ui,sans-serif;
   --nav:220px;--r:10px;
 }
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
 html{scroll-behavior:smooth;}
-body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:14px;min-height:100vh;display:flex;overflow-x:hidden;}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:14px;font-variant-numeric:tabular-nums;min-height:100vh;display:flex;overflow-x:hidden;}
 body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:0;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");}
 
 /* SIDEBAR */
 .sidebar{width:var(--nav);min-height:100vh;background:#000;border-right:1px solid var(--border);position:fixed;top:0;left:0;bottom:0;z-index:50;display:flex;flex-direction:column;overflow:hidden;}
 .sb-top{padding:28px 20px 24px;border-bottom:1px solid var(--border);flex-shrink:0;}
-.sb-brand{font-family:var(--serif);font-size:20px;color:var(--gold);line-height:1.2;}
-.sb-brand em{font-style:italic;color:var(--text2);font-size:11px;display:block;font-family:var(--mono);margin-top:4px;letter-spacing:0.1em;}
+.sb-brand{font-family:var(--serif);font-weight:600;font-size:18px;color:var(--gold);line-height:1.2;}
+.sb-brand em{font-style:italic;color:var(--text2);font-size:11px;display:block;font-family:var(--mono);margin-top:4px;letter-spacing:0.05em;}
 .sb-nav{flex:1;padding:16px 10px;display:flex;flex-direction:column;gap:2px;overflow-y:auto;min-height:0;}
 .ni{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:8px;cursor:pointer;border:none;background:transparent;color:var(--text2);font-family:var(--sans);font-size:13px;font-weight:500;text-align:left;width:100%;transition:all 0.18s;letter-spacing:0.01em;position:relative;}
 .ni:hover{background:var(--glass);color:var(--text);}
@@ -40,14 +40,14 @@ body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:0;back
 .ni-ico{width:30px;height:30px;border-radius:7px;background:var(--glass);display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0;}
 .ni.active .ni-ico{background:rgba(47,213,155,0.18);}
 .sb-bot{padding:12px 20px;border-top:1px solid var(--border);flex-shrink:0;}
-.sb-bot-txt{font-family:var(--mono);font-size:10px;color:var(--text3);letter-spacing:0.1em;}
+.sb-bot-txt{font-family:var(--mono);font-size:10px;color:var(--text3);letter-spacing:0.05em;}
 
 /* MAIN */
 .main{margin-left:var(--nav);flex:1;min-height:100vh;position:relative;z-index:1;display:flex;flex-direction:column;}
 .ph{padding:28px 36px 0;margin-bottom:20px;}
-.ph-title{font-family:var(--serif);font-size:30px;color:var(--text);letter-spacing:-0.015em;line-height:1.1;}
-.ph-title em{font-style:italic;color:var(--gold);}
-.ph-sub{font-family:var(--mono);font-size:10px;color:var(--text3);letter-spacing:0.14em;text-transform:uppercase;margin-top:7px;}
+.ph-title{font-family:var(--serif);font-weight:600;font-size:26px;color:var(--text);letter-spacing:-0.015em;line-height:1.1;}
+.ph-title em{font-style:normal;color:var(--gold);}
+.ph-sub{font-family:var(--mono);font-size:10px;color:var(--text3);letter-spacing:0.05em;text-transform:uppercase;margin-top:7px;}
 .content{padding:0 36px 36px;flex:1;}
 .tab-content{display:none;}
 .tab-content.active{display:block;animation:fu 0.25s ease;}
@@ -60,14 +60,14 @@ body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:0;back
 .ch{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:20px;}
 .ch-left{display:flex;align-items:center;gap:10px;}
 .ch-ico{width:30px;height:30px;background:var(--gdim);border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0;}
-.ch-title{font-family:var(--sans);font-size:12px;text-transform:uppercase;letter-spacing:0.12em;color:var(--text);font-weight:600;}
+.ch-title{font-family:var(--sans);font-size:12px;text-transform:uppercase;letter-spacing:0.05em;color:var(--text);font-weight:600;}
 
 /* FORM */
 .fg{display:grid;grid-template-columns:repeat(auto-fill,minmax(185px,1fr));gap:14px;}
 .fg.dense{grid-template-columns:repeat(auto-fill,minmax(158px,1fr));}
 .fgroup{display:flex;flex-direction:column;gap:6px;}
 .fgroup.full{grid-column:1/-1;}
-.fl{font-family:var(--mono);font-size:10px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:0.1em;display:flex;align-items:center;gap:5px;}
+.fl{font-family:var(--mono);font-size:10px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:0.05em;display:flex;align-items:center;gap:5px;}
 .fl-b{font-size:9px;background:var(--gdim);color:var(--gold);padding:1px 6px;border-radius:4px;letter-spacing:0.06em;}
 .fl-b.blue{background:var(--bdim);color:var(--blue);}
 input,select{background:var(--bg3);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:var(--mono);font-size:13px;padding:10px 13px;width:100%;transition:border-color 0.18s,box-shadow 0.18s,background 0.18s;-webkit-appearance:none;appearance:none;}
@@ -81,7 +81,7 @@ select option{background:var(--bg2);}
 /* METRIC TOGGLES */
 .metric-panel{background:var(--bg1);border:1px solid var(--border);border-radius:var(--r);padding:20px 24px;margin-bottom:16px;}
 .metric-panel-top{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:18px;}
-.metric-panel-title{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:0.14em;color:var(--gold);display:flex;align-items:center;gap:8px;}
+.metric-panel-title{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:0.05em;color:var(--gold);display:flex;align-items:center;gap:8px;}
 .metric-toggles{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
 .toggle-wrap{display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:11px;color:var(--text2);cursor:pointer;user-select:none;transition:color 0.15s;}
 .toggle-wrap:hover{color:var(--text);}
@@ -96,14 +96,14 @@ select option{background:var(--bg2);}
 .metric-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;}
 .metric-card{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:16px 18px;position:relative;overflow:hidden;}
 .metric-card::before{content:'';position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,var(--border2),transparent);}
-.metric-label{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:0.12em;color:var(--text2);margin-bottom:6px;font-weight:600;}
-.metric-value{font-family:var(--serif);font-size:28px;color:var(--text);line-height:1;letter-spacing:-0.01em;}
+.metric-label{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:0.05em;color:var(--text2);margin-bottom:6px;font-weight:600;}
+.metric-value{font-family:var(--serif);font-weight:600;font-size:22px;color:var(--text);line-height:1;letter-spacing:-0.01em;}
 .metric-value.pos{color:var(--green);}
 .metric-value.neg{color:var(--red);}
 .metric-value.neutral{color:var(--gold);}
 .metric-sub{font-family:var(--mono);font-size:10px;color:var(--text2);margin-top:5px;line-height:1.5;}
 .metric-mktval{display:flex;align-items:center;gap:10px;background:var(--bg3);border:1px solid rgba(91,155,213,0.2);border-radius:8px;padding:12px 16px;margin-bottom:14px;}
-.metric-mktval label{font-family:var(--mono);font-size:10px;color:var(--text2);text-transform:uppercase;letter-spacing:0.1em;white-space:nowrap;}
+.metric-mktval label{font-family:var(--mono);font-size:10px;color:var(--text2);text-transform:uppercase;letter-spacing:0.05em;white-space:nowrap;}
 .metric-mktval input{flex:1;max-width:200px;background:var(--bg2);border:1px solid rgba(91,155,213,0.3);color:var(--blue);font-family:var(--mono);font-size:14px;padding:8px 12px;border-radius:6px;}
 .metric-mktval input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(91,155,213,0.08);}
 .metric-mktval .hint{font-family:var(--mono);font-size:10px;color:var(--text3);line-height:1.5;}
@@ -120,7 +120,7 @@ select option{background:var(--bg2);}
 
 /* FILTER BAR */
 .filter-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:18px;padding:14px 18px;background:var(--bg1);border:1px solid var(--border);border-radius:var(--r);}
-.filter-bar-label{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:0.12em;color:var(--text2);margin-right:4px;white-space:nowrap;font-weight:600;}
+.filter-bar-label{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:0.05em;color:var(--text2);margin-right:4px;white-space:nowrap;font-weight:600;}
 .filter-chip{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:20px;border:1px solid var(--border2);background:transparent;color:var(--text2);font-family:var(--mono);font-size:11px;cursor:pointer;transition:all 0.15s;white-space:nowrap;}
 .filter-chip:hover{border-color:var(--gold);color:var(--text);}
 .filter-chip.on{background:var(--gdim);border-color:rgba(47,213,155,0.4);color:var(--gold2);}
@@ -142,8 +142,8 @@ select option{background:var(--bg2);}
 .kpi-glow.g{background:radial-gradient(circle,rgba(47,213,155,0.07),transparent 70%);}
 .kpi-glow.e{background:radial-gradient(circle,rgba(52,201,126,0.07),transparent 70%);}
 .kpi-glow.r{background:radial-gradient(circle,rgba(224,84,112,0.07),transparent 70%);}
-.kpi-label{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:0.12em;color:var(--text2);margin-bottom:8px;}
-.kpi-value{font-family:var(--serif);font-size:26px;color:var(--text);line-height:1;letter-spacing:-0.01em;}
+.kpi-label{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:0.05em;color:var(--text2);margin-bottom:8px;}
+.kpi-value{font-family:var(--serif);font-weight:600;font-size:22px;color:var(--text);line-height:1;letter-spacing:-0.01em;}
 .kpi-value.pos{color:var(--green);}
 .kpi-value.neg{color:var(--red);}
 .kpi-value.gold{color:var(--gold);}
@@ -151,8 +151,8 @@ select option{background:var(--bg2);}
 
 /* RESULT BOX */
 .rbox{background:linear-gradient(135deg,var(--bg3),var(--bg2));border:1px solid var(--border2);border-radius:var(--r);padding:18px 20px;margin-top:14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:16px;}
-.ri .rl{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:0.1em;color:var(--text2);margin-bottom:4px;}
-.ri .rv{font-family:var(--serif);font-size:22px;color:var(--text);}
+.ri .rl{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:0.05em;color:var(--text2);margin-bottom:4px;}
+.ri .rv{font-family:var(--serif);font-weight:600;font-size:19px;color:var(--text);}
 .ri .rv.pos{color:var(--green);}
 .ri .rv.neg{color:var(--red);}
 
@@ -177,13 +177,13 @@ select option{background:var(--bg2);}
 /* STAT BAR */
 .stat-bar{display:inline-flex;align-items:baseline;gap:10px;background:var(--rdim);border:1px solid rgba(224,84,112,0.15);border-radius:8px;padding:11px 16px;}
 .stat-bar .sl{font-family:var(--mono);font-size:11px;color:var(--text2);}
-.stat-bar .sv{font-family:var(--serif);font-size:22px;color:var(--red);}
+.stat-bar .sv{font-family:var(--serif);font-weight:600;font-size:19px;color:var(--red);}
 
 /* TABLE */
 .tw{overflow-x:auto;}
 table{width:100%;border-collapse:collapse;}
 thead tr{border-bottom:1px solid var(--border);}
-th{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:0.1em;color:var(--text2);padding:9px 13px;text-align:left;font-weight:600;white-space:nowrap;}
+th{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:0.05em;color:var(--text2);padding:9px 13px;text-align:left;font-weight:600;white-space:nowrap;}
 td{padding:12px 13px;border-bottom:1px solid rgba(255,255,255,0.035);font-family:var(--mono);font-size:12px;color:var(--text);}
 tbody tr:last-child td{border-bottom:none;}
 tbody tr:hover td{background:rgba(255,255,255,0.018);}
@@ -220,8 +220,8 @@ tbody tr:hover td{background:rgba(255,255,255,0.018);}
 .modal-overlay.show{opacity:1;pointer-events:all;}
 .modal{background:var(--bg1);border:1px solid var(--border2);border-radius:14px;padding:28px;width:min(480px,90vw);position:relative;transform:translateY(16px) scale(0.97);transition:all 0.25s cubic-bezier(0.34,1.3,0.64,1);}
 .modal-overlay.show .modal{transform:none;}
-.modal-title{font-family:var(--serif);font-size:22px;color:var(--text);margin-bottom:6px;}
-.modal-sub{font-family:var(--mono);font-size:11px;color:var(--text3);letter-spacing:0.08em;margin-bottom:20px;}
+.modal-title{font-family:var(--serif);font-weight:600;font-size:19px;color:var(--text);margin-bottom:6px;}
+.modal-sub{font-family:var(--mono);font-size:11px;color:var(--text3);letter-spacing:0.05em;margin-bottom:20px;}
 .modal-info{background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:14px 16px;font-family:var(--mono);font-size:12px;color:var(--text2);line-height:1.7;margin-bottom:20px;}
 .modal-info strong{color:var(--gold);font-weight:500;}
 .modal-actions{display:flex;gap:10px;flex-wrap:wrap;}
@@ -238,16 +238,16 @@ tbody tr:hover td{background:rgba(255,255,255,0.018);}
 .emodal-overlay.show{opacity:1;pointer-events:all;}
 .emodal{background:var(--bg1);border:1px solid var(--border2);border-radius:14px;padding:28px;width:min(680px,92vw);max-height:90vh;overflow-y:auto;position:relative;transform:translateY(16px) scale(0.97);transition:all 0.25s cubic-bezier(0.34,1.3,0.64,1);}
 .emodal-overlay.show .emodal{transform:none;}
-.emodal-title{font-family:var(--serif);font-size:22px;color:var(--text);margin-bottom:4px;}
-.emodal-title em{font-style:italic;color:var(--gold);}
-.emodal-sub{font-family:var(--mono);font-size:10px;color:var(--text3);letter-spacing:0.1em;text-transform:uppercase;margin-bottom:20px;}
+.emodal-title{font-family:var(--serif);font-weight:600;font-size:19px;color:var(--text);margin-bottom:4px;}
+.emodal-title em{font-style:normal;color:var(--gold);}
+.emodal-sub{font-family:var(--mono);font-size:10px;color:var(--text3);letter-spacing:0.05em;text-transform:uppercase;margin-bottom:20px;}
 .emodal-close{position:absolute;top:16px;right:16px;background:var(--glass);border:1px solid var(--border);color:var(--text2);border-radius:6px;width:28px;height:28px;cursor:pointer;font-size:14px;display:flex;align-items:center;justify-content:center;transition:all 0.15s;}
 .emodal-close:hover{background:var(--rdim);color:var(--red);border-color:var(--red);}
 .btn-edit{background:transparent;border:1px solid rgba(91,155,213,0.25);color:var(--blue);border-radius:6px;padding:4px 10px;font-family:var(--mono);font-size:11px;cursor:pointer;transition:all 0.15s;margin-right:4px;}
 .btn-edit:hover{background:var(--bdim);border-color:var(--blue);}
 .emodal-computed{background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:14px 16px;margin-top:14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px;}
-.ec-item .ec-l{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:0.08em;color:var(--text2);margin-bottom:3px;}
-.ec-item .ec-v{font-family:var(--serif);font-size:18px;color:var(--text);}
+.ec-item .ec-l{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:0.05em;color:var(--text2);margin-bottom:3px;}
+.ec-item .ec-v{font-family:var(--serif);font-weight:600;font-size:16px;color:var(--text);}
 .ec-item .ec-v.pos{color:var(--green);}
 .ec-item .ec-v.neg{color:var(--red);}
 
@@ -456,9 +456,9 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
 }
 .mob-kpi-label{
   font-family:var(--mono);font-size:10px;text-transform:uppercase;
-  letter-spacing:0.12em;color:var(--text2);margin-bottom:8px;font-weight:600;
+  letter-spacing:0.05em;color:var(--text2);margin-bottom:8px;font-weight:600;
 }
-.mob-kpi-value{font-family:var(--serif);font-size:26px;color:var(--text);line-height:1;letter-spacing:-0.01em;}
+.mob-kpi-value{font-family:var(--serif);font-weight:600;font-size:22px;color:var(--text);line-height:1;letter-spacing:-0.01em;}
 .mob-kpi-main .mob-kpi-value{font-size:42px;color:var(--green);}
 .mob-kpi-value.pos{color:var(--green);}
 .mob-kpi-value.neg{color:var(--red);}
@@ -472,7 +472,7 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
 .mob-table thead tr{border-bottom:1px solid var(--border);}
 .mob-table th{
   font-family:var(--mono);font-size:9px;text-transform:uppercase;
-  letter-spacing:0.1em;color:var(--text2);padding:10px 12px;
+  letter-spacing:0.05em;color:var(--text2);padding:10px 12px;
   text-align:center;font-weight:600;white-space:nowrap;
 }
 .mob-table th:first-child{text-align:left;}
@@ -503,7 +503,7 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
 }
 .mob-total-row .mob-titolo{
   font-family:var(--mono);font-size:10px;text-transform:uppercase;
-  letter-spacing:0.08em;color:var(--text2);font-weight:600;
+  letter-spacing:0.05em;color:var(--text2);font-weight:600;
 }
 </style>
 
@@ -673,43 +673,43 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
           <!-- 1. Net Liquidation Value — sempre verde, font più grande -->
           <div id="hero-liq" class="metric-card" onclick="showNLVInfo()" style="padding:18px 22px;position:relative;overflow:hidden;background:rgba(52,201,126,0.06);border-color:rgba(52,201,126,0.2);cursor:pointer;" title="Clicca per vedere come è calcolato questo dato">
             <div style="position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--green),transparent);"></div>
-            <div style="font-family:var(--sans);font-size:10px;text-transform:uppercase;letter-spacing:0.14em;color:var(--green);font-weight:700;margin-bottom:10px;">Net Liquidation Value</div>
-            <div id="mkt-net-liq" style="font-family:var(--serif);font-size:42px;color:var(--green);line-height:1;letter-spacing:-0.03em;">—</div>
+            <div style="font-family:var(--sans);font-size:10px;text-transform:uppercase;letter-spacing:0.05em;color:var(--green);font-weight:700;margin-bottom:10px;">Net Liquidation Value</div>
+            <div id="mkt-net-liq" style="font-family:var(--serif);font-weight:600;font-size:25px;color:var(--green);line-height:1;letter-spacing:-0.01em;">—</div>
           </div>
 
           <!-- 2. TIR reale — dinamico -->
           <div id="cell-tir-reale" class="metric-card" style="padding:18px 16px;position:relative;overflow:hidden;background:rgba(52,201,126,0.06);border-color:rgba(52,201,126,0.2);transition:background 0.3s,border-color 0.3s;">
             <div id="line-tir-reale" style="position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--green),transparent);transition:background 0.3s;"></div>
-            <div id="label-tir-reale" style="font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:0.14em;font-weight:700;margin-bottom:10px;color:var(--green);transition:color 0.3s;">TIR reale</div>
-            <div id="m-xirr-real" style="font-family:var(--serif);font-size:28px;line-height:1;letter-spacing:-0.03em;color:var(--green);transition:color 0.3s;"></div>
+            <div id="label-tir-reale" style="font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:0.05em;font-weight:700;margin-bottom:10px;color:var(--green);transition:color 0.3s;">TIR reale</div>
+            <div id="m-xirr-real" style="font-family:var(--serif);font-weight:600;font-size:19px;line-height:1;letter-spacing:-0.01em;color:var(--green);transition:color 0.3s;"></div>
           </div>
 
           <!-- 3. TIR nominale — dinamico -->
           <div id="cell-tir-nom" class="metric-card" style="padding:18px 16px;position:relative;overflow:hidden;background:rgba(52,201,126,0.06);border-color:rgba(52,201,126,0.2);transition:background 0.3s,border-color 0.3s;">
             <div id="line-tir-nom" style="position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--green),transparent);transition:background 0.3s;"></div>
-            <div id="label-tir-nom" style="font-family:var(--sans);font-size:10px;text-transform:uppercase;letter-spacing:0.14em;font-weight:700;margin-bottom:10px;color:var(--green);transition:color 0.3s;">TIR nominale</div>
-            <div id="m-xirr" style="font-family:var(--serif);font-size:28px;line-height:1;letter-spacing:-0.03em;color:var(--green);transition:color 0.3s;"></div>
+            <div id="label-tir-nom" style="font-family:var(--sans);font-size:10px;text-transform:uppercase;letter-spacing:0.05em;font-weight:700;margin-bottom:10px;color:var(--green);transition:color 0.3s;">TIR nominale</div>
+            <div id="m-xirr" style="font-family:var(--serif);font-weight:600;font-size:19px;line-height:1;letter-spacing:-0.01em;color:var(--green);transition:color 0.3s;"></div>
           </div>
 
           <!-- 4. Net Return — dinamico -->
           <div id="cell-risultato" class="metric-card" onclick="showNetInfo()" style="padding:18px 18px;position:relative;overflow:hidden;background:rgba(52,201,126,0.06);border-color:rgba(52,201,126,0.2);transition:background 0.3s,border-color 0.3s;cursor:pointer;" title="Clicca per vedere come è calcolato questo dato">
             <div id="line-risultato" style="position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--green),transparent);transition:background 0.3s;"></div>
-            <div id="label-risultato" style="font-family:var(--sans);font-size:10px;text-transform:uppercase;letter-spacing:0.14em;font-weight:700;margin-bottom:10px;color:var(--green);transition:color 0.3s;">Net Return</div>
-            <div id="m-risultato-netto" style="font-family:var(--serif);font-size:28px;line-height:1;letter-spacing:-0.03em;color:var(--green);transition:color 0.3s;">—</div>
+            <div id="label-risultato" style="font-family:var(--sans);font-size:10px;text-transform:uppercase;letter-spacing:0.05em;font-weight:700;margin-bottom:10px;color:var(--green);transition:color 0.3s;">Net Return</div>
+            <div id="m-risultato-netto" style="font-family:var(--serif);font-weight:600;font-size:19px;line-height:1;letter-spacing:-0.01em;color:var(--green);transition:color 0.3s;">—</div>
           </div>
 
           <!-- 5. Cedole & Div. netti — sempre verde -->
           <div id="card-cedole-tot" class="metric-card" onclick="showIncomeInfo()" style="padding:18px 16px;position:relative;overflow:hidden;background:rgba(52,201,126,0.06);border-color:rgba(52,201,126,0.2);cursor:pointer;" title="Clicca per vedere come è calcolato questo dato">
             <div style="position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--green),transparent);"></div>
-            <div style="font-family:var(--sans);font-size:10px;text-transform:uppercase;letter-spacing:0.14em;font-weight:700;color:var(--green);margin-bottom:10px;">Income &amp; Yield</div>
-            <div id="m-cedole-tot" style="font-family:var(--serif);font-size:28px;color:var(--green);line-height:1;letter-spacing:-0.03em;">—</div>
+            <div style="font-family:var(--sans);font-size:10px;text-transform:uppercase;letter-spacing:0.05em;font-weight:700;color:var(--green);margin-bottom:10px;">Income &amp; Yield</div>
+            <div id="m-cedole-tot" style="font-family:var(--serif);font-weight:600;font-size:19px;color:var(--green);line-height:1;letter-spacing:-0.01em;">—</div>
           </div>
 
           <!-- 6. Realized P&L — dinamico -->
           <div id="cell-pl-vendite" class="metric-card" onclick="showRealizedPLInfo()" style="padding:18px 16px;position:relative;overflow:hidden;background:rgba(52,201,126,0.06);border-color:rgba(52,201,126,0.2);transition:background 0.3s,border-color 0.3s;cursor:pointer;" title="Clicca per vedere come è calcolato questo dato">
             <div id="line-pl-vendite" style="position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--green),transparent);transition:background 0.3s;"></div>
-            <div id="label-pl-vendite" style="font-family:var(--sans);font-size:10px;text-transform:uppercase;letter-spacing:0.14em;font-weight:700;color:var(--green);margin-bottom:10px;transition:color 0.3s;">Realized P&amp;L</div>
-            <div id="m-pl-vendite" style="font-family:var(--serif);font-size:28px;line-height:1;letter-spacing:-0.03em;color:var(--green);transition:color 0.3s;">—</div>
+            <div id="label-pl-vendite" style="font-family:var(--sans);font-size:10px;text-transform:uppercase;letter-spacing:0.05em;font-weight:700;color:var(--green);margin-bottom:10px;transition:color 0.3s;">Realized P&amp;L</div>
+            <div id="m-pl-vendite" style="font-family:var(--serif);font-weight:600;font-size:19px;line-height:1;letter-spacing:-0.01em;color:var(--green);transition:color 0.3s;">—</div>
           </div>
 
         </div>
@@ -721,7 +721,7 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
             <div style="position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,var(--blue),transparent);opacity:0.6;"></div>
             <div class="metric-label" style="color:var(--blue);">Duration</div>
             <div style="display:flex;align-items:baseline;gap:8px;margin-top:6px;flex-wrap:wrap;">
-              <div id="m-duration" style="font-family:var(--serif);font-size:20px;color:var(--blue);line-height:1;letter-spacing:-0.01em;">—</div>
+              <div id="m-duration" style="font-family:var(--serif);font-weight:600;font-size:18px;color:var(--blue);line-height:1;letter-spacing:-0.01em;">—</div>
               <div id="m-duration-ext" style="font-family:var(--mono);font-size:10px;color:var(--blue);opacity:0.7;line-height:1.3;"></div>
             </div>
           </div>
@@ -730,28 +730,28 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
           <div class="metric-card" style="padding:12px 16px;position:relative;overflow:hidden;">
             <div style="position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,var(--gold),transparent);opacity:0.5;"></div>
             <div class="metric-label" style="color:var(--gold);">Capitale investito</div>
-            <div id="m-cap-inv" style="font-family:var(--serif);font-size:20px;color:var(--gold);line-height:1;letter-spacing:-0.01em;margin-top:6px;">—</div>
+            <div id="m-cap-inv" style="font-family:var(--serif);font-weight:600;font-size:18px;color:var(--gold);line-height:1;letter-spacing:-0.01em;margin-top:6px;">—</div>
           </div>
 
           <!-- 4. Commissioni (tog-comm + tog-comm-lat) -->
           <div class="metric-card" id="card-comm-tot" onclick="showCommInfo()" style="padding:12px 16px;position:relative;overflow:hidden;cursor:pointer;" title="Clicca per vedere come è calcolato questo dato">
             <div style="position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,var(--red),transparent);opacity:0.35;"></div>
             <div class="metric-label" style="color:var(--red);">Commissioni</div>
-            <div id="m-comm-tot" style="font-family:var(--serif);font-size:20px;color:var(--red);line-height:1;letter-spacing:-0.01em;margin-top:6px;">—</div>
+            <div id="m-comm-tot" style="font-family:var(--serif);font-weight:600;font-size:18px;color:var(--red);line-height:1;letter-spacing:-0.01em;margin-top:6px;">—</div>
           </div>
 
           <!-- 5. Imposte (tog-tax + tog-tax-lat) -->
           <div class="metric-card" id="card-tax-tot" onclick="showTaxInfo()" style="padding:12px 16px;position:relative;overflow:hidden;cursor:pointer;" title="Clicca per vedere come è calcolato questo dato">
             <div style="position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,var(--red),transparent);opacity:0.35;"></div>
             <div class="metric-label" style="color:var(--red);">Imposte</div>
-            <div id="m-tax-tot" style="font-family:var(--serif);font-size:20px;color:var(--red);line-height:1;letter-spacing:-0.01em;margin-top:6px;">—</div>
+            <div id="m-tax-tot" style="font-family:var(--serif);font-weight:600;font-size:18px;color:var(--red);line-height:1;letter-spacing:-0.01em;margin-top:6px;">—</div>
           </div>
 
           <!-- 6. Minusvalenze compensabili -->
           <div class="metric-card" style="padding:12px 16px;position:relative;overflow:hidden;">
             <div style="position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,var(--green),transparent);opacity:0.4;"></div>
             <div class="metric-label" style="color:var(--green);">Minus compensabili</div>
-            <div id="m-minus-comp" style="font-family:var(--serif);font-size:20px;color:var(--green);line-height:1;letter-spacing:-0.01em;margin-top:6px;">—</div>
+            <div id="m-minus-comp" style="font-family:var(--serif);font-weight:600;font-size:18px;color:var(--green);line-height:1;letter-spacing:-0.01em;margin-top:6px;">—</div>
           </div>
 
         </div><!-- /6-card row -->
@@ -972,7 +972,7 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
         <div class="ch">
           <div class="ch-left"><div class="ch-ico">↓</div><div class="ch-title">Storico acquisti</div></div>
           <div style="display:flex;align-items:center;gap:8px;">
-            <label style="font-family:var(--mono);font-size:10px;color:var(--text2);text-transform:uppercase;letter-spacing:0.08em;white-space:nowrap;">Filtra per titolo</label>
+            <label style="font-family:var(--mono);font-size:10px;color:var(--text2);text-transform:uppercase;letter-spacing:0.05em;white-space:nowrap;">Filtra per titolo</label>
             <select id="acq-filter-tit" onchange="rendAcq()" style="width:180px;padding:6px 10px;font-size:12px;">
               <option value="">— tutti —</option>
             </select>
@@ -1071,7 +1071,7 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
         <div class="ch">
           <div class="ch-left"><div class="ch-ico">↑</div><div class="ch-title">Storico vendite</div></div>
           <div style="display:flex;align-items:center;gap:8px;">
-            <label style="font-family:var(--mono);font-size:10px;color:var(--text2);text-transform:uppercase;letter-spacing:0.08em;white-space:nowrap;">Filtra per titolo</label>
+            <label style="font-family:var(--mono);font-size:10px;color:var(--text2);text-transform:uppercase;letter-spacing:0.05em;white-space:nowrap;">Filtra per titolo</label>
             <select id="ven-filter-tit" onchange="rendVen()" style="width:180px;padding:6px 10px;font-size:12px;">
               <option value="">— tutti —</option>
             </select>
@@ -1905,7 +1905,7 @@ function rendAcq(){
   totRow.style.cssText='background:var(--bg3);border-top:2px solid var(--border2);';
   totRow.innerHTML=`
     <td></td>
-    <td style="font-family:var(--mono);font-size:11px;color:var(--text2);text-transform:uppercase;letter-spacing:0.08em;font-weight:600;">Totale</td>
+    <td style="font-family:var(--mono);font-size:11px;color:var(--text2);text-transform:uppercase;letter-spacing:0.05em;font-weight:600;">Totale</td>
     <td></td><td></td><td></td><td></td><td></td><td></td>
     <td class="neg" style="font-weight:600;">${E(totTobin)}</td>
     <td class="neg" style="font-weight:600;">${E(totComm)}</td>
@@ -2063,7 +2063,7 @@ function rendCed(){
   totRow.style.cssText='background:var(--bg3);border-top:2px solid var(--border2);';
   totRow.innerHTML=`
     <td></td>
-    <td style="font-family:var(--mono);font-size:11px;color:var(--text2);text-transform:uppercase;letter-spacing:0.08em;font-weight:600;">Totale</td>
+    <td style="font-family:var(--mono);font-size:11px;color:var(--text2);text-transform:uppercase;letter-spacing:0.05em;font-weight:600;">Totale</td>
     <td></td><td></td><td></td>
     <td style="font-weight:600;">${E(totLordo)}</td>
     <td class="neg" style="font-weight:600;">${E(totComm)}</td>
@@ -2224,7 +2224,7 @@ function rendVen(){
   totRow.style.cssText='background:var(--bg3);border-top:2px solid var(--border2);';
   totRow.innerHTML=`
     <td></td>
-    <td style="font-family:var(--mono);font-size:11px;color:var(--text2);text-transform:uppercase;letter-spacing:0.08em;font-weight:600;">Totale</td>
+    <td style="font-family:var(--mono);font-size:11px;color:var(--text2);text-transform:uppercase;letter-spacing:0.05em;font-weight:600;">Totale</td>
     <td></td><td></td>
     <td class="neg" style="font-weight:600;">${E(totComm)}</td>
     <td></td>
@@ -2800,7 +2800,7 @@ function rendCos(){
 
   const subRow=(label,val)=>`<tr style="background:var(--bg3);">
       <td></td>
-      <td colspan="2" style="font-family:var(--mono);font-size:11px;color:var(--text2);text-transform:uppercase;letter-spacing:0.08em;font-weight:600;">${label}</td>
+      <td colspan="2" style="font-family:var(--mono);font-size:11px;color:var(--text2);text-transform:uppercase;letter-spacing:0.05em;font-weight:600;">${label}</td>
       <td class="neg" style="font-weight:600;">${E(val)}</td>
       <td></td>
     </tr>`;
@@ -2811,7 +2811,7 @@ function rendCos(){
   totRow.style.cssText='background:var(--bg3);border-top:2px solid var(--border2);';
   totRow.innerHTML=`
     <td></td>
-    <td colspan="2" style="font-family:var(--mono);font-size:11px;color:var(--text2);text-transform:uppercase;letter-spacing:0.08em;font-weight:600;">Totale generale</td>
+    <td colspan="2" style="font-family:var(--mono);font-size:11px;color:var(--text2);text-transform:uppercase;letter-spacing:0.05em;font-weight:600;">Totale generale</td>
     <td class="neg" style="font-weight:700;">${E(totGenerale)}</td>
     <td></td>`;
   tb.appendChild(totRow);
@@ -3481,7 +3481,7 @@ function updDash(){
     totRow.style.cssText='background:var(--bg3);border-top:2px solid var(--border2);';
     totRow.innerHTML=`
       <td></td>
-      <td style="font-family:var(--mono);font-size:11px;color:var(--text2);text-transform:uppercase;letter-spacing:0.08em;font-weight:600;">Totale portafoglio</td>
+      <td style="font-family:var(--mono);font-size:11px;color:var(--text2);text-transform:uppercase;letter-spacing:0.05em;font-weight:600;">Totale portafoglio</td>
       <td style="font-family:var(--mono);font-size:15px;color:var(--gold);font-weight:600;">${E(totCosto)}</td>
       <td></td>
       <td></td>
@@ -3512,7 +3512,7 @@ function updDash(){
     totRowV.style.cssText='background:var(--bg3);border-top:2px solid var(--border2);';
     totRowV.innerHTML=`
       <td></td>
-      <td style="font-family:var(--mono);font-size:11px;color:var(--text2);text-transform:uppercase;letter-spacing:0.08em;font-weight:600;">Totale</td>
+      <td style="font-family:var(--mono);font-size:11px;color:var(--text2);text-transform:uppercase;letter-spacing:0.05em;font-weight:600;">Totale</td>
       <td></td><td></td><td></td><td></td>
       <td class="${totPlV>=0?'pos':'neg'}" style="font-weight:600;">${E(totPlV)}</td>
       <td class="neg" style="font-weight:600;">${E(totTaxV)}</td>
@@ -3541,7 +3541,7 @@ function updDash(){
     totRowC.style.cssText='background:var(--bg3);border-top:2px solid var(--border2);';
     totRowC.innerHTML=`
       <td></td>
-      <td style="font-family:var(--mono);font-size:11px;color:var(--text2);text-transform:uppercase;letter-spacing:0.08em;font-weight:600;">Totale <span style="opacity:0.7;font-weight:400;">(confermate)</span></td>
+      <td style="font-family:var(--mono);font-size:11px;color:var(--text2);text-transform:uppercase;letter-spacing:0.05em;font-weight:600;">Totale <span style="opacity:0.7;font-weight:400;">(confermate)</span></td>
       <td></td>
       <td class="${totNettoC>=0?'pos':'neg'}" style="font-weight:700;">${E(totNettoC)}</td>`;
     tbc.appendChild(totRowC);
@@ -3559,7 +3559,7 @@ function updDash(){
     const totGenK=cosFilteredDash.reduce((s,k)=>s+(+k.imp||0),0);
     const subRowK=(label,val)=>`<tr style="background:var(--bg3);">
         <td></td>
-        <td style="font-family:var(--mono);font-size:11px;color:var(--text2);text-transform:uppercase;letter-spacing:0.08em;font-weight:600;">${label}</td>
+        <td style="font-family:var(--mono);font-size:11px;color:var(--text2);text-transform:uppercase;letter-spacing:0.05em;font-weight:600;">${label}</td>
         <td class="neg" style="font-weight:600;">${E(val)}</td>
       </tr>`;
     tbk.innerHTML += subRowK('Totale imposte', totImpK) + subRowK('Totale commissioni', totCommK);
@@ -3567,7 +3567,7 @@ function updDash(){
     totRowK.style.cssText='background:var(--bg3);border-top:2px solid var(--border2);';
     totRowK.innerHTML=`
       <td></td>
-      <td style="font-family:var(--mono);font-size:11px;color:var(--text2);text-transform:uppercase;letter-spacing:0.08em;font-weight:600;">Totale generale</td>
+      <td style="font-family:var(--mono);font-size:11px;color:var(--text2);text-transform:uppercase;letter-spacing:0.05em;font-weight:600;">Totale generale</td>
       <td class="neg" style="font-weight:700;">${E(totGenK)}</td>`;
     tbk.appendChild(totRowK);
   }
