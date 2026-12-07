@@ -351,6 +351,11 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
 .ni-ico,.ni.active .ni-ico{width:auto;height:auto;border-radius:0;background:none !important;color:#a8a69d;margin:0;}
 .ni-ico svg{width:1.15rem;height:1.15rem;}
 .ni.active .ni-ico{color:#6ee7b7;}
+/* caratteri: Eureka parte da 14 px con molte etichette a 9-11 px, AirTM da 16 px. Sul desktop il contenuto
+   (non la barra laterale, già uguale ad AirTM) si ingrandisce del 20%, come le finestre e gli avvisi. */
+@media(min-width:769px){
+  .main > *, .modal, .emodal, .toast{zoom:1.2;}
+}
 </style>
 
 
