@@ -6,7 +6,7 @@ import * as B from '../backup-model.js';
 
 // tabelle aggiunte con le migrazioni: se mancano nel database il backup le lascia vuote
 const OPTIONAL = new Set(['favorites', 'imports', 'favorite_groups',
-  'dossier', 'anagrafica', 'acquisti', 'cedole', 'vendite', 'costi', 'port_prices']);   // Eureka: migrazione_eureka.sql
+  'dossier', 'anagrafica', 'acquisti', 'cedole', 'vendite', 'costi', 'port_prices']);   // Eureka: contabilita_schema.sql
 
 export async function render(root, { session }) {
   const userId = session.user.id;

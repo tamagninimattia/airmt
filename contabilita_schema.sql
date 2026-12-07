@@ -659,7 +659,7 @@ grant  execute on function account_balances(int, int)                  to authen
 grant  execute on function suggest_channel_adjustments(int, int)       to authenticated;
 
 -- =====================================================================
---  EUREKA (portafoglio titoli, app nella cartella eureka/): stesse tabelle di migrazione_eureka.sql
+--  EUREKA (portafoglio titoli, app nella cartella eureka/)
 -- =====================================================================
 -- Dossier (raggruppamento dei portafogli); l'app li cerca per nome
 create table if not exists public.dossier (

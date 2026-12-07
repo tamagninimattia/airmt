@@ -196,7 +196,7 @@ async function loadMatured(ctx) {
 async function loadFavorites(ctx) {
   const [favorites, groups] = await Promise.all([
     rows(sb.from('favorites').select('*').order('name')),
-    // le categorie arrivano con migrazione_categorie_preferiti.sql: senza la tabella non ce ne sono
+    // le categorie arrivano con contabilita_schema.sql: senza la tabella non ce ne sono
     rows(sb.from('favorite_groups').select('*').order('name')).then((g) => { ctx.groupsReady = true; return g; },
                                                                   () => { ctx.groupsReady = false; return []; })
   ]);
@@ -239,7 +239,7 @@ async function saveFavoriteLayout(ctx, layout) {
     ctx.favorites = J.sortFavorites(ctx.favorites);
     drawFavorites(ctx);
   } catch (e) {
-    say('Preferiti non spostati: ' + e.message + '. Hai eseguito migrazione_categorie_preferiti.sql?', true);
+    say('Preferiti non spostati: ' + e.message + '. Hai eseguito contabilita_schema.sql?', true);
     await loadFavorites(ctx);
   }
 }
@@ -501,7 +501,7 @@ function groupDialog({ title, name = '', color = null, ok, canDelete = false }) 
 
 async function addFavoriteGroup(ctx) {
   if (!ctx.groupsReady) {
-    say('Per le categorie dei preferiti esegui una volta migrazione_categorie_preferiti.sql nel SQL Editor di Supabase, poi ricarica la pagina.', true);
+    say('Per le categorie dei preferiti esegui una volta contabilita_schema.sql nel SQL Editor di Supabase, poi ricarica la pagina.', true);
     return;
   }
   const res = await groupDialog({ title: 'Nuova categoria di preferiti', ok: 'Crea categoria' });
@@ -514,7 +514,7 @@ async function addFavoriteGroup(ctx) {
     await loadFavorites(ctx);
     say('Categoria «' + res.name + '» creata: trascinaci dentro i preferiti.');
   } catch (e) {
-    say('Categoria non creata: ' + e.message + '. Hai eseguito migrazione_categorie_preferiti.sql?', true);
+    say('Categoria non creata: ' + e.message + '. Hai eseguito contabilita_schema.sql?', true);
   }
 }
 
@@ -546,7 +546,7 @@ async function manageFavoriteGroup(ctx, g) {
     }
     await loadFavorites(ctx);
   } catch (e) {
-    say('Categoria non aggiornata: ' + e.message + (/color/.test(e.message) ? '. Esegui l\'ultima versione di migrazione_categorie_preferiti.sql' : '') + '.', true);
+    say('Categoria non aggiornata: ' + e.message + (/color/.test(e.message) ? '. Esegui l\'ultima versione di contabilita_schema.sql' : '') + '.', true);
   }
 }
 
@@ -835,7 +835,7 @@ function entryForm(ctx) {
     if (!res) return;
     try {
       const rec = J.buildFavorite(res.name, c, a?.id, value, note.value);
-      // nella categoria scelta (anche nuova), in fondo (se le colonne ci sono: migrazione_categorie_preferiti.sql)
+      // nella categoria scelta (anche nuova), in fondo (se le colonne ci sono: contabilita_schema.sql)
       const groupId = ctx.groupsReady ? await resolveGroup(ctx, res) : null;
       if (groupId) { rec.group_id = groupId; saveLastGroup(groupId); }
       if (ctx.favorites.some((f) => 'sort_order' in f) || ctx.groupsReady) rec.sort_order = nextOrderIn(ctx, groupId);

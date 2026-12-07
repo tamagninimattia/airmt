@@ -91,7 +91,7 @@ export function importCard(ctx, onDone) {
             h('button', { type: 'button', class: 'quiet small danger', onclick: () => undo(x, counts[i]) }, 'Annulla'))))
         : h('p', { class: 'muted' }, 'Nessuna importazione.'));
     } catch (e) {
-      list.replaceChildren(h('p', { class: 'muted' }, 'Importazioni non disponibili: ' + e.message + '. Hai eseguito migrazione_importazioni.sql?'));
+      list.replaceChildren(h('p', { class: 'muted' }, 'Importazioni non disponibili: ' + e.message + '. Hai eseguito contabilita_schema.sql?'));
     }
   }
 
