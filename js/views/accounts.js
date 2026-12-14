@@ -1,14 +1,14 @@
 // Partitario (schede conto): per ogni conto, patrimoniale o economico, i movimenti reali di tutto l'anno con il
 // saldo progressivo; per i conti patrimoniali sotto c'è il riepilogo mese per mese (saldo iniziale, variazioni
 // per causale e saldo finale, con Budget, Progr. e Scost.).
-import { h, noYear } from '../ui.js';
+import { h, noYear, alertsMark } from '../ui.js';
 import { loadYear, yearList, pickYear, loadProvisional } from '../data.js';
 import { computeActual, computeBudget } from '../engine/year.js';
 import { currentMonth } from '../budget-model.js';
-import { cardRows, accountLedger, sides } from '../accounts-model.js';
+import { cardRows, accountLedger, sides, negativeBudgets } from '../accounts-model.js';
 import { GROUPS, sortByOrder } from '../settings-model.js';
 import { loadExpanded, saveExpanded, readGrid } from '../grid.js';
-import { MONTHS, fmtAmount, fmtDay, isoDate, round2 } from '../format.js';
+import { MONTHS, fmtAmount, fmtDay, isoDate } from '../format.js';
 import { monthParam } from '../journal-model.js';
 
 let S = null;
@@ -50,7 +50,6 @@ function saveShowProv(on) {
 
 const href = (year, account) => '#/partitario/' + year + '/' + encodeURIComponent(account.id);
 const label = (a) => a.name + (a.active ? '' : ' (disattivato)');
-const yearSum = (s) => round2((s ?? []).reduce((t, v) => t + v, 0));
 
 function draw() {
   const { data, account, result } = S;
@@ -75,20 +74,19 @@ function draw() {
   const prov = h('input', { type: 'checkbox', class: 'switch', role: 'switch', checked: S.showProv });
   prov.addEventListener('change', () => { S.showProv = prov.checked; saveShowProv(prov.checked); draw(); });
 
+  // solo gli avvisi (niente pillole verdi): saldo reale negativo nel mese corrente, budget negativo in qualche mese
   const m = S.cur - 1;
-  let summary;
+  const warnings = [];
   if (patrimonial) {
     const closing = result.actual.closing.get(account.id)[m];
-    const planned = result.budget.closing.get(account.id)[m];
-    summary = h('ul', { class: 'checks' },
-      h('li', { class: closing < 0 ? 'warn' : 'ok' },
-        `Saldo a fine ${MONTHS[m]}: ${fmtAmount(closing)} € (budget ${fmtAmount(planned)} €)`),
-      h('li', { class: 'ok' }, account.side === 'passivo' ? 'Conto passivo: un debito è positivo.' : 'Conto attivo.'));
-  } else {
-    const actual = yearSum(result.actual.econ.get(account.id));
-    const planned = yearSum(result.budget.econ.get(account.id));
-    summary = h('ul', { class: 'checks' },
-      h('li', { class: 'ok' }, `${account.kind === 'ricavo' ? 'Ricavi' : 'Costi'} dell'anno: ${fmtAmount(actual)} € (budget dell'anno ${fmtAmount(planned)} €)`));
+    if (closing < 0) {
+      warnings.push(h('li', { class: 'warn' }, `Saldo negativo a fine ${MONTHS[m]}: ${fmtAmount(closing)} €.`));
+    }
+    const neg = negativeBudgets(data, result.budget).find((x) => x.account.id === account.id);
+    if (neg) {
+      warnings.push(h('li', { class: 'warn' }, 'Budget negativo a fine ' +
+        (neg.months.length === 12 ? 'di tutti i mesi' : neg.months.map((x) => MONTHS[x]).join(', ')) + '.'));
+    }
   }
 
   // riepilogo per mese, solo per i conti patrimoniali
@@ -108,13 +106,13 @@ function draw() {
   S.root.replaceChildren(h('div', { class: 'budget' },
     h('div', { class: 'budget-head' },
       h('h1', null, 'Partitario'),
+      alertsMark(warnings),
       S.years.length > 1 && h('nav', { class: 'tabs', 'aria-label': 'Anni' },
         S.years.map((y) => h('a', { href: href(y, account), 'aria-current': y === data.year ? 'page' : null }, y))),
       picker,
       h('div', { class: 'head-checks' },
         patrimonial && h('label', { class: 'check' }, showZero, ' Mostra anche le causali senza movimenti'),
         h('label', { class: 'check' }, prov, ` Mostra i movimenti provvisori (${count} nell'anno)`))),
-    summary,
     ledgerSection(),
     grid));
 
