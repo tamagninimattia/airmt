@@ -378,6 +378,17 @@ ul.checks { list-style: none; display: flex; flex-wrap: wrap; gap: .4rem .6rem; 
 ul.checks li { padding: .25rem .6rem; border-radius: 999px; font-size: .86rem; background: var(--good-soft); color: var(--good); }
 ul.checks li.warn { background: var(--warn-bg); color: var(--warn-ink); border: 1px solid var(--warn); }
 ul.checks li a { color: inherit; }
+/* avvisi: simbolo di alert accanto al titolo, che apre l'elenco (niente se è tutto a posto) */
+details.alerts { position: relative; }
+details.alerts > summary { list-style: none; display: inline-flex; align-items: center; gap: .3rem; cursor: pointer;
+  padding: .2rem .55rem; border-radius: 999px; font-weight: 600; font-size: .9rem;
+  background: var(--warn-bg); color: var(--warn-ink); border: 1px solid var(--warn); }
+details.alerts > summary::-webkit-details-marker { display: none; }
+details.alerts > summary .ico { width: 1.1rem; height: 1.1rem; color: var(--warn); }
+details.alerts > ul.checks { position: absolute; z-index: 20; top: calc(100% + .4rem); left: 0; margin: 0;
+  width: min(34rem, calc(100vw - 2rem)); flex-direction: column; align-items: stretch;
+  padding: .6rem; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 24px rgb(0 0 0 / .45); }
+details.alerts > ul.checks li { border-radius: var(--radius); }
 .budget > .hint { margin-bottom: .6rem; max-width: none; }
 
 .grid-wrap { overflow: auto; max-height: calc(100vh - 13rem); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }

@@ -1,5 +1,5 @@
 // Situazione patrimoniale: saldi di fine mese di tutti i conti patrimoniali, posizione e quadratura
-import { h, noYear } from '../ui.js';
+import { h, noYear, alertsMark } from '../ui.js';
 import { loadYear, yearList, pickYear, loadProvisional } from '../data.js';
 import { computeActual, computeBudget } from '../engine/year.js';
 import { currentMonth, provisionalMarks } from '../budget-model.js';
@@ -52,25 +52,23 @@ function draw() {
   prov.addEventListener('change', () => { S.showProv = prov.checked; saveShowProv(prov.checked); draw(); });
 
   const months = (s) => s.map((v, m) => (v !== 0 ? MONTHS[m] : null)).filter(Boolean).join(', ');
-  const check = (label, s) => (s.some((v) => v !== 0)
-    ? h('li', { class: 'warn' }, `${label}: diversa da 0 in ${months(s)}. Controlla i conti economici senza canale e le Var.`)
-    : h('li', { class: 'ok' }, `${label}: 0 in tutti i mesi.`));
+  // solo gli avvisi: se è tutto a posto non si vede nulla
+  const check = (label, s) => s.some((v) => v !== 0) &&
+    h('li', { class: 'warn' }, `${label}: diversa da 0 in ${months(s)}. Controlla i conti economici senza canale e le Var.`);
 
   S.root.replaceChildren(h('div', { class: 'budget' },
     h('div', { class: 'budget-head' },
       h('h1', null, 'Situazione patrimoniale'),
+      alertsMark([
+        check('Quadratura del consuntivo', result.actual.quadratura),
+        check('Quadratura del budget', result.budget.quadratura),
+        // un conto che a budget va sotto zero anche in un solo mese va segnalato
+        negatives.map(({ account, months: ms }) => h('li', { class: 'warn' },
+          h('a', { href: href(account) }, account.name), ': budget negativo a fine ' +
+          (ms.length === 12 ? 'di tutti i mesi' : ms.map((m) => MONTHS[m]).join(', ')) + '.'))]),
       S.years.length > 1 && h('nav', { class: 'tabs', 'aria-label': 'Anni' },
         S.years.map((y) => h('a', { href: '#/patrimonio/' + y, 'aria-current': y === data.year ? 'page' : null }, y))),
       h('div', { class: 'head-checks' },
         h('label', { class: 'check' }, prov, ` Mostra i movimenti provvisori (${S.provisional.length})`))),
-    h('ul', { class: 'checks', role: 'status' },
-      check('Quadratura del consuntivo', result.actual.quadratura),
-      check('Quadratura del budget', result.budget.quadratura),
-      // un conto che a budget va sotto zero anche in un solo mese va segnalato
-      negatives.length
-        ? negatives.map(({ account, months: ms }) => h('li', { class: 'warn' },
-            h('a', { href: href(account) }, account.name), ': budget negativo a fine ' +
-            (ms.length === 12 ? 'di tutti i mesi' : ms.map((m) => MONTHS[m]).join(', ')) + '.'))
-        : h('li', { class: 'ok' }, 'Nessun conto con budget negativo.')),
     h('div', { class: 'grid-wrap' }, grid)));
 }

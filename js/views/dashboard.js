@@ -1,7 +1,7 @@
 // Dashboard: avvisi, schede di fine anno (patrimonio, liquidità, risultato, imprevisti, target),
 // andamento del patrimonio e budget dei costi per sezione
 import { sb, rows } from '../db.js';
-import { h, say, busy, noYear } from '../ui.js';
+import { h, say, busy, noYear, alertsMark } from '../ui.js';
 import { loadYear, yearList, pickYear } from '../data.js';
 import { computeActual, computeBudget, suggestAdjustments, budgetSummary } from '../engine/year.js';
 import { currentMonth, alignmentByMonth } from '../budget-model.js';
@@ -36,9 +36,9 @@ function draw() {
   S.root.replaceChildren(h('div', { class: 'dash' },
     h('div', { class: 'budget-head' },
       h('h1', null, 'Dashboard'),
+      alerts(summary),
       S.years.length > 1 && h('nav', { class: 'tabs', 'aria-label': 'Anni' },
         S.years.map((y) => h('a', { href: '#/dashboard/' + y, 'aria-current': y === data.year ? 'page' : null }, y)))),
-    alerts(summary),
     h('div', { class: 'tiles' },
       tile('Patrimonio finale', k.patrimonio, budgetLine(k.patrimonioBudget), k.patrimonio < 0),
       tile('Liquidità finale', k.liquidita, budgetLine(k.liquiditaBudget), k.liquidita < 0),
@@ -133,6 +133,6 @@ function alerts(year) {
         h('a', { href: '#/patrimonio/' + S.data.year }, 'Controlla')));
     }
   }
-  if (!items.length) items.push(h('li', { class: 'ok' }, 'Tutto in ordine: target raggiungibile, Var allineate, quadrature a 0.'));
-  return h('ul', { class: 'checks', role: 'status' }, items);
+  // se è tutto in ordine non si vede nulla
+  return alertsMark(items);
 }

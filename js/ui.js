@@ -98,6 +98,33 @@ export function promptBox({ title, lines = [], label, value = '', ok = 'Salva', 
   });
 }
 
+// Avvisi dei controlli (quadrature, Var, ...): se è tutto a posto non si vede nulla; altrimenti
+// un simbolo di alert con il numero degli avvisi, che cliccato apre l'elenco (deciso con Mattia).
+// items: elementi li (null e false ignorati). box: il riquadro da riusare quando gli avvisi si
+// aggiornano senza ridisegnare la pagina (resta aperto se lo era).
+export function alertsMark(items, box = h('details', { class: 'alerts' })) {
+  const list = items.flat(Infinity).filter(Boolean);
+  box.hidden = !list.length;
+  if (!list.length) box.open = false;
+  const icon = h('span', { class: 'alerts-ico', 'aria-hidden': 'true' });
+  icon.innerHTML = '<svg class="ico" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/></svg>';
+  const n = list.length;
+  box.replaceChildren(
+    h('summary', { title: n === 1 ? '1 avviso' : n + ' avvisi', 'aria-label': (n === 1 ? '1 avviso' : n + ' avvisi') + ': mostra' },
+      icon, h('span', { class: 'alerts-n' }, n)),
+    h('ul', { class: 'checks', role: 'status' }, list));
+  return box;
+}
+
+// L'elenco degli avvisi si chiude cliccando fuori o con Esc
+document.addEventListener('click', (ev) => {
+  for (const d of document.querySelectorAll('details.alerts[open]')) if (!d.contains(ev.target)) d.open = false;
+});
+document.addEventListener('keydown', (ev) => {
+  if (ev.key !== 'Escape') return;
+  for (const d of document.querySelectorAll('details.alerts[open]')) { d.open = false; d.querySelector('summary')?.focus(); }
+});
+
 // Pagina vuota quando non esiste ancora nessun anno
 export function noYear(root, title) {
   root.replaceChildren(h('div', { class: 'narrow' }, h('h1', null, title),

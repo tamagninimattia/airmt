@@ -1,7 +1,7 @@
 // Budget a griglia: 12 mesi (Budget, Progr., Scost.), Var +/- con allineamento, scorciatoie di riga.
 // Pensato per il desktop. Le celle si salvano da sole quando escono dal fuoco o con Invio.
 import { sb, rows as query } from '../db.js';
-import { $, h, say, clearMsg, noYear } from '../ui.js';
+import { $, h, say, clearMsg, noYear, alertsMark } from '../ui.js';
 import { loadYear, yearList, pickYear, loadProvisional } from '../data.js';
 import { computeActual, computeBudget, budgetSummary, suggestAdjustments, spreadTotal } from '../engine/year.js';
 import { buildRows, rowTotal, currentMonth, alignmentByMonth, channelName, journalPrefill, alignToActual, provisionalMarks } from '../budget-model.js';
@@ -86,7 +86,7 @@ function draw() {
   const closed = new Set(S.data.months.filter((m) => m.closed).map((m) => m.month - 1));
   const ncols = columnCount(S.expanded);
   S.cells = new Map();
-  S.status = h('ul', { class: 'checks', role: 'status' });
+  S.status = alertsMark([]);
 
   const table = h('table', { class: 'grid edit' },
     monthHeader({ expanded: S.expanded, cur: S.cur, closed, onToggle: toggleMonth }),
@@ -101,12 +101,12 @@ function draw() {
   S.root.replaceChildren(h('div', { class: 'budget' },
     h('div', { class: 'budget-head' },
       h('h1', null, 'Budget'),
+      S.status,
       S.years.length > 1 && h('nav', { class: 'tabs', 'aria-label': 'Anni' },
         S.years.map((y) => h('a', { href: '#/budget/' + y, 'aria-current': y === S.data.year ? 'page' : null }, y))),
       h('div', { class: 'head-checks' },
         h('label', { class: 'check' }, showZero, ' Mostra anche le righe a zero'),
         h('label', { class: 'check' }, prov, ` Mostra i movimenti provvisori (${S.provisional.length})`))),
-    S.status,
     h('div', { class: 'grid-wrap' }, table)));
 
   update();
@@ -240,29 +240,29 @@ function setText(el, text) { if (el.textContent !== text) el.textContent = text;
 
 // Contatore delle Var da allineare, con il pulsante per applicare il suggerimento
 function fillCount(td, m, n) {
-  const key = m + 1 > S.cur ? 'future' : n ? 'todo:' + n : 'ok';
+  // niente se le Var sono allineate (o il mese è futuro): si vede solo ciò che va fatto
+  const key = m + 1 <= S.cur && n ? 'todo:' + n : 'none';
   if (td.dataset.state === key) return;
   td.dataset.state = key;
-  td.replaceChildren(
-    key === 'future' ? '' :
-    n ? h('button', { type: 'button', class: 'align', onclick: () => openAlign(m + 1),
-                      'aria-label': `${n} Var da allineare in ${MONTHS[m]}: rivedi e applica il suggerimento` }, n + ' · allinea')
-      : h('span', { class: 'ok-mark', title: 'Var allineate' }, '✓'));
+  td.replaceChildren(key === 'none' ? '' :
+    h('button', { type: 'button', class: 'align', onclick: () => openAlign(m + 1),
+                  'aria-label': `${n} Var da allineare in ${MONTHS[m]}: rivedi e applica il suggerimento` }, n + ' · allinea'));
 }
 
 function updateStatus() {
   const items = [];
   const todo = S.align.items.length;
   const months = (s) => s.map((v, m) => (v !== 0 ? MONTHS[m] : null)).filter(Boolean).join(', ');
-  items.push(todo
-    ? h('li', { class: 'warn' }, `${todo} Var da allineare (${months(S.align.counts)}): usa «allinea» nella riga Var da allineare.`)
-    : h('li', { class: 'ok' }, 'Var allineate con gli Alert del Giornale.'));
-  items.push(S.budget.varCheck.some((v) => v !== 0)
-    ? h('li', { class: 'warn' }, `Verifica Variazioni: le Var non fanno 0 in ${months(S.budget.varCheck)}. Ogni importo spostato va tolto da un altro canale; per uno storno va aggiunto anche al canale standard della voce.`)
-    : h('li', { class: 'ok' }, 'Verifica Variazioni: 0.'));
-  items.push(S.budget.quadratura.some((v) => v !== 0)
-    ? h('li', { class: 'warn' }, `Quadratura del budget diversa da 0 in ${months(S.budget.quadratura)}.`)
-    : h('li', { class: 'ok' }, 'Quadratura del budget: 0.'));
+  // solo gli avvisi: se è tutto a posto non si vede nulla
+  if (todo) {
+    items.push(h('li', { class: 'warn' }, `${todo} Var da allineare (${months(S.align.counts)}): usa «allinea» nella riga Var da allineare.`));
+  }
+  if (S.budget.varCheck.some((v) => v !== 0)) {
+    items.push(h('li', { class: 'warn' }, `Verifica Variazioni: le Var non fanno 0 in ${months(S.budget.varCheck)}. Ogni importo spostato va tolto da un altro canale; per uno storno va aggiunto anche al canale standard della voce.`));
+  }
+  if (S.budget.quadratura.some((v) => v !== 0)) {
+    items.push(h('li', { class: 'warn' }, `Quadratura del budget diversa da 0 in ${months(S.budget.quadratura)}.`));
+  }
   if (!S.summary.targetRaggiungibile) {
     items.push(h('li', { class: 'warn' },
       `Target non raggiungibile con questo budget: mancano ${fmtAmount(-S.summary.spendibile)} €, gli imprevisti sono negativi.`));
@@ -271,7 +271,7 @@ function updateStatus() {
     items.push(h('li', { class: 'warn' }, 'Voci con budget ma senza canale standard: ',
       S.budget.unassigned.map((a) => a.name).join(', '), '. ', h('a', { href: '#/impostazioni/economici' }, 'Impostale'), '.'));
   }
-  S.status.replaceChildren(...items);
+  alertsMark(items, S.status);
 }
 
 // ---------------------------------------------------------------------
