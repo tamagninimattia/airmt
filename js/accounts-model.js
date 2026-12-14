@@ -132,16 +132,19 @@ export function negativeBudgets(data, budget) {
 /**
  * Situazione patrimoniale: saldi di fine mese per gruppo, totali, posizione e quadratura.
  * hrefFor(account) dà il collegamento alla scheda del conto.
+ * Senza showZero i conti a zero tutto l'anno (budget e Progr.) sono nascosti, anche se attivi
+ * (come le righe a zero del Budget; deciso con Mattia). Con showZero si vedono i conti attivi
+ * e quelli disattivati che hanno ancora un saldo.
  */
-export function positionRows(data, { actual, budget }, { hrefFor = () => null } = {}) {
+export function positionRows(data, { actual, budget }, { hrefFor = () => null, showZero = true } = {}) {
   const rows = [];
   const accounts = sortByOrder(data.accounts.filter((a) => a.type === 'patrimoniale'));
   const totals = { attivo: { budget: [], actual: [] }, passivo: { budget: [], actual: [] } };
 
   for (const g of GROUPS) {
     const items = accounts.filter((a) => a.grp === g.value);
-    const visible = items.filter((a) => a.active || nonzero(budget.closing.get(a.id)) || nonzero(actual.closing.get(a.id))
-                                        || Number(data.openings[a.id] || 0) !== 0);
+    const visible = items.filter((a) => (showZero && a.active) || nonzero(budget.closing.get(a.id))
+                                        || nonzero(actual.closing.get(a.id)) || Number(data.openings[a.id] || 0) !== 0);
     if (!visible.length) continue;
     rows.push({ key: 'head-' + g.value, type: 'head', label: g.label });
     for (const a of visible) {

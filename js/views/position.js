@@ -20,6 +20,7 @@ export async function render(root, { params }) {
         result: { actual: computeActual(data), budget: computeBudget(data) },
         withProv: computeActual({ ...data, entries: [...data.entries, ...provisional] }),
         showProv: loadShowProv(),
+        showZero: false,
         expanded: loadExpanded(year, cur) };
   draw();
 }
@@ -37,8 +38,11 @@ function draw() {
   const closed = new Set(data.months.filter((m) => m.closed).map((m) => m.month - 1));
   const href = (a) => '#/partitario/' + data.year + '/' + encodeURIComponent(a.id);
   // con i provvisori cambia solo il Progr. (in lilla dove cambia); controlli e quadrature restano sul confermato
-  const confirmedRows = positionRows(data, result, { hrefFor: href });
-  const rows = S.showProv ? positionRows(data, { ...result, actual: S.withProv }, { hrefFor: href }) : confirmedRows;
+  // righe a zero tutto l'anno nascoste, salvo «Mostra anche le righe a zero»; per il confronto con i
+  // provvisori le righe confermate ci sono tutte
+  const opts = { hrefFor: href, showZero: S.showZero };
+  const confirmedRows = positionRows(data, result, S.showProv ? { hrefFor: href } : opts);
+  const rows = S.showProv ? positionRows(data, { ...result, actual: S.withProv }, opts) : confirmedRows;
   const marks = S.showProv ? provisionalMarks(rows, confirmedRows) : null;
   const negatives = negativeBudgets(data, result.budget);
   const grid = readGrid({ rows, expanded: S.expanded, cur: S.cur, closed, label: 'Conto', marks,
@@ -50,6 +54,8 @@ function draw() {
 
   const prov = h('input', { type: 'checkbox', class: 'switch', role: 'switch', checked: S.showProv });
   prov.addEventListener('change', () => { S.showProv = prov.checked; saveShowProv(prov.checked); draw(); });
+  const showZero = h('input', { type: 'checkbox', class: 'switch', role: 'switch', checked: S.showZero });
+  showZero.addEventListener('change', () => { S.showZero = showZero.checked; draw(); });
 
   const months = (s) => s.map((v, m) => (v !== 0 ? MONTHS[m] : null)).filter(Boolean).join(', ');
   // solo gli avvisi: se è tutto a posto non si vede nulla
@@ -69,6 +75,7 @@ function draw() {
       S.years.length > 1 && h('nav', { class: 'tabs', 'aria-label': 'Anni' },
         S.years.map((y) => h('a', { href: '#/patrimonio/' + y, 'aria-current': y === data.year ? 'page' : null }, y))),
       h('div', { class: 'head-checks' },
+        h('label', { class: 'check' }, showZero, ' Mostra anche le righe a zero'),
         h('label', { class: 'check' }, prov, ` Mostra i movimenti provvisori (${S.provisional.length})`))),
     h('div', { class: 'grid-wrap' }, grid)));
 }

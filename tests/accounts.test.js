@@ -102,6 +102,10 @@ test('situazione patrimoniale: totali per gruppo e quadratura come nell\'Excel',
   eq(rows.get('quadratura').budget, X.budget.quadratura, 'quadratura');
   eq(rows.get('acc-Portafoglio').href, '#Portafoglio', 'collegamento alla scheda');
   ok(rows.has('acc-Paypal'), 'conti attivi a zero visibili');
+  const hidden = byKey(positionRows(data, result(data), { showZero: false }));
+  ok(!hidden.has('acc-Paypal'), 'senza «mostra righe a zero» i conti a zero tutto l\'anno spariscono');
+  ok(hidden.has('acc-Portafoglio'), 'i conti con un saldo restano');
+  eq(hidden.get('tot-disponibilita').budget, rows.get('tot-disponibilita').budget, 'i totali non cambiano');
 });
 
 test('situazione patrimoniale: consuntivo di gennaio con il Giornale di prova', () => {
