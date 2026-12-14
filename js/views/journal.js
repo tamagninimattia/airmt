@@ -163,7 +163,9 @@ function drawList(ctx) {
         h('span', { class: 'day' }, fmtDay(e.entry_date)),
         h('span', { class: 'what' },
           h('strong', null, title),
-          h('small', null, e.causale_code, e.note && ' · ' + e.note)),
+          // sotto la voce la descrizione della causale (senza codice); se il titolo è già la causale, solo le note
+          h('small', null, [e.economic_account_name && ctx.causale(e.causale_id)?.description, e.note]
+            .filter(Boolean).join(' · '))),
         h('span', { class: 'amt' }, entrySign(e) + fmtAmount(e.amount)),
         e.provisional
           ? h('span', { class: 'badge prov' }, 'provvisorio')
@@ -411,7 +413,7 @@ function makeSortable(ctx, box) {
 
 function favoriteDetail(ctx, f) {
   const c = ctx.causale(f.causale_id);
-  return [c?.code, f.amount != null && fmtAmount(f.amount) + ' €', f.note].filter(Boolean).join(' · ');
+  return [c?.description, f.amount != null && fmtAmount(f.amount) + ' €', f.note].filter(Boolean).join(' · ');
 }
 
 function favoriteItem(ctx, f) {
@@ -682,10 +684,11 @@ function entryForm(ctx) {
   const usable = (x, keepId) => x.active || x.id === keepId;
 
   function fillCausali(keepId) {
-    const list = sortByOrder(ctx.causali.filter((c) => usable(c, keepId)), 'code');
+    // solo la descrizione, senza codice (deciso con Mattia)
+    const list = sortByOrder(ctx.causali.filter((c) => usable(c, keepId)), 'description');
     causaleSel.replaceChildren(h('option', { value: '' }, 'Scegli la causale'),
       ...KIND_GROUPS.map((g) => h('optgroup', { label: g.label },
-        list.filter((c) => c.kind === g.kind).map((c) => h('option', { value: c.id }, c.code + ' · ' + c.description)))));
+        list.filter((c) => c.kind === g.kind).map((c) => h('option', { value: c.id }, c.description)))));
   }
 
   function fillAccounts(kind, keepId) {
@@ -717,7 +720,7 @@ function entryForm(ctx) {
     const a = ctx.account(accountSel.value);
     const show = J.channelAlert(c, a) && date.value && !provisional.checked;
     alertBox.hidden = !show;
-    if (show) alertBox.textContent = J.alertText(a, ctx.causale(a.standard_causale_id)?.code ?? '?', date.value);
+    if (show) alertBox.textContent = J.alertText(a, ctx.causale(a.standard_causale_id)?.description ?? '?', date.value);
     provHint.hidden = !provisional.checked;
   }
 
@@ -827,7 +830,7 @@ function entryForm(ctx) {
       error.hidden = false;
       return;
     }
-    const detail = [c.code + ' · ' + c.description, a?.name, value != null && fmtAmount(value) + ' €', note.value.trim()]
+    const detail = [c.description, a?.name, value != null && fmtAmount(value) + ' €', note.value.trim()]
       .filter(Boolean).join(' · ');
     const res = await favoriteDialog(ctx, { title: 'Salvare tra i preferiti?',
       lines: [detail, 'La data non si salva: richiamando il preferito sarà quella di oggi.'],
@@ -899,7 +902,7 @@ function entryForm(ctx) {
     };
     for (const x of [first, until, step]) x.addEventListener('change', generate);
 
-    const detail = [c.code + ' · ' + c.description, a?.name].filter(Boolean).join(' · ');
+    const detail = [c.description, a?.name].filter(Boolean).join(' · ');
     const form = h('form', { method: 'dialog', novalidate: true },
       h('h2', null, 'Registrazione periodica'),
       h('p', null, detail),
@@ -997,7 +1000,7 @@ function entryForm(ctx) {
   async function remove() {
     const e = editing;
     const ok = await confirmBox({ title: e.provisional ? 'Eliminare il movimento provvisorio?' : 'Eliminare la registrazione?',
-      lines: [fmtDay(e.entry_date) + ' · ' + (e.economic_account_name || e.causale_code) + ' · ' + fmtAmount(e.amount) + ' €',
+      lines: [fmtDay(e.entry_date) + ' · ' + entryTitle(ctx, e) + ' · ' + fmtAmount(e.amount) + ' €',
               'L\'operazione non si può annullare.'],
       ok: 'Elimina', danger: true });
     if (!ok) return;

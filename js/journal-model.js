@@ -61,9 +61,9 @@ export function stornoAlert(causale, account) {
     && account.standard_causale_id);
 }
 
-export function alertText(account, standardCode, isoDate) {
+export function alertText(account, standardName, isoDate) {
   const month = MONTHS[+isoDate.slice(5, 7) - 1];
-  return `Fuori canale: il canale standard di «${account.name}» è ${standardCode}. ` +
+  return `Fuori canale: il canale standard di «${account.name}» è «${standardName}». ` +
          `Ricorda le Var +/- di ${month} nel Budget.`;
 }
 
