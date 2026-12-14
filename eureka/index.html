@@ -384,14 +384,28 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
       <div class="mob-kpi-label">Net Liquidation Value</div>
       <div class="mob-kpi-value" id="mob-net-liq">—</div>
     </div>
+    <div class="mob-kpi">
+      <div class="mob-kpi-label">Net Return</div>
+      <div class="mob-kpi-value" id="mob-net-return">—</div>
+    </div>
     <div class="mob-kpi-row">
       <div class="mob-kpi">
         <div class="mob-kpi-label">TIR Reale</div>
         <div class="mob-kpi-value" id="mob-tir-reale">—</div>
       </div>
       <div class="mob-kpi">
-        <div class="mob-kpi-label">Net Return</div>
-        <div class="mob-kpi-value" id="mob-net-return">—</div>
+        <div class="mob-kpi-label">TIR Nominale</div>
+        <div class="mob-kpi-value" id="mob-tir-nom">—</div>
+      </div>
+    </div>
+    <div class="mob-kpi-row">
+      <div class="mob-kpi">
+        <div class="mob-kpi-label">Capitale Investito</div>
+        <div class="mob-kpi-value" id="mob-cap-inv">—</div>
+      </div>
+      <div class="mob-kpi">
+        <div class="mob-kpi-label">Duration</div>
+        <div class="mob-kpi-value" id="mob-duration">—</div>
       </div>
     </div>
   </div>
@@ -3889,6 +3903,16 @@ function updMobileDash(){
   if(nlEl&&desktopNL){ nlEl.textContent=desktopNL.textContent; nlEl.className='mob-kpi-value '+colorClass(desktopNL); }
   if(tirEl&&desktopTIR){ tirEl.textContent=desktopTIR.textContent; tirEl.className='mob-kpi-value '+colorClass(desktopTIR); }
   if(rnEl&&desktopRN){ rnEl.textContent=desktopRN.textContent; rnEl.className='mob-kpi-value '+numClass(desktopRN.textContent); }
+  // TIR nominale (colore come sul desktop), capitale investito e duration (neutri)
+  var desktopTIRN = document.getElementById('m-xirr');
+  var tirnEl = document.getElementById('mob-tir-nom');
+  if(tirnEl&&desktopTIRN){ tirnEl.textContent=desktopTIRN.textContent||'—'; tirnEl.className='mob-kpi-value '+colorClass(desktopTIRN); }
+  var desktopCap = document.getElementById('m-cap-inv');
+  var capEl = document.getElementById('mob-cap-inv');
+  if(capEl&&desktopCap){ capEl.textContent=desktopCap.textContent; }
+  var desktopDur = document.getElementById('m-duration');
+  var durEl = document.getElementById('mob-duration');
+  if(durEl&&desktopDur){ durEl.textContent=desktopDur.textContent; }
 
   var tb = document.getElementById('mob-tb-port');
   if(!tb) return;
