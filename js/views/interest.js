@@ -33,9 +33,22 @@ export async function render(root, { session, params }) {
   const account = patrimonial.find((a) => a.id === params[1])
     ?? patrimonial.find((a) => a.id === settings[0]?.account_id)
     ?? sortByOrder(patrimonial.filter((a) => a.grp === 'disponibilita'))[0] ?? patrimonial[0];
-  S = { root, session, years, data, provisional, settings, rates, account, open: new Set() };
+  const next = years.includes(year + 1) ? await loadNextJanuary(year + 1, account) : null;
+  S = { root, session, years, data, provisional, settings, rates, account, next, open: new Set() };
   compute();
   draw();
+}
+
+// Gennaio dell'anno dopo (se è già stato creato): lì si liquidano gli interessi di dicembre.
+// Mese chiuso, budget delle voci e movimenti in entrata sul conto (registrati e provvisori).
+async function loadNextJanuary(year, account) {
+  const [months, budget, entries] = await Promise.all([
+    rows(sb.from('months').select('month, closed').eq('year', year).eq('month', 1)),
+    rows(sb.from('budget_accounts').select('account_id, amount').eq('year', year).eq('month', 1)),
+    rows(sb.from('entries').select('credit_account_id, amount').eq('debit_account_id', account.id)
+      .gte('entry_date', `${year}-01-01`).lt('entry_date', `${year}-02-01`))
+  ]);
+  return { year, closed: Boolean(months[0]?.closed), budget, entries };
 }
 
 const href = (year, account) => '#/interessi/' + year + '/' + encodeURIComponent(account.id);
@@ -46,10 +59,15 @@ function compute() {
   S.income = data.accounts.find((a) => a.id === incomeId) ?? null;
   S.budget = computeBudget(data);
   S.accountRates = S.rates.filter((r) => r.account_id === account.id);
+  const nextJanuary = S.next && S.income ? {
+    closed: S.next.closed,
+    budget: Number(S.next.budget.find((b) => b.account_id === S.income.id)?.amount ?? 0),
+    registered: round2(S.next.entries.filter((e) => e.credit_account_id === S.income.id).reduce((t, e) => t + Number(e.amount), 0))
+  } : null;
   S.plan = interestPlan({
     year: data.year, account, income: S.income, opening: data.openings[account.id] ?? 0,
     entries: [...data.entries.map((e) => ({ ...e, provisional: false })), ...S.provisional.map((e) => ({ ...e, provisional: true }))],
-    causali: data.causali, budget: S.budget, rates: S.accountRates, today: isoDate()
+    causali: data.causali, budget: S.budget, rates: S.accountRates, today: isoDate(), nextJanuary
   });
   const current = S.income ? S.budget.econ.get(S.income.id) ?? new Array(12).fill(0) : null;
   S.current = current;
@@ -117,9 +135,10 @@ function settingsCard() {
   return [
     h('h2', { id: 'int-set' }, 'Voce e tassi'),
     h('div', { class: 'field' }, h('label', { for: 'int-voce' }, 'Voce degli interessi (al netto delle imposte)'), voce),
-    h('div', { class: 'table-wrap' }, h('table', { class: 'list rates' },
+    // senza scorrimento orizzontale: colonne fisse, i campi si adattano (deciso con Mattia)
+    h('div', { class: 'table-wrap rates-wrap' }, h('table', { class: 'list rates' },
       h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Dal'), h('th', { scope: 'col' }, 'Al'),
-        h('th', { scope: 'col', class: 'num' }, 'Tasso lordo %'), h('th', { scope: 'col' }, h('span', { class: 'sr-only' }, 'Azioni')))),
+        h('th', { scope: 'col', class: 'num rate' }, 'Tasso %'), h('th', { scope: 'col', class: 'act' }, h('span', { class: 'sr-only' }, 'Elimina')))),
       body)),
     h('div', { class: 'actions tight' }, add)
   ];
@@ -130,6 +149,16 @@ const nextDay = (iso) => {
   d.setUTCDate(d.getUTCDate() + 1);
   return d.toISOString().slice(0, 10);
 };
+// Icona del cestino: simbolo SVG di index.html
+function trashIcon() {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'ico');
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', '#i-cestino');
+  svg.append(use);
+  return svg;
+}
 const fmtRate = (v) => (v === '' || v == null ? '' : Number(v).toLocaleString('it-IT', { maximumFractionDigits: 4 }));
 
 // Una riga dei tassi: si salva da sola quando i campi sono validi; "al" vuoto = in corso
@@ -137,7 +166,7 @@ function rateRow(r) {
   const from = h('input', { type: 'date', value: r.valid_from || '', 'aria-label': 'Dal' });
   const to = h('input', { type: 'date', value: r.valid_to || '', 'aria-label': 'Al (vuoto = in corso)' });
   const rate = h('input', { class: 'amount', inputmode: 'decimal', autocomplete: 'off', value: fmtRate(r.rate), 'aria-label': 'Tasso lordo %' });
-  const del = h('button', { type: 'button', class: 'quiet small danger' }, 'Elimina');
+  const del = h('button', { type: 'button', class: 'icon-del', title: 'Elimina', 'aria-label': 'Elimina il tasso' }, trashIcon());
   const tr = h('tr', null, h('td', null, from), h('td', null, to), h('td', { class: 'num' }, rate), h('td', { class: 'act' }, del));
 
   const save = async () => {
@@ -204,16 +233,21 @@ function summaryCard() {
 
 async function writeBudget(button) {
   const { data } = S;
-  const shown = S.changes.map((c) => `${MONTHS[c.month - 1]}: ${fmtAmount(c.from)} → ${fmtAmount(c.to)}`);
+  const shown = S.changes.map((c) => `${MONTHS[c.month - 1]}${c.year !== data.year ? ' ' + c.year : ''}: ` +
+    `${fmtAmount(c.from)} → ${fmtAmount(c.to)}`);
   const ok = await confirmBox({ title: `Scrivere il budget di «${S.income.name}»?`, ok: 'Scrivi nel budget',
     lines: ['Nel mese della liquidazione va la stima netta degli interessi del mese prima:', ...shown,
             'Mesi chiusi e liquidazioni già registrate restano come sono. Gli imprevisti dei mesi aperti si ricalcolano.'] });
   if (!ok) return;
   busy(button, 'Scrittura del budget', async () => {
-    const list = S.changes.map((c) => ({ user_id: S.session.user.id, year: data.year, month: c.month,
+    const list = S.changes.map((c) => ({ user_id: S.session.user.id, year: c.year, month: c.month,
                                          account_id: S.income.id, amount: c.to }));
     await rows(sb.from('budget_accounts').upsert(list, { onConflict: 'user_id,year,month,account_id' }));
     for (const c of list) {
+      if (c.year !== data.year) {   // gennaio dell'anno dopo
+        S.next.budget = S.next.budget.filter((b) => b.account_id !== c.account_id).concat({ account_id: c.account_id, amount: c.amount });
+        continue;
+      }
       const i = data.budgetAccounts.findIndex((x) => x.month === c.month && x.account_id === c.account_id);
       if (i >= 0) data.budgetAccounts[i] = { ...data.budgetAccounts[i], amount: c.amount };
       else data.budgetAccounts.push({ month: c.month, account_id: c.account_id, amount: c.amount });
@@ -238,9 +272,10 @@ function monthsCard() {
                                  title: open ? 'Nascondi i movimenti' : 'Mostra i movimenti e il saldo giorno per giorno' },
       (open ? '▾ ' : '▸ ') + MONTHS[m]);
     toggle.addEventListener('click', () => { if (open) S.open.delete(m); else S.open.add(m); draw(); });
-    const liqMonth = m < 11 ? m + 1 : null;
-    const budgetNext = liqMonth != null && S.current ? S.current[liqMonth] : null;
-    const differs = liqMonth != null && S.changes.some((c) => c.month === liqMonth + 1);
+    // budget della voce nel mese della liquidazione (dicembre: gennaio dell'anno dopo, se esiste)
+    const liq = m < 11 ? { year: S.data.year, month: m + 2 } : { year: S.data.year + 1, month: 1 };
+    const budgetNext = m < 11 ? S.current?.[m + 1] ?? null : S.plan.nextJanuary?.budget ?? null;
+    const differs = S.changes.some((c) => c.year === liq.year && c.month === liq.month);
     body.push(h('tr', null,
       h('th', { scope: 'row' }, toggle),
       num(x.avgBalance), num(x.budgetIn || null), num(x.budgetOut ? -x.budgetOut : null),

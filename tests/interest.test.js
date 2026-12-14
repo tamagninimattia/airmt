@@ -83,3 +83,18 @@ test('interessi: budget della voce nel mese della liquidazione, esclusi mesi chi
   eq(ch[0].to, p.months[2].net, 'aprile riceve la stima netta di marzo');
   eq(I.interestBudgetChanges(p, p.months.map((x, m) => (m ? p.months[m - 1].net : 0)), new Set()), [], 'niente da cambiare');
 });
+
+test('interessi: dicembre va nel budget di gennaio dell\'anno dopo, se esiste', () => {
+  const base = { year: 2030, account, income, opening: 36500, entries: [], causali, budget: noBudget, rates, today: '2029-12-31' };
+  const cur = (p) => p.months.map((x, m) => (m ? p.months[m - 1].net : 0));
+  const none = I.interestPlan(base);
+  eq(I.interestBudgetChanges(none, cur(none)), [], 'anno dopo non creato: niente');
+  const next = I.interestPlan({ ...base, nextJanuary: { registered: 0, closed: false, budget: 10 } });
+  eq(I.interestBudgetChanges(next, cur(next)), [{ year: 2031, month: 1, from: 10, to: next.months[11].net }]);
+  eq(I.interestBudgetChanges(I.interestPlan({ ...base, nextJanuary: { registered: 0, closed: true, budget: 10 } }), cur(next)), [],
+    'gennaio chiuso');
+  const paid = I.interestPlan({ ...base, nextJanuary: { registered: 30, closed: false, budget: 10 } });
+  eq(I.interestBudgetChanges(paid, cur(paid)), [], 'liquidazione di dicembre già registrata');
+  eq(paid.months[11].paid, 30, 'dicembre: liquidato il 1° gennaio dell\'anno dopo');
+  eq(paid.months[11].rounding, Math.round((30 - paid.months[11].net) * 100) / 100);
+});

@@ -487,8 +487,17 @@ table.grid td.future { opacity: .55; }
 .ledger table.list tr.edge td { font-weight: 600; background: var(--surface-2); }
 .ledger td.neg { color: var(--error); }
 /* Interessi: tassi per periodo, tabella mese per mese con i movimenti del mese a richiesta */
-.interest table.rates input { width: 100%; min-width: 8rem; }
-.interest table.rates input.amount { min-width: 5rem; text-align: right; }
+.interest .rates-wrap { overflow-x: visible; }
+.interest table.rates { table-layout: fixed; }
+.interest table.rates th, .interest table.rates td { padding: .4rem .35rem; }
+.interest table.rates th:first-child, .interest table.rates td:first-child { padding-left: .6rem; }
+.interest table.rates th.rate { width: 5.5rem; }
+.interest table.rates th.act { width: 2.6rem; }
+.interest table.rates input { width: 100%; min-width: 0; padding-left: .45rem; padding-right: .45rem; }
+.interest table.rates input.amount { text-align: right; }
+.interest button.icon-del { all: unset; cursor: pointer; display: grid; place-items: center; width: 2.2rem; height: 2.2rem; border-radius: var(--radius); color: var(--muted); }
+.interest button.icon-del:hover { color: var(--error); background: var(--surface-2); }
+.interest button.icon-del:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 .interest table.int-months td, .interest table.int-months th { white-space: nowrap; }
 .interest table.int-months td.strong { font-weight: 600; }
 .interest table.int-months td.warn { color: var(--warn-ink); }

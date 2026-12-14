@@ -60,11 +60,14 @@ export function validateRates(rates) {
  *   causali,                       // tutte le causali
  *   budget,                        // risultato di computeBudget (moves, econ)
  *   rates,                         // [{ valid_from, valid_to, rate }] del conto
- *   today                          // 'aaaa-mm-gg'
+ *   today,                         // 'aaaa-mm-gg'
+ *   nextJanuary                    // anno dopo già creato: { registered, closed, budget } del suo gennaio
+ *                                  // (liquidazione di dicembre registrata, mese chiuso, budget della voce); null se non c'è
  * }
- * Restituisce { months: [12], days, warnings }.
+ * Restituisce { months: [12], days, warnings, nextJanuary }.
  */
-export function interestPlan({ year, account, income = null, opening = 0, entries, causali, budget, rates, today }) {
+export function interestPlan({ year, account, income = null, opening = 0, entries, causali, budget, rates, today,
+                               nextJanuary = null }) {
   const sign = account.side === 'passivo' ? -1 : 1;
   const delta = (e) => (e.debit_account_id === account.id ? sign : -sign) * Number(e.amount);
   const isInterest = (e) => Boolean(income) && e.debit_account_id === account.id && e.credit_account_id === income.id;
@@ -166,8 +169,10 @@ export function interestPlan({ year, account, income = null, opening = 0, entrie
   }
 
   // liquidazione: il 1° del mese dopo; registrata (mese dopo) → arrotondamento = reale − stima
+  // (dicembre: gennaio dell'anno dopo, se è già stato creato)
   for (let m = 0; m < 12; m++) {
-    const L = months[m + 1];
+    const L = m < 11 ? months[m + 1]
+      : nextJanuary?.registered ? { hasRegistered: true, registered: round2(nextJanuary.registered) } : null;
     months[m].liquidation = m < 11 ? isoDay(year, m + 1, 1) : isoDay(year + 1, 0, 1);
     months[m].paid = L?.hasRegistered ? L.registered : null;
     months[m].rounding = L?.hasRegistered ? round2(L.registered - months[m].net) : null;
@@ -183,13 +188,13 @@ export function interestPlan({ year, account, income = null, opening = 0, entrie
   else if (!causali.some((c) => c.id === income.standard_causale_id && c.debit_account_id === account.id)) {
     warnings.push(`Il canale standard di «${income.name}» non porta sul conto «${account.name}»: il budget scritto qui non muoverebbe questo conto.`);
   }
-  return { months, days, warnings };
+  return { year, months, days, warnings, nextJanuary };
 }
 
 /**
  * Budget della voce degli interessi da scrivere: la stima netta del mese m va nel mese della liquidazione
- * (m + 1, nello stesso anno; dicembre va all'anno dopo e qui non si scrive). Si saltano i mesi chiusi e
- * quelli con la liquidazione già registrata. Restituisce solo i mesi che cambiano: [{ month, from, to }].
+ * (m + 1; dicembre va nel gennaio dell'anno dopo, se è già stato creato). Si saltano i mesi chiusi e
+ * quelli con la liquidazione già registrata. Restituisce solo i mesi che cambiano: [{ year, month, from, to }].
  */
 export function interestBudgetChanges(plan, current, closedMonths = new Set()) {
   const out = [];
@@ -198,7 +203,13 @@ export function interestBudgetChanges(plan, current, closedMonths = new Set()) {
     if (closedMonths.has(L + 1) || plan.months[L].hasRegistered) continue;
     const to = plan.months[m].net;
     const from = round2(current[L] ?? 0);
-    if (from !== to) out.push({ month: L + 1, from, to });
+    if (from !== to) out.push({ year: plan.year, month: L + 1, from, to });
+  }
+  const next = plan.nextJanuary;
+  if (next && !next.closed && !next.registered) {
+    const to = plan.months[11].net;
+    const from = round2(next.budget ?? 0);
+    if (from !== to) out.push({ year: plan.year + 1, month: 1, from, to });
   }
   return out;
 }
