@@ -9,6 +9,8 @@ export const BACKUP_VERSION = 1;
 export const BACKUP_TABLES = [
   { name: 'accounts',            order: ['id'],                                   label: 'conti' },
   { name: 'causali',             order: ['id'],                                   label: 'causali' },
+  { name: 'interest_accounts',   order: ['account_id'],                           label: 'conti con interessi' },
+  { name: 'interest_rates',      order: ['id'],                                   label: 'tassi di interesse' },
   { name: 'years',               order: ['year'],                                 label: 'anni' },
   { name: 'months',              order: ['year', 'month'],                        label: 'mesi' },
   { name: 'opening_balances',    order: ['year', 'account_id'],                   label: 'saldi iniziali' },
@@ -83,6 +85,9 @@ export function validateBackup(b) {
   }
   for (const t of ['opening_balances', 'budget_accounts', 'reconciliations']) check(t, 'account_id', accounts, 'conti');
   for (const t of ['budget_causali', 'channel_adjustments']) check(t, 'causale_id', causali, 'causali');
+  check('interest_accounts', 'account_id', accounts, 'conti');
+  check('interest_accounts', 'income_account_id', accounts, 'conti', true);
+  check('interest_rates', 'account_id', accounts, 'conti');
   check('entries', 'causale_id', causali, 'causali');
   check('entries', 'debit_account_id', accounts, 'conti');
   check('entries', 'credit_account_id', accounts, 'conti');

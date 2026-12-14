@@ -486,6 +486,18 @@ table.grid td.future { opacity: .55; }
 .ledger-head h2 { margin: 0; text-transform: none; }
 .ledger table.list tr.edge td { font-weight: 600; background: var(--surface-2); }
 .ledger td.neg { color: var(--error); }
+/* Interessi: tassi per periodo, tabella mese per mese con i movimenti del mese a richiesta */
+.interest table.rates input { width: 100%; min-width: 8rem; }
+.interest table.rates input.amount { min-width: 5rem; text-align: right; }
+.interest table.int-months td, .interest table.int-months th { white-space: nowrap; }
+.interest table.int-months td.strong { font-weight: 600; }
+.interest table.int-months td.warn { color: var(--warn-ink); }
+.interest table.int-months tr.detail > td { background: var(--surface-2); padding: .5rem .75rem .75rem; }
+.interest button.link-plain { all: unset; cursor: pointer; text-transform: capitalize; }
+.interest button.link-plain:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.interest table.days td, .interest table.days th { font-size: .86rem; padding: .3rem .6rem; }
+.interest table.days tr.provvisorio td { color: var(--prov); font-style: italic; }
+.interest table.days tr.budget td, .interest table.days tr.stima td { color: var(--muted); font-style: italic; }
 /* movimenti di tutto l'anno: la tabella scorre dentro il riquadro, intestazione ferma */
 .ledger-wrap { max-height: 32rem; overflow-y: auto; }
 .ledger-wrap thead th { position: sticky; top: 0; z-index: 1; background: var(--card); }

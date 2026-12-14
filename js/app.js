@@ -14,8 +14,9 @@ import * as closing from './views/closing.js';
 import * as importView from './views/import.js';
 import * as backup from './views/backup.js';
 import * as eureka from './views/eureka.js';
+import * as interest from './views/interest.js';
 
-const routes = { dashboard, giornale: journal, budget, partitario: accounts, patrimonio: position,
+const routes = { dashboard, giornale: journal, budget, partitario: accounts, patrimonio: position, interessi: interest,
                  chiusure: closing, apertura: opening, avvio: setup, impostazioni: settings, importa: importView, backup, eureka };
 let session = null;
 

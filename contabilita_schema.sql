@@ -203,6 +203,25 @@ create index if not exists imports_user_idx on imports (user_id);
 alter table entries add column if not exists import_id uuid references imports(id) on delete cascade;
 create index if not exists entries_import_idx on entries (import_id);
 
+-- Interessi attivi di un conto remunerato (pagina Interessi): la voce di ricavo in cui vanno le
+-- liquidazioni (al netto delle imposte) e i tassi annui lordi per periodo (dal/al; "al" vuoto = in corso)
+create table if not exists interest_accounts (
+  user_id           uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  account_id        uuid not null references accounts(id) on delete cascade,
+  income_account_id uuid references accounts(id) on delete set null,
+  primary key (user_id, account_id)
+);
+create table if not exists interest_rates (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  account_id uuid not null references accounts(id) on delete cascade,
+  valid_from date not null,
+  valid_to   date,
+  rate       numeric(7,4) not null check (rate >= 0 and rate <= 100),
+  constraint interest_rates_period check (valid_to is null or valid_to >= valid_from)
+);
+create index if not exists interest_rates_account_idx on interest_rates (account_id);
+
 
 -- ---------------------------------------------------------------------
 -- 2. SICUREZZA (RLS): ogni utente vede e scrive solo le proprie righe
@@ -282,6 +301,18 @@ create policy "own rows" on favorites for all to authenticated
 alter table favorite_groups enable row level security;
 drop policy if exists "own rows" on favorite_groups;
 create policy "own rows" on favorite_groups for all to authenticated
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()));
+
+alter table interest_accounts enable row level security;
+drop policy if exists "own rows" on interest_accounts;
+create policy "own rows" on interest_accounts for all to authenticated
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()));
+
+alter table interest_rates enable row level security;
+drop policy if exists "own rows" on interest_rates;
+create policy "own rows" on interest_rates for all to authenticated
   using (user_id = (select auth.uid()))
   with check (user_id = (select auth.uid()));
 

@@ -5,7 +5,7 @@ import { h, say, clearMsg, confirmBox } from '../ui.js';
 import * as B from '../backup-model.js';
 
 // tabelle aggiunte con le migrazioni: se mancano nel database il backup le lascia vuote
-const OPTIONAL = new Set(['favorites', 'imports', 'favorite_groups',
+const OPTIONAL = new Set(['favorites', 'imports', 'favorite_groups', 'interest_accounts', 'interest_rates',
   'dossier', 'anagrafica', 'acquisti', 'cedole', 'vendite', 'costi', 'port_prices']);   // Eureka: contabilita_schema.sql
 
 export async function render(root, { session }) {
@@ -122,9 +122,8 @@ async function restore(backup, userId, progress) {
   const fail = (step, e) => new Error(`Ripristino interrotto (${step}): ${e.message}. ` +
     'I dati possono essere incompleti: ripristina il file «airtm-prima-del-ripristino» appena scaricato, oppure riprova con questo backup.');
 
-  const all = (name) => (B.BACKUP_TABLES.find((t) => t.name === name).order.includes('id')
-    ? sb.from(name).delete().not('id', 'is', null)
-    : sb.from(name).delete().gte('year', 0));
+  // tutte le righe: filtro sulla prima colonna dell'ordinamento, sempre valorizzata (id, anno o conto)
+  const all = (name) => sb.from(name).delete().not(B.BACKUP_TABLES.find((t) => t.name === name).order[0], 'is', null);
   for (const t of [...B.BACKUP_TABLES].reverse()) {
     progress('Elimino ' + t.label + '…');
     try {

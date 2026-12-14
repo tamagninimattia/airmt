@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=202612141300">
+<link rel="stylesheet" href="css/app.css?v=202612141500">
 <link rel="manifest" href="manifest.webmanifest?v=5">
 <link rel="icon" href="icons/favicon-32.png?v=3" type="image/png" sizes="32x32">
 <link rel="icon" href="icons/favicon-16.png?v=3" type="image/png" sizes="16x16">
@@ -35,6 +35,7 @@
     <a href="#/budget" data-route="budget"><svg class="ico" aria-hidden="true"><use href="#i-budget"/></svg>Budget</a>
     <a href="#/partitario" data-route="partitario"><svg class="ico" aria-hidden="true"><use href="#i-partitario"/></svg>Partitario</a>
     <a href="#/patrimonio" data-route="patrimonio"><svg class="ico" aria-hidden="true"><use href="#i-patrimonio"/></svg>Patrimonio</a>
+    <a href="#/interessi" data-route="interessi"><svg class="ico" aria-hidden="true"><use href="#i-interessi"/></svg>Interessi</a>
     <button type="button" class="nav-group" id="nav-settings" aria-expanded="false" aria-controls="nav-sub"><svg class="ico" aria-hidden="true"><use href="#i-impostazioni"/></svg>Impostazioni<span class="chev" aria-hidden="true">▸</span></button>
     <div class="nav-sub" id="nav-sub" role="group" aria-labelledby="nav-settings" hidden>
       <a href="#/chiusure" data-route="chiusure"><svg class="ico" aria-hidden="true"><use href="#i-chiusure"/></svg>Chiusure</a>
@@ -58,6 +59,7 @@
   <span class="fab-sep" aria-hidden="true"></span>
   <button type="button" id="fab-settings" aria-label="Impostazioni" aria-expanded="false" aria-controls="fab-panel"><svg class="ico" aria-hidden="true"><use href="#i-impostazioni"/></svg></button>
   <span class="fab-sep" aria-hidden="true"></span>
+  <a href="#/interessi" data-route="interessi" aria-label="Interessi"><svg class="ico" aria-hidden="true"><use href="#i-interessi"/></svg></a>
   <a href="#/patrimonio" data-route="patrimonio" aria-label="Patrimonio"><svg class="ico" aria-hidden="true"><use href="#i-patrimonio"/></svg></a>
   <a href="#/partitario" data-route="partitario" aria-label="Partitario"><svg class="ico" aria-hidden="true"><use href="#i-partitario"/></svg></a>
   <a href="#/dashboard" data-route="dashboard" aria-label="Dashboard"><svg class="ico" aria-hidden="true"><use href="#i-dashboard"/></svg></a>
@@ -93,6 +95,7 @@
   <symbol id="i-stella" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/></symbol>
   <symbol id="i-ripeti" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></symbol>
   <symbol id="i-copia" viewBox="0 0 24 24"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+  <symbol id="i-interessi" viewBox="0 0 24 24"><path d="M19 5 5 19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></symbol>
   <symbol id="i-cestino" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/></symbol>
   <symbol id="i-portafoglio" viewBox="0 0 24 24"><path d="M17 14h.01"/><path d="M7 7h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14"/></symbol>
   <symbol id="i-esci" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
@@ -111,6 +114,6 @@
   };
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script type="module" src="js/app.js?v=202612141300"></script>
+<script type="module" src="js/app.js?v=202612141500"></script>
 </body>
 </html>
