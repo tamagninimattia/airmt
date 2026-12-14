@@ -288,6 +288,7 @@ ul.entries button:hover { background: var(--surface-2); }
 /* duplica: pulsante stretto a destra di ogni registrazione */
 ul.entries button.entry-dup { all: unset; cursor: pointer; display: grid; place-items: center; flex: none; width: 2.75rem; color: var(--muted); border-left: 1px solid var(--line-soft); }
 ul.entries button.entry-dup:hover { color: var(--ink); background: var(--surface-2); }
+ul.entries button.entry-del:hover { color: var(--error); }
 ul.entries button.entry-dup:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 ul.entries button:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 ul.entries li.editing { background: var(--surface-muted); }

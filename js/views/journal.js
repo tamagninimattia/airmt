@@ -173,7 +173,11 @@ function drawList(ctx) {
       // duplica: stessa registrazione come nuova, da modificare prima di registrare
       h('button', { type: 'button', class: 'entry-dup', title: 'Duplica',
                     'aria-label': 'Duplica ' + title + ' del ' + fmtDay(e.entry_date), onclick: () => ctx.form.duplicate(e) },
-        icon('i-copia')))].filter(Boolean);
+        icon('i-copia')),
+      // elimina direttamente, dopo la conferma
+      h('button', { type: 'button', class: 'entry-dup entry-del', title: 'Elimina',
+                    'aria-label': 'Elimina ' + title + ' del ' + fmtDay(e.entry_date), onclick: () => ctx.form.remove(e) },
+        icon('i-cestino')))].filter(Boolean);
   }));
 }
 
@@ -678,7 +682,7 @@ function entryForm(ctx) {
                                title: 'Registra ogni mese (periodica)', 'aria-label': 'Registra ogni mese (periodica)' }, icon('i-ripeti'));
   const save = h('button', { type: 'submit' });
   const cancel = h('button', { type: 'button', class: 'quiet', onclick: () => reset(true) }, 'Annulla');
-  const del = h('button', { type: 'button', class: 'danger quiet push', onclick: remove }, 'Elimina');
+  const del = h('button', { type: 'button', class: 'danger quiet push', onclick: () => remove(editing) }, 'Elimina');
 
   // nei menu compaiono le voci attive, più quella della registrazione in modifica
   const usable = (x, keepId) => x.active || x.id === keepId;
@@ -997,8 +1001,8 @@ function entryForm(ctx) {
     }
   }
 
-  async function remove() {
-    const e = editing;
+  // e: la registrazione in modifica (pulsante Elimina del form) o una dell'elenco (cestino accanto a Duplica)
+  async function remove(e) {
     const ok = await confirmBox({ title: e.provisional ? 'Eliminare il movimento provvisorio?' : 'Eliminare la registrazione?',
       lines: [fmtDay(e.entry_date) + ' · ' + entryTitle(ctx, e) + ' · ' + fmtAmount(e.amount) + ' €',
               'L\'operazione non si può annullare.'],
@@ -1006,12 +1010,12 @@ function entryForm(ctx) {
     if (!ok) return;
     try {
       await rows(sb.from('entries').delete().eq('id', e.id));
-      reset(true);
+      // il form si svuota solo se stava modificando proprio questa registrazione
+      if (editing?.id === e.id) reset(true);
       await Promise.all([loadEntries(ctx), loadMatured(ctx)]);
       say(e.provisional ? 'Movimento provvisorio eliminato.' : 'Registrazione eliminata.');
     } catch (err) {
-      error.textContent = 'Eliminazione non riuscita: ' + err.message + '.';
-      error.hidden = false;
+      say('Eliminazione non riuscita: ' + err.message + '.', true);
     }
   }
 
@@ -1031,7 +1035,7 @@ function entryForm(ctx) {
     h('div', { class: 'actions' }, save, cancel, del));
 
   reset(true);
-  return { el, edit, duplicate, applyFavorite, applyPrefill, editingId: () => editing?.id };
+  return { el, edit, duplicate, remove, applyFavorite, applyPrefill, editingId: () => editing?.id };
 }
 
 // Icone (stella, ripeti, copia): simboli SVG di index.html
