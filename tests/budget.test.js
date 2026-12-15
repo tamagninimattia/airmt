@@ -1,5 +1,6 @@
 // Regole della griglia del Budget, sui dati 2027
 import { test, eq, ok } from './runner.js';
+import { TOTAL, columnCount, monthHeader } from '../js/grid.js';
 import { year2027, PROVA_GIORNALE } from './fixture-2027.js';
 import { E } from './expected-2027.js';
 import { EXCEL_2027 as X } from './excel-2027.js';
@@ -11,6 +12,17 @@ function grid(data, opts) {
   return buildRows(data, result, opts);
 }
 const byKey = (rows) => new Map(rows.map((r) => [r.key, r]));
+
+test('totale annuo esplodibile come i mesi', () => {
+  eq(columnCount(new Set([0, TOTAL])), 1 + 3 + 11 + 3);
+  eq(columnCount(new Set([0])), 1 + 3 + 11 + 1);
+  eq(columnCount(new Set([TOTAL]), 2026), 1 + 12 + 3 + 2);
+  const head = monthHeader({ expanded: new Set(), cur: 1, closed: new Set(), onToggle: () => {} });
+  eq(head.querySelectorAll('tr')[1].children.length, 13);
+  const th = head.querySelector('th.total-col');
+  eq(th.colSpan, 1);
+  eq(th.querySelector('button').getAttribute('aria-expanded'), 'false');
+});
 
 test('mese corrente = primo mese non chiuso', () => {
   eq(currentMonth([]), 1, 'nessun mese chiuso');

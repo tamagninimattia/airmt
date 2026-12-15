@@ -5,7 +5,7 @@ import { $, h, say, clearMsg, noYear, alertsMark } from '../ui.js';
 import { loadYear, yearList, pickYear, loadProvisional } from '../data.js';
 import { computeActual, computeBudget, budgetSummary, suggestAdjustments, spreadTotal } from '../engine/year.js';
 import { buildRows, rowTotal, currentMonth, alignmentByMonth, channelName, journalPrefill, alignToActual, provisionalMarks } from '../budget-model.js';
-import { loadExpanded, saveExpanded, monthHeader, columnCount, setNum, cellVariance, budgetReached, resizableLabel } from '../grid.js';
+import { TOTAL, loadExpanded, saveExpanded, monthHeader, columnCount, setNum, cellVariance, budgetReached, resizableLabel } from '../grid.js';
 import { MONTHS, fmtAmount, parseAmount, isoDate } from '../format.js';
 
 // Dove sta, nei dati caricati, ogni tabella di budget modificabile
@@ -154,7 +154,8 @@ function rowEl(row, ncols) {
       cells.push(reg.actual[m], reg.scost[m]);
     }
   }
-  reg.total = [h('td', { class: 'num mstart tot' }), h('td', { class: 'num a tot' }), h('td', { class: 'num s tot' })];
+  reg.total = [h('td', { class: 'num mstart tot' })];
+  if (S.expanded.has(TOTAL)) reg.total.push(h('td', { class: 'num a tot' }), h('td', { class: 'num s tot' }));
   cells.push(...reg.total);
   // anno prima: budget annuo e scostamento (solo ricavi e costi; vuote le altre righe)
   if (S.prevYear) {
@@ -238,9 +239,11 @@ function update() {
     const tb = rowTotal(row, row.budget);
     const ta = rowTotal(row, row.actual);
     setNum(reg.total[0], tb, row);
-    setNum(reg.total[1], ta, row);
-    reg.total[1].classList.toggle('prov', Boolean(S.marks.get(row.key)?.[12]));
-    setNum(reg.total[2], cellVariance(row, tb, ta), row, { scost: true });
+    if (reg.total[1]) {
+      setNum(reg.total[1], ta, row);
+      reg.total[1].classList.toggle('prov', Boolean(S.marks.get(row.key)?.[12]));
+      setNum(reg.total[2], cellVariance(row, tb, ta), row, { scost: true });
+    }
     if (reg.prev && row.prev !== undefined) {
       // anche lo zero si vede: la voce l'anno prima non c'era (scostamento = tutto il budget di quest'anno)
       const shown = { ...row, type: 'total' };

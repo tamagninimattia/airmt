@@ -7,17 +7,27 @@ import { rowTotal } from './budget-model.js';
 
 const SHORT = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
 
-// Mesi esplosi (indici 0–11): il corrente di base, poi quelli scelti, ricordati per anno
+// Indice del totale annuo nell'insieme dei mesi esplosi
+export const TOTAL = 12;
+
+// Mesi esplosi (indici 0–11): il corrente di base, poi quelli scelti, ricordati per anno.
+// Il totale annuo (TOTAL) è esploso di base; se ridotto si ricorda a parte, per tutti gli anni.
 export function loadExpanded(year, cur) {
+  let set = new Set([cur - 1]);
   try {
     const saved = JSON.parse(localStorage.getItem('budget.expanded.' + year));
-    if (Array.isArray(saved)) return new Set(saved);
-  } catch { /* memoria del browser non disponibile: si parte dal mese corrente */ }
-  return new Set([cur - 1]);
+    if (Array.isArray(saved)) set = new Set(saved.filter((m) => m >= 0 && m < 12));
+    if (localStorage.getItem('budget.totale') !== 'ridotto') set.add(TOTAL);
+  } catch { set.add(TOTAL); /* memoria del browser non disponibile: si parte dal mese corrente */ }
+  return set;
 }
 
 export function saveExpanded(year, expanded) {
-  try { localStorage.setItem('budget.expanded.' + year, JSON.stringify([...expanded])); } catch { /* ignorato */ }
+  try {
+    localStorage.setItem('budget.expanded.' + year, JSON.stringify([...expanded].filter((m) => m < 12)));
+    if (expanded.has(TOTAL)) localStorage.removeItem('budget.totale');
+    else localStorage.setItem('budget.totale', 'ridotto');
+  } catch { /* ignorato */ }
 }
 
 // Colonna dei nomi ridimensionabile come in Excel: si trascina il bordo destro dell'intestazione,
@@ -58,7 +68,7 @@ export function resizableLabel(table, key, { min = 120, max = 640 } = {}) {
 
 // prevYear: colonne dell'anno prima (Budget e Scost.) dopo il totale, solo nel Budget
 export function columnCount(expanded, prevYear = null) {
-  return 1 + [...Array(12).keys()].reduce((n, m) => n + (expanded.has(m) ? 3 : 1), 0) + 3 + (prevYear ? 2 : 0);
+  return 1 + [...Array(13).keys()].reduce((n, m) => n + (expanded.has(m) ? 3 : 1), 0) + (prevYear ? 2 : 0);
 }
 
 // Le due righe di intestazione: mesi (pulsanti che esplodono) e Budget / Progr. / Scost.
@@ -76,8 +86,13 @@ export function monthHeader({ expanded, cur, closed, onToggle, label = 'Voce', p
     head2.push(h('th', { class: 'sub mstart' }, 'Budget'));
     if (open) head2.push(h('th', { class: 'sub' }, 'Progr.'), h('th', { class: 'sub' }, 'Scost.'));
   }
-  head1.push(h('th', { colspan: 3, scope: 'colgroup', class: 'month mstart total-col' }, 'Totale anno'));
-  head2.push(h('th', { class: 'sub mstart' }, 'Budget'), h('th', { class: 'sub' }, 'Progr.'), h('th', { class: 'sub' }, 'Scost.'));
+  const tot = expanded.has(TOTAL);
+  head1.push(h('th', { colspan: tot ? 3 : 1, scope: 'colgroup', class: 'month mstart total-col' },
+    h('button', { type: 'button', 'aria-expanded': String(tot), onclick: () => onToggle(TOTAL),
+                  title: tot ? 'Mostra solo il budget' : 'Mostra anche Progr. e Scost.' },
+      (tot ? '▾ Totale anno' : '▸ Totale'))));
+  head2.push(h('th', { class: 'sub mstart' }, 'Budget'));
+  if (tot) head2.push(h('th', { class: 'sub' }, 'Progr.'), h('th', { class: 'sub' }, 'Scost.'));
   if (prevYear) {
     head1.push(h('th', { colspan: 2, scope: 'colgroup', class: 'month mstart total-col prev-col',
                          title: `Budget dell'anno ${prevYear} (a fine anno coincide con il consuntivo) e scostamento di quest'anno` },
@@ -139,11 +154,15 @@ export function readGrid({ rows, expanded, cur, closed, onToggle, label, marks =
     }
     const tb = rowTotal(row, row.budget);
     const ta = rowTotal(row, row.actual);
-    const tds = [h('td', { class: 'num mstart tot' }), h('td', { class: 'num a tot' + (marks?.get(row.key)?.[12] ? ' prov' : '') }), h('td', { class: 'num s tot' })];
-    setNum(tds[0], tb, row);
-    setNum(tds[1], ta, row);
-    setNum(tds[2], cellVariance(row, tb, ta), row, { scost: true });
-    cells.push(...tds);
+    const td = h('td', { class: 'num mstart tot' });
+    setNum(td, tb, row);
+    cells.push(td);
+    if (expanded.has(TOTAL)) {
+      const tds = [h('td', { class: 'num a tot' + (marks?.get(row.key)?.[12] ? ' prov' : '') }), h('td', { class: 'num s tot' })];
+      setNum(tds[0], ta, row);
+      setNum(tds[1], cellVariance(row, tb, ta), row, { scost: true });
+      cells.push(...tds);
+    }
     return h('tr', { class: row.type + (row.inactive ? ' inactive' : '') }, cells);
   });
   return h('table', { class: 'grid' }, monthHeader({ expanded, cur, closed, onToggle, label }), h('tbody', null, body));
