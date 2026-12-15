@@ -56,7 +56,8 @@ export function buildRows(data, { actual, budget }, { showZero = false, alignCou
     const list = sortByOrder(data.accounts.filter((a) => a.type === 'economico' && a.kind === kind));
     const sections = groupBy(list, (a) => a.budget_section || 'Senza sezione');
     for (const [section, items] of sections) {
-      const visible = items.filter((a) => show(get(budget.econ, a.id), get(actual.econ, a.id)));
+      // si vede anche una voce a zero quest'anno che l'anno prima aveva budget
+      const visible = items.filter((a) => show(get(budget.econ, a.id), get(actual.econ, a.id), prevBudget?.econ.get(a.id)));
       if (!visible.length) continue;
       if (sections.size > 1) rows.push({ key: `sub-${kind}-${section}`, type: 'sub', label: section });
       for (const a of visible) {
