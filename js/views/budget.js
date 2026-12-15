@@ -21,11 +21,15 @@ export async function render(root, { session, params }) {
   const years = await yearList();
   if (!years.length) return noYear(root, 'Budget');
   const year = pickYear(years, params[0], +isoDate().slice(0, 4));
-  const [data, provisional] = await Promise.all([loadYear(year), loadProvisional(year)]);
+  // l'anno prima, se esiste: il suo budget annuo di ricavi e costi va accanto al totale
+  const [data, provisional, prevData] = await Promise.all([loadYear(year), loadProvisional(year),
+    years.includes(year - 1) ? loadYear(year - 1) : null]);
   const cur = currentMonth(data.months);
 
   S = {
     root, session, years, data, cur, provisional,
+    prevYear: prevData ? year - 1 : null,
+    prevBudget: prevData ? computeBudget(prevData) : null,
     confirmed: computeActual(data),
     // Progr. con anche i movimenti provvisori: solo da vedere, Var e controlli restano sul confermato
     withProv: computeActual({ ...data, entries: [...data.entries, ...provisional] }),
@@ -53,7 +57,7 @@ function recompute() {
   S.align = alignmentByMonth(S.suggested, S.budget.adjustments, S.cur);
   S.actual = S.showProv ? S.withProv : S.confirmed;
   S.rows = buildRows(S.data, { actual: S.actual, budget: S.budget },
-                     { showZero: S.showZero, alignCounts: S.align.counts });
+                     { showZero: S.showZero, alignCounts: S.align.counts, prevBudget: S.prevBudget });
   // celle Progr. che cambiano per effetto dei provvisori: in lilla
   S.marks = S.showProv
     ? provisionalMarks(S.rows, buildRows(S.data, { actual: S.confirmed, budget: S.budget }, { showZero: true }))
@@ -84,12 +88,12 @@ function draw() {
   const wrap = S.root.querySelector('.grid-wrap');
   const scroll = wrap ? [wrap.scrollLeft, wrap.scrollTop] : null;
   const closed = new Set(S.data.months.filter((m) => m.closed).map((m) => m.month - 1));
-  const ncols = columnCount(S.expanded);
+  const ncols = columnCount(S.expanded, S.prevYear);
   S.cells = new Map();
   S.status = alertsMark([]);
 
   const table = h('table', { class: 'grid edit' },
-    monthHeader({ expanded: S.expanded, cur: S.cur, closed, onToggle: toggleMonth }),
+    monthHeader({ expanded: S.expanded, cur: S.cur, closed, onToggle: toggleMonth, prevYear: S.prevYear }),
     h('tbody', null, S.rows.map((row) => rowEl(row, ncols))));
   resizableLabel(table, 'budget.voce');
 
@@ -152,6 +156,11 @@ function rowEl(row, ncols) {
   }
   reg.total = [h('td', { class: 'num mstart tot' }), h('td', { class: 'num a tot' }), h('td', { class: 'num s tot' })];
   cells.push(...reg.total);
+  // anno prima: budget annuo e scostamento (solo ricavi e costi; vuote le altre righe)
+  if (S.prevYear) {
+    reg.prev = [h('td', { class: 'num mstart tot prev' }), h('td', { class: 'num s tot prev' })];
+    cells.push(...reg.prev);
+  }
   S.cells.set(row.key, reg);
   return h('tr', { class: row.type + (row.inactive ? ' inactive' : '') }, cells);
 }
@@ -232,6 +241,12 @@ function update() {
     setNum(reg.total[1], ta, row);
     reg.total[1].classList.toggle('prov', Boolean(S.marks.get(row.key)?.[12]));
     setNum(reg.total[2], cellVariance(row, tb, ta), row, { scost: true });
+    if (reg.prev && row.prev !== undefined) {
+      // anche lo zero si vede: la voce l'anno prima non c'era (scostamento = tutto il budget di quest'anno)
+      const shown = { ...row, type: 'total' };
+      setNum(reg.prev[0], row.prev, shown);
+      setNum(reg.prev[1], cellVariance(row, row.prev, tb), shown, { scost: true });
+    }
   }
   updateStatus();
 }

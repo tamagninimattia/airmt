@@ -37,6 +37,20 @@ test('totali della griglia uguali al riepilogo annuale', () => {
   eq(rowTotal(rows.get('quadratura'), rows.get('quadratura').budget), null, 'quadratura senza totale');
 });
 
+test('anno prima: totale annuo di budget solo su ricavi e costi, 0 per le voci che non c\'erano', () => {
+  const data = year2027();
+  eq([...byKey(grid(data)).values()].filter((r) => r.prev !== undefined).length, 0, 'senza anno prima niente');
+  const prevBudget = computeBudget(data);
+  const first = data.accounts.find((a) => a.type === 'economico' && a.kind === 'costo' && !a.is_contingency);
+  prevBudget.econ.delete(first.id);   // voce assente l'anno prima
+  const rows = byKey(grid(data, { showZero: true, prevBudget }));
+  eq(rows.get('tot-ricavo').prev, E.riepilogo.ricavi, 'totale ricavi');
+  eq(rows.get('risultato').prev, E.riepilogo.target, 'risultato');
+  eq(rows.get('acc-' + first.id).prev, 0, 'voce che l\'anno prima non c\'era');
+  ok([...rows.values()].filter((r) => r.prev !== undefined).every((r) => r.key.startsWith('acc-') || r.key.startsWith('tot-') || r.key === 'risultato'),
+    'solo voci economiche e loro totali');
+});
+
 test('righe modificabili e calcolate', () => {
   const rows = byKey(grid(year2027()));
   eq(rows.get('acc-Ristoranti').edit, { table: 'budget_accounts', id: 'Ristoranti' }, 'voce economica');

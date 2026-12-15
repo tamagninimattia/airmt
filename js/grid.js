@@ -56,12 +56,13 @@ export function resizableLabel(table, key, { min = 120, max = 640 } = {}) {
   corner.append(grip);
 }
 
-export function columnCount(expanded) {
-  return 1 + [...Array(12).keys()].reduce((n, m) => n + (expanded.has(m) ? 3 : 1), 0) + 3;
+// prevYear: colonne dell'anno prima (Budget e Scost.) dopo il totale, solo nel Budget
+export function columnCount(expanded, prevYear = null) {
+  return 1 + [...Array(12).keys()].reduce((n, m) => n + (expanded.has(m) ? 3 : 1), 0) + 3 + (prevYear ? 2 : 0);
 }
 
 // Le due righe di intestazione: mesi (pulsanti che esplodono) e Budget / Progr. / Scost.
-export function monthHeader({ expanded, cur, closed, onToggle, label = 'Voce' }) {
+export function monthHeader({ expanded, cur, closed, onToggle, label = 'Voce', prevYear = null }) {
   const head1 = [h('th', { class: 'label corner', rowspan: 2, scope: 'col' }, label)];
   const head2 = [];
   for (let m = 0; m < 12; m++) {
@@ -77,6 +78,12 @@ export function monthHeader({ expanded, cur, closed, onToggle, label = 'Voce' })
   }
   head1.push(h('th', { colspan: 3, scope: 'colgroup', class: 'month mstart total-col' }, 'Totale anno'));
   head2.push(h('th', { class: 'sub mstart' }, 'Budget'), h('th', { class: 'sub' }, 'Progr.'), h('th', { class: 'sub' }, 'Scost.'));
+  if (prevYear) {
+    head1.push(h('th', { colspan: 2, scope: 'colgroup', class: 'month mstart total-col prev-col',
+                         title: `Budget dell'anno ${prevYear} (a fine anno coincide con il consuntivo) e scostamento di quest'anno` },
+      'Anno ' + prevYear));
+    head2.push(h('th', { class: 'sub mstart' }, 'Budget'), h('th', { class: 'sub' }, 'Scost.'));
+  }
   return h('thead', null, h('tr', null, head1), h('tr', null, head2));
 }
 

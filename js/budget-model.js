@@ -39,11 +39,15 @@ export function channelName(causale, accounts) {
  * kind: 'ricavo' | 'costo' | 'finanziaria' per lo scostamento (null = niente scostamento)
  * edit: { table, id } se il budget si modifica a mano; calc: spiegazione se è calcolato
  * total: 'sum' (somma dei mesi), 'first' (gennaio), 'last' (dicembre), 'none'
+ * prev: totale annuo di budget dell'anno prima (che a fine anno coincide con il consuntivo), solo per
+ *   ricavi e costi e solo se prevBudget c'è; una voce che l'anno prima non aveva budget vale 0
  */
-export function buildRows(data, { actual, budget }, { showZero = false, alignCounts = zeros() } = {}) {
+export function buildRows(data, { actual, budget }, { showZero = false, alignCounts = zeros(), prevBudget = null } = {}) {
   const rows = [];
   // senza «mostra righe a zero» compaiono solo le righe con almeno un valore (budget, Progr. o Var)
   const show = (...series) => showZero || series.some(nonzero);
+  const yearSum = (s) => round2((s ?? []).reduce((t, v) => t + v, 0));
+  const prevOf = (s) => (prevBudget ? yearSum(s) : undefined);
 
   // --- conti economici, per sezione del Budget ---
   for (const kind of ['ricavo', 'costo']) {
@@ -60,15 +64,18 @@ export function buildRows(data, { actual, budget }, { showZero = false, alignCou
                     budget: get(budget.econ, a.id), actual: get(actual.econ, a.id),
                     edit: a.is_contingency ? null : { table: 'budget_accounts', id: a.id },
                     contingency: a.is_contingency, calc: a.is_contingency ? CONTINGENCY_CALC : null,
-                    noChannel: !a.standard_causale_id, inactive: !a.active, total: 'sum' });
+                    noChannel: !a.standard_causale_id, inactive: !a.active, total: 'sum',
+                    prev: prevOf(prevBudget?.econ.get(a.id)) });
       }
     }
     rows.push({ key: 'tot-' + kind, type: 'total', label: 'Totale ' + title.toLowerCase(), kind,
                 budget: kind === 'ricavo' ? budget.ricavi : budget.costi,
-                actual: kind === 'ricavo' ? actual.ricavi : actual.costi, total: 'sum' });
+                actual: kind === 'ricavo' ? actual.ricavi : actual.costi, total: 'sum',
+                prev: prevOf(kind === 'ricavo' ? prevBudget?.ricavi : prevBudget?.costi) });
   }
   rows.push({ key: 'risultato', type: 'total', label: 'Risultato (ricavi − costi)', kind: 'ricavo',
-              budget: minus(budget.ricavi, budget.costi), actual: minus(actual.ricavi, actual.costi), total: 'sum' });
+              budget: minus(budget.ricavi, budget.costi), actual: minus(actual.ricavi, actual.costi), total: 'sum',
+              prev: prevBudget ? round2(yearSum(prevBudget.ricavi) - yearSum(prevBudget.costi)) : undefined });
 
   // --- budget per canale e Var +/- ---
   for (const kind of ['ricavo', 'costo']) {
