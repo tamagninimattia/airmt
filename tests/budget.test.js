@@ -63,18 +63,15 @@ test('anno prima: totale annuo di budget solo su ricavi e costi, 0 per le voci c
     'solo voci economiche e loro totali');
 });
 
-test('anno prima: una voce a zero quest\'anno ma con budget l\'anno prima resta visibile', () => {
+test('anno prima: una voce a zero quest\'anno resta nascosta anche con budget l\'anno prima', () => {
   const data = year2027();
   const hidden = [...byKey(grid(data, { showZero: true })).keys()]
     .filter((k) => k.startsWith('acc-') && !byKey(grid(data)).has(k));
   ok(hidden.length > 0, 'c\'è almeno una voce a zero tutto l\'anno');
-  const id = hidden[0].slice(4);
   const prevBudget = computeBudget(data);
-  prevBudget.econ.set(id, [100, ...new Array(11).fill(0)]);
-  const rows = byKey(grid(data, { prevBudget }));
-  ok(rows.has(hidden[0]), 'visibile senza "righe a zero"');
-  eq(rows.get(hidden[0]).prev, 100, 'con il budget dell\'anno prima');
-  for (const k of hidden.slice(1)) ok(!rows.has(k), k + ' resta nascosta (a zero anche l\'anno prima)');
+  prevBudget.econ.set(hidden[0].slice(4), [100, ...new Array(11).fill(0)]);
+  ok(!byKey(grid(data, { prevBudget })).has(hidden[0]), 'nascosta senza "righe a zero"');
+  eq(byKey(grid(data, { prevBudget, showZero: true })).get(hidden[0]).prev, 100, 'visibile con "righe a zero"');
 });
 
 test('righe modificabili e calcolate', () => {
