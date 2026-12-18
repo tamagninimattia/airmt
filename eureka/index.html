@@ -746,7 +746,7 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
           </div>
 
           <!-- 2. Capitale investito -->
-          <div class="metric-card" style="padding:12px 16px;position:relative;overflow:hidden;">
+          <div id="card-cap-inv" class="metric-card" onclick="showCapInvInfo()" style="padding:12px 16px;position:relative;overflow:hidden;cursor:pointer;" title="Clicca per vedere come è calcolato questo dato">
             <div style="position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,var(--gold),transparent);opacity:0.5;"></div>
             <div class="metric-label" style="color:var(--gold);">Capitale investito</div>
             <div id="m-cap-inv" style="font-family:var(--serif);font-weight:600;font-size:18px;color:var(--gold);line-height:1;letter-spacing:-0.01em;margin-top:6px;">—</div>
@@ -2284,6 +2284,32 @@ function buildFiltriDesc(){
   } else filtri.push('Dossier: <b>Tutti</b>');
   return filtri;
 }
+function showCapInvInfo(){
+  const d=window._capInfo;
+  if(!d){toast('Apri prima la Dashboard',true);return;}
+  const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const righe=d.pos.map(p=>`<div style="display:flex;justify-content:space-between;gap:16px;padding:5px 0;border-bottom:1px solid var(--border);">
+      <div>${esc(p.titolo)}<div style="font-size:10px;color:var(--text2);margin-top:2px;">${N(p.qty,p.qty%1?4:0)} × PMC ${E(p.pmc,4)}${p.isin?' · '+esc(p.isin):''}</div></div>
+      <div style="white-space:nowrap;font-weight:600;color:var(--text);">${E(p.costo)}</div>
+    </div>`).join('');
+  const body=`
+    <div style="margin-bottom:14px;padding:10px 12px;background:var(--bg3);border-radius:8px;font-size:11px;color:var(--text);">
+      <div style="opacity:0.7;margin-bottom:4px;">Filtri attivi sulla Dashboard</div>
+      ${buildFiltriDesc().join(' · ')}
+    </div>
+    <div style="margin-bottom:6px;color:var(--text2);font-size:11px;">Valore di carico delle ${d.pos.length} posizioni ancora aperte: quantità in portafoglio × prezzo medio di carico (PMC contabile)</div>
+    ${righe||'<div style="color:var(--text2);font-size:11px;padding:8px 0;">Nessuna posizione aperta nel filtro corrente.</div>'}
+    <div style="margin-top:14px;padding:10px 12px;background:var(--bg3);border-radius:8px;">
+      <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--text);">
+        <b>Totale mostrato in card</b><b>${E(d.tot)}</b>
+      </div>
+      <div style="font-size:10px;color:var(--text2);margin-top:4px;">
+        PMC contabile = (prezzo × quantità + Tobin tax + commissioni) degli acquisti ÷ quantità acquistata; a ogni vendita le quote vendute escono dal capitale al PMC del momento, e il PMC delle quote rimaste non cambia. Coincide con il totale "Valore di carico" del portafoglio.
+      </div>
+    </div>`;
+  openInfoModal('Capitale investito <em>— dettaglio calcolo</em>', 'Come viene costruito il dato con i filtri correnti', body);
+}
+
 function showCommInfo(){
   const d=window._commInfo;
   if(!d){toast('Apri prima la Dashboard',true);return;}
@@ -3244,6 +3270,14 @@ function updDashKPI(){
     const p=port[key];
     return (p && p.qty>0) ? s + p.costo : s;
   },0);
+
+  // dettaglio per il popup della card
+  window._capInfo={
+    tot: totInvAperto,
+    pos: filteredISIN.filter(k=>port[k]&&port[k].qty>0)
+      .map(k=>({titolo:port[k].titolo||k, isin:port[k].isin, qty:port[k].qty, costo:port[k].costo, pmc:port[k].costo/port[k].qty}))
+      .sort((a,b)=>b.costo-a.costo)
+  };
 
   // Capitale investito
   const capInvEl=document.getElementById('m-cap-inv');
