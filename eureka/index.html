@@ -703,7 +703,7 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
             </label>
           </div>
         </div>
-        <div id="hist-chart" style="position:relative;height:300px;"></div>
+        <div id="hist-chart" style="position:relative;height:420px;"></div>
         <div id="hist-note" style="font-size:11px;color:var(--text3);margin-top:8px;"></div>
       </div>
 
@@ -4693,8 +4693,10 @@ function drawHistChart(){
   if(rb) rb.innerHTML=HIST_RANGES.map(([l,v])=>`<button type="button" class="${v===histRange?'on':''}" aria-pressed="${v===histRange}" onclick='setHistRange(${JSON.stringify(v)})'>${l}</button>`).join('');
   const S=histSeries(histFrom());
   if(!S||S.pts.length<2){ box.innerHTML='<div style="color:var(--text3);font-size:12px;padding:20px 0;">Nessun movimento da mostrare con i filtri correnti.</div>'; if(note) note.textContent=''; return; }
-  const P=S.pts, W=box.clientWidth, H=box.clientHeight||300;
-  const m={l:64,r:96,t:12,b:26}, iw=W-m.l-m.r, ih=H-m.t-m.b;
+  const P=S.pts, W=box.clientWidth, H=box.clientHeight||420;
+  // due pannelli con lo stesso asse dei tempi: sopra valore e capitale, sotto la differenza con la sua scala
+  const m={l:64,r:96,t:12,b:26}, iw=W-m.l-m.r, dh=96, gap=30, ih=H-m.t-m.b-gap-dh, dTop=m.t+ih+gap;
+  const nice=raw=>{const p=10**Math.floor(Math.log10(raw)); return [1,2,2.5,5,10].map(s=>s*p).find(s=>s>=raw);};
   const t0=Date.parse(P[0].d), t1=Date.parse(P.at(-1).d);
   const x=d=>m.l+(t1===t0?0:(Date.parse(d)-t0)/(t1-t0)*iw);
   // asse y adattato ai valori del periodo: poco sotto il minimo e poco sopra il massimo,
@@ -4704,7 +4706,7 @@ function drawHistChart(){
   const vis=p=>showCap?[p.val,p.cap]:[p.val];
   let lo=Math.min(...P.flatMap(vis)), hi=Math.max(...P.flatMap(vis));
   const pad=(hi-lo)*0.06||Math.abs(hi)*0.02||1; lo-=pad; hi+=pad;
-  const step=(()=>{const raw=(hi-lo)/5, p=10**Math.floor(Math.log10(raw)); return [1,2,2.5,5,10].map(s=>s*p).find(s=>s>=raw);})();
+  const step=nice((hi-lo)/5);
   const y=v=>m.t+ih-(v-lo)/(hi-lo)*ih;
   const dec=step>=1000?(step%1000?1:0):0;
   const k=v=>step>=1000?'€ '+N(v/1000,dec)+'k':'€ '+N(v,0);
@@ -4747,15 +4749,32 @@ function drawHistChart(){
   if(px0<xe) pos.push([px0,xe]);
   // ai due estremi il ritaglio sborda di qualche pixel, per non tagliare a metà lo spessore della linea
   const rects=list=>list.map(([a,b])=>[a<=xs?a-4:a,b>=xe?b+4:b]).map(([a,b])=>`<rect x="${a.toFixed(2)}" y="0" width="${Math.max(0,b-a).toFixed(2)}" height="${H}"/>`).join('');
+  // pannello della differenza (valore − capitale): scala propria che comprende sempre lo zero
+  const D=P.map(p=>p.val-p.cap);
+  let dlo=Math.min(0,...D), dhi=Math.max(0,...D);
+  const dpad=(dhi-dlo)*0.08; if(dlo<0) dlo-=dpad; if(dhi>0) dhi+=dpad; if(dhi===dlo) dhi=1;
+  const dstep=nice((dhi-dlo)/3);
+  const yd=v=>dTop+dh-(v-dlo)/(dhi-dlo)*dh, y0=yd(0);
+  const kdiff=v=>{ if(!v) return '€ 0'; const a=Math.abs(v), s=v<0?'−':'+'; return s+(dstep>=1000?'€ '+N(a/1000,dstep%1000?1:0)+'k':'€ '+N(a,0)); };
+  for(let i=Math.ceil(dlo/dstep);i<=Math.floor(dhi/dstep);i++){
+    const v=i*dstep;
+    g+=`<line class="grid" x1="${m.l}" x2="${m.l+iw}" y1="${yd(v)}" y2="${yd(v)}" ${v===0?'style="stroke:var(--text3)"':''}/><text class="ax" x="${m.l-8}" y="${yd(v)+3}" text-anchor="end">${kdiff(v)}</text>`;
+  }
+  g+=`<text class="ax" x="${m.l}" y="${dTop-10}" style="fill:var(--text2)">Differenza (valore − capitale)</text>`;
+  // punti uniti in linea retta: a un acquisto valore e capitale salgono insieme, la differenza non salta
+  const dline=P.map((p,i)=>(i?'L':'M')+x(p.d).toFixed(1)+' '+yd(D[i]).toFixed(1)).join('');
+  const darea=dline+`L${xe.toFixed(1)} ${y0.toFixed(1)}L${xs.toFixed(1)} ${y0.toFixed(1)}Z`;
   const last=P.at(-1);
   // etichette a fine linea, distanziate se troppo vicine
   let yv=y(last.val), yc=y(last.cap);
   if(showCap&&Math.abs(yv-yc)<14){ const mid=(yv+yc)/2, s=yv<=yc?-1:1; yv=mid+s*7; yc=mid-s*7; }
-  box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Andamento del dossier: valore di mercato e capitale investito dal ${P[0].d} a oggi">
+  box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Andamento del dossier: valore di mercato e capitale investito e, sotto, la loro differenza dal ${P[0].d} a oggi">
     <defs>
       <linearGradient id="hist-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--hist-val)" stop-opacity=".22"/><stop offset="1" stop-color="var(--hist-val)" stop-opacity="0"/></linearGradient>
       <linearGradient id="hist-fill-neg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--hist-neg)" stop-opacity=".26"/><stop offset="1" stop-color="var(--hist-neg)" stop-opacity="0"/></linearGradient>
       <clipPath id="hist-pos">${rects(pos)}</clipPath><clipPath id="hist-neg">${rects(neg)}</clipPath>
+      <clipPath id="hist-dpos"><rect x="0" y="${dTop-4}" width="${W}" height="${Math.max(0,y0-dTop+4)}"/></clipPath>
+      <clipPath id="hist-dneg"><rect x="0" y="${y0}" width="${W}" height="${Math.max(0,dTop+dh+4-y0)}"/></clipPath>
     </defs>
     ${g}
     <g clip-path="url(#hist-pos)"><path d="${area}" fill="url(#hist-fill)"/></g>
@@ -4765,12 +4784,15 @@ function drawHistChart(){
     <g clip-path="url(#hist-neg)"><path d="${line}" fill="none" stroke="var(--hist-neg)" stroke-width="2" stroke-linejoin="round"/></g>
     <text class="end" x="${m.l+iw+8}" y="${yv+4}">${E(last.val,0)}</text>
     ${showCap?`<text class="end" x="${m.l+iw+8}" y="${yc+4}" style="fill:var(--text2)">${E(last.cap,0)}</text>`:''}
-    <g id="hist-hover" style="display:none"><line y1="${m.t}" y2="${m.t+ih}" stroke="var(--text3)" stroke-width="1"/>
-      <circle r="4.5" fill="var(--hist-val)" stroke="var(--bg1)" stroke-width="2"/><circle r="4.5" fill="var(--hist-cap)" stroke="var(--bg1)" stroke-width="2" ${showCap?'':'display="none"'}/></g>
-    <rect x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent" id="hist-hit"/>
+    <g clip-path="url(#hist-dpos)"><path d="${darea}" fill="var(--hist-val)" fill-opacity=".22"/><path d="${dline}" fill="none" stroke="var(--hist-val)" stroke-width="2" stroke-linejoin="round"/></g>
+    <g clip-path="url(#hist-dneg)"><path d="${darea}" fill="var(--hist-neg)" fill-opacity=".24"/><path d="${dline}" fill="none" stroke="var(--hist-neg)" stroke-width="2" stroke-linejoin="round"/></g>
+    <text class="end" x="${m.l+iw+8}" y="${yd(D.at(-1))+4}">${D.at(-1)<0?'−':'+'}${E(Math.abs(D.at(-1)),0)}</text>
+    <g id="hist-hover" style="display:none"><line y1="${m.t}" y2="${dTop+dh}" stroke="var(--text3)" stroke-width="1"/>
+      <circle r="4.5" fill="var(--hist-val)" stroke="var(--bg1)" stroke-width="2"/><circle r="4.5" fill="var(--hist-cap)" stroke="var(--bg1)" stroke-width="2" ${showCap?'':'display="none"'}/><circle r="4.5" fill="var(--hist-val)" stroke="var(--bg1)" stroke-width="2"/></g>
+    <rect x="${m.l}" y="${m.t}" width="${iw}" height="${dTop+dh-m.t}" fill="transparent" id="hist-hit"/>
   </svg><div id="hist-tip"></div>`;
   const hit=box.querySelector('#hist-hit'), hov=box.querySelector('#hist-hover'), tip=box.querySelector('#hist-tip');
-  const [cv,cc]=hov.querySelectorAll('circle'), vl=hov.querySelector('line');
+  const [cv,cc,cd]=hov.querySelectorAll('circle'), vl=hov.querySelector('line');
   const df=d=>`${d.slice(8,10)}/${d.slice(5,7)}/${d.slice(0,4)}`;
   hit.addEventListener('mousemove',ev=>{
     const r=box.getBoundingClientRect(), mx=(ev.clientX-r.left)*(W/r.width);
@@ -4778,6 +4800,7 @@ function drawHistChart(){
     const p=P[best], px=x(p.d), diff=p.val-p.cap;
     hov.style.display=''; vl.setAttribute('x1',px); vl.setAttribute('x2',px);
     cv.setAttribute('cx',px); cv.setAttribute('cy',y(p.val)); cv.setAttribute('fill',diff<0?'var(--hist-neg)':'var(--hist-val)'); cc.setAttribute('cx',px); cc.setAttribute('cy',y(p.cap));
+    cd.setAttribute('cx',px); cd.setAttribute('cy',yd(diff)); cd.setAttribute('fill',diff<0?'var(--hist-neg)':'var(--hist-val)');
     tip.innerHTML=`<div style="font-weight:600;margin-bottom:4px;">${df(p.d)}</div>
       <div class="r"><span>Valore di mercato</span><b>${E(p.val)}</b></div>
       <div class="r"><span>Capitale investito</span><b>${E(p.cap)}</b></div>
