@@ -42,6 +42,56 @@ export function sectionBudgets(data, { budget }) {
   return out.sort((a, b) => b.value - a.value);
 }
 
+/**
+ * Plusvalore latente del portafoglio titoli di Eureka = Net Liquidation Value − Capitale investito,
+ * con lo stesso calcolo della Dashboard di Eureka e i suoi valori di base (nessun filtro, imposte e
+ * commissioni latenti incluse, commissione di vendita stimata per posizione):
+ * - posizioni come getPort: prima tutti gli acquisti (costo contabile con Tobin e commissioni, costo
+ *   fiscale senza Tobin), poi le vendite al prezzo medio del momento; chiave ISIN o nome del titolo;
+ * - Capitale investito: costo contabile delle posizioni aperte;
+ * - NLV: per le posizioni aperte con prezzo, controvalore − 26% × (controvalore − costo fiscale −
+ *   commissione) − commissione. Le posizioni senza prezzo non entrano nel NLV (come in Eureka).
+ */
+export function portfolioLatent({ acquisti = [], vendite = [], prices = [] }, { commission = 19, taxRate = 0.26 } = {}) {
+  const pos = new Map();
+  const keyOf = (r) => r.isin || r.titolo;
+  for (const a of acquisti) {
+    const k = keyOf(a);
+    const p = pos.get(k) ?? { titolo: a.titolo, qty: 0, costo: 0, fiscale: 0 };
+    const imp = Number(a.prezzo) * Number(a.qty);
+    p.qty += Number(a.qty);
+    p.costo += imp + (Number(a.tobin) || 0) + (Number(a.comm) || 0);
+    p.fiscale += imp + (Number(a.comm) || 0);
+    pos.set(k, p);
+  }
+  for (const v of vendite) {
+    const p = pos.get(keyOf(v));
+    if (!p) continue;
+    const pmc = p.costo / p.qty;
+    const pmcFisc = p.fiscale / p.qty;
+    p.qty -= Number(v.qty);
+    p.costo -= pmc * Number(v.qty);
+    p.fiscale -= pmcFisc * Number(v.qty);
+    if (p.qty <= 0) { p.qty = 0; p.costo = 0; p.fiscale = 0; }
+  }
+  const price = new Map(prices.filter((r) => r.prez !== null && r.prez !== '' && r.prez !== undefined)
+    .map((r) => [r.isin_key, r]));
+  let capitale = 0, nlv = 0, priced = 0, updatedAt = null;
+  const missing = [];
+  for (const [k, p] of pos) {
+    if (p.qty <= 0) continue;
+    capitale += p.costo;
+    const pr = price.get(k);
+    if (!pr) { missing.push(p.titolo || k); continue; }
+    priced++;
+    const ctv = Number(pr.prez) * p.qty;
+    nlv += ctv - (ctv - p.fiscale - commission) * taxRate - commission;
+    if (pr.updated_at && (!updatedAt || pr.updated_at > updatedAt)) updatedAt = pr.updated_at;
+  }
+  return { nlv: round2(nlv), capitale: round2(capitale), plus: round2(nlv - capitale),
+           open: priced + missing.length, missing, updatedAt };
+}
+
 // Serie del grafico del patrimonio: budget su 12 mesi, consuntivo fino al mese corrente,
 // e il punto d'arrivo del target (patrimonio iniziale + target)
 export function wealthSeries(data, { actual, budget }) {

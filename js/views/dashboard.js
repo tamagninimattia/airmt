@@ -1,11 +1,11 @@
 // Dashboard: avvisi, schede di fine anno (patrimonio, liquidità, risultato, imprevisti, target),
 // andamento del patrimonio e budget dei costi per sezione
-import { sb, rows } from '../db.js';
+import { sb, rows, rowsAll } from '../db.js';
 import { h, say, busy, noYear, alertsMark } from '../ui.js';
 import { loadYear, yearList, pickYear } from '../data.js';
 import { computeActual, computeBudget, suggestAdjustments, budgetSummary } from '../engine/year.js';
 import { currentMonth, alignmentByMonth } from '../budget-model.js';
-import { yearEndFigures, sectionBudgets, wealthSeries } from '../dashboard-model.js';
+import { yearEndFigures, sectionBudgets, wealthSeries, portfolioLatent } from '../dashboard-model.js';
 import { lineChart, valueBars } from '../charts.js';
 import { MONTHS, fmtAmount, fmtEuro, parseAmount, isoDate } from '../format.js';
 
@@ -15,9 +15,41 @@ export async function render(root, { params }) {
   const years = await yearList();
   if (!years.length) return noYear(root, 'Dashboard');
   const year = pickYear(years, params[0], +isoDate().slice(0, 4));
-  S = { root, years, data: await loadYear(year) };
+  const [data, portfolio] = await Promise.all([loadYear(year), loadPortfolio()]);
+  S = { root, years, data, portfolio };
   compute();
   draw();
+}
+
+// Portafoglio titoli di Eureka (stesso progetto Supabase). Se non si riesce a leggerlo
+// (tabelle mancanti, rete) la card del plusvalore latente non compare: la Dashboard resta utilizzabile.
+async function loadPortfolio() {
+  try {
+    const [acquisti, vendite, prices] = await Promise.all([
+      rowsAll(() => sb.from('acquisti').select('isin,titolo,prezzo,qty,tobin,comm').order('id')),
+      rowsAll(() => sb.from('vendite').select('isin,titolo,qty').order('id')),
+      rowsAll(() => sb.from('port_prices').select('isin_key,prez,updated_at').order('id'))]);
+    return portfolioLatent({ acquisti, vendite, prices });
+  } catch (e) {
+    console.warn('portafoglio di Eureka non disponibile', e);
+    return null;
+  }
+}
+
+// Plusvalore latente = Net Liquidation Value − Capitale investito (come nella Dashboard di Eureka)
+function latentTile(p) {
+  if (!p || !p.open) return null;
+  const line = (label, v) => h('div', { class: 'tile-pair small' }, h('span', null, label), h('strong', null, fmtEuro(v)));
+  const when = p.updatedAt ? new Date(p.updatedAt).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }) : null;
+  return h('a', { class: 'tile tile-link' + (p.plus < 0 ? ' bad' : ''), href: '#/eureka',
+                  title: 'Net Liquidation Value − Capitale investito, come nella Dashboard di Eureka (senza filtri, imposte e commissioni latenti incluse). Apri Eureka' },
+    h('span', { class: 'tile-label' }, 'Plusvalore latente titoli'),
+    h('strong', { class: 'tile-value' }, fmtEuro(p.plus)),
+    line('NLV', p.nlv),
+    line('Capitale', p.capitale),
+    p.missing.length
+      ? h('span', { class: 'tile-sub warn-text' }, `senza prezzo: ${p.missing.join(', ')} (fuori dal NLV)`)
+      : when && h('span', { class: 'tile-sub' }, 'prezzi del ' + when));
 }
 
 function compute() {
@@ -44,7 +76,8 @@ function draw() {
       tile('Liquidità finale', k.liquidita, budgetLine(k.liquiditaBudget), k.liquidita < 0),
       tile('Risultato economico finale', k.risultato, budgetLine(k.risultatoBudget), k.risultato < 0),
       contingencyTile(k, summary),
-      targetTile(summary)),
+      targetTile(summary),
+      latentTile(S.portfolio)),
     h('div', { class: 'dash-cols' },
       h('section', { class: 'card' },
         lineChart({ title: 'Andamento del patrimonio', ...wealthChartData(),

@@ -4,7 +4,7 @@ import { EXCEL_2027 as X } from './excel-2027.js';
 import { E } from './expected-2027.js';
 import { year2027, PROVA_GIORNALE } from './fixture-2027.js';
 import { computeActual, computeBudget, budgetSummary } from '../js/engine/year.js';
-import { yearEndFigures, sectionBudgets, wealthSeries } from '../js/dashboard-model.js';
+import { yearEndFigures, sectionBudgets, wealthSeries, portfolioLatent } from '../js/dashboard-model.js';
 import { round2 } from '../js/format.js';
 
 const result = (data) => ({ actual: computeActual(data), budget: computeBudget(data) });
@@ -45,4 +45,25 @@ test('serie del patrimonio: traguardo = patrimonio iniziale + target', () => {
   eq(w.goal, w.budget[11], 'il budget di dicembre arriva al traguardo');
   const jan = X.actualJanuary.posizione;
   eq(w.actual.slice(0, 3), [jan, jan, null], 'consuntivo fino al mese corrente (febbraio)');
+});
+
+test('plusvalore latente dei titoli: NLV − capitale investito, come in Eureka', () => {
+  const p = portfolioLatent({
+    acquisti: [
+      { isin: 'A', titolo: 'Titolo A', prezzo: 10, qty: 100, tobin: 1, comm: 5 },
+      { isin: 'A', titolo: 'Titolo A', prezzo: 12, qty: 100, tobin: 0, comm: 5 },
+      { isin: '', titolo: 'Titolo B', prezzo: 50, qty: 10, tobin: 0, comm: 0 },
+      { isin: 'C', titolo: 'Titolo C', prezzo: 20, qty: 5, tobin: 0, comm: 0 }],
+    vendite: [{ isin: 'A', qty: 50 }, { isin: 'C', qty: 5 }],
+    prices: [{ isin_key: 'A', prez: 15, updated_at: '2026-12-17T10:00:00Z' }, { isin_key: 'C', prez: 30 }]
+  });
+  // A: costo 2211 − 50 × 11,055 = 1658,25; fiscale 2210 − 50 × 11,05 = 1657,5
+  // NLV A = 2250 − (2250 − 1657,5 − 19) × 26% − 19 = 2081,89; B senza prezzo; C chiuso
+  eq(p.capitale, 2158.25, 'capitale: A + B (C venduto del tutto)');
+  eq(p.nlv, 2081.89, 'NLV solo delle posizioni con prezzo');
+  eq(p.plus, -76.36, 'plusvalore = NLV − capitale');
+  eq(p.open, 2, 'posizioni aperte');
+  eq(p.missing, ['Titolo B'], 'senza prezzo');
+  eq(p.updatedAt, '2026-12-17T10:00:00Z', 'data dei prezzi');
+  eq(portfolioLatent({}).open, 0, 'senza titoli niente card');
 });
