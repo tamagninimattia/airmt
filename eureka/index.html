@@ -431,9 +431,9 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
 <style>
 #mobile-dashboard{display:none;}
 
-/* Andamento del dossier: valore di mercato (blu) e capitale investito (arancio, tratteggiato),
-   stessi colori dei grafici di AirTM, validati sul fondo dei riquadri */
-:root{--hist-val:#3987e5;--hist-cap:#d95926;}
+/* Andamento del dossier: valore di mercato (verde) e capitale investito (arancio, tratteggiato);
+   coppia verificata con lo script della skill dataviz sul fondo dei riquadri #242422 */
+:root{--hist-val:#12b886;--hist-cap:#d95926;}
 .hist-legend{display:flex;gap:16px;font-size:11px;color:var(--text2);}
 .hist-legend span{display:flex;align-items:center;gap:6px;}
 .hist-legend i{display:inline-block;width:18px;height:0;border-top:2px solid var(--hist-val);}
@@ -695,7 +695,10 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
           <div id="hist-range" class="hist-range" role="group" aria-label="Periodo del grafico"></div>
           <div class="hist-legend">
             <span><i class="hl-val"></i>Valore di mercato</span>
-            <span><i class="hl-cap"></i>Capitale investito</span>
+            <label class="toggle-wrap" title="Mostra o nascondi la linea del capitale investito (nascosta, l'asse si adatta solo al valore di mercato)">
+              <input type="checkbox" id="hist-cap-tog" onchange="DB.set('histCap',this.checked);drawHistChart()">
+              <span class="toggle-pill"></span><span style="display:flex;align-items:center;gap:6px;"><i class="hl-cap"></i>Capitale investito</span>
+            </label>
           </div>
         </div>
         <div id="hist-chart" style="position:relative;height:300px;"></div>
@@ -3720,7 +3723,11 @@ function drawPie(){
     if(val>0) slices.push({label:p.titolo,val});
   });
 
-  const palette=['#2fd59b','#34c97e','#5b9bd5','#e05470','#a78bfa','#fb923c','#22d3ee','#f472b6','#84cc16','#f59e0b'];
+  // palette categorica di riferimento per fondo scuro (skill dataviz), in quest'ordine: le fette
+  // vicine restano distinguibili anche per chi confonde rosso e verde. Oltre 8 titoli i più piccoli
+  // vanno in un'unica fetta grigia "Altri" (i colori non si ripetono)
+  const palette=['#338ced','#e76624','#00a888','#d28e05','#e24d8b','#0aac23','#9887ef','#eb6263'];
+  const OTHER='#6b6a65';
   const cx=W/2, cy=H/2, r=W/2-3, ri=W/2-28;
 
   if(!slices.length){
@@ -3734,11 +3741,18 @@ function drawPie(){
   slices.sort((a,b)=>b.val-a.val); // ordine decrescente
   let angle=-Math.PI/2;
 
+  // colori: uno per fetta fino a 8 titoli; oltre, i primi 7 e il resto in "Altri"
+  const many=slices.length>palette.length;
   slices.forEach((s,i)=>{
-    const sweep=(s.val/tot)*Math.PI*2;
-    s.color=palette[i%palette.length];
-    s.pct=((s.val/tot)*100);
+    s.pct=(s.val/tot)*100;
+    s.color=many&&i>=palette.length-1?OTHER:palette[i];
+  });
+  const drawn=many
+    ? [...slices.slice(0,palette.length-1),{val:slices.slice(palette.length-1).reduce((t,s)=>t+s.val,0),color:OTHER}]
+    : slices;
 
+  drawn.forEach(s=>{
+    const sweep=(s.val/tot)*Math.PI*2;
     ctx.beginPath();
     ctx.moveTo(cx,cy);
     ctx.arc(cx,cy,r,angle,angle+sweep);
@@ -4683,7 +4697,10 @@ function drawHistChart(){
   const x=d=>m.l+(t1===t0?0:(Date.parse(d)-t0)/(t1-t0)*iw);
   // asse y adattato ai valori del periodo: poco sotto il minimo e poco sopra il massimo,
   // con le righe della griglia sui multipli "tondi" che cadono dentro
-  let lo=Math.min(...P.map(p=>Math.min(p.val,p.cap))), hi=Math.max(...P.map(p=>Math.max(p.val,p.cap)));
+  const showCap=DB.get('histCap',true)!==false;
+  const tog=document.getElementById('hist-cap-tog'); if(tog) tog.checked=showCap;
+  const vis=p=>showCap?[p.val,p.cap]:[p.val];
+  let lo=Math.min(...P.flatMap(vis)), hi=Math.max(...P.flatMap(vis));
   const pad=(hi-lo)*0.06||Math.abs(hi)*0.02||1; lo-=pad; hi+=pad;
   const step=(()=>{const raw=(hi-lo)/5, p=10**Math.floor(Math.log10(raw)); return [1,2,2.5,5,10].map(s=>s*p).find(s=>s>=raw);})();
   const y=v=>m.t+ih-(v-lo)/(hi-lo)*ih;
@@ -4710,17 +4727,17 @@ function drawHistChart(){
   const last=P.at(-1);
   // etichette a fine linea, distanziate se troppo vicine
   let yv=y(last.val), yc=y(last.cap);
-  if(Math.abs(yv-yc)<14){ const mid=(yv+yc)/2, s=yv<=yc?-1:1; yv=mid+s*7; yc=mid-s*7; }
+  if(showCap&&Math.abs(yv-yc)<14){ const mid=(yv+yc)/2, s=yv<=yc?-1:1; yv=mid+s*7; yc=mid-s*7; }
   box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Andamento del dossier: valore di mercato e capitale investito dal ${P[0].d} a oggi">
     <defs><linearGradient id="hist-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--hist-val)" stop-opacity=".22"/><stop offset="1" stop-color="var(--hist-val)" stop-opacity="0"/></linearGradient></defs>
     ${g}
     <path d="${area}" fill="url(#hist-fill)"/>
-    <path d="${capPath}" fill="none" stroke="var(--hist-cap)" stroke-width="2" stroke-dasharray="5 4"/>
+    ${showCap?`<path d="${capPath}" fill="none" stroke="var(--hist-cap)" stroke-width="2" stroke-dasharray="5 4"/>`:''}
     <path d="${line}" fill="none" stroke="var(--hist-val)" stroke-width="2" stroke-linejoin="round"/>
     <text class="end" x="${m.l+iw+8}" y="${yv+4}">${E(last.val,0)}</text>
-    <text class="end" x="${m.l+iw+8}" y="${yc+4}" style="fill:var(--text2)">${E(last.cap,0)}</text>
+    ${showCap?`<text class="end" x="${m.l+iw+8}" y="${yc+4}" style="fill:var(--text2)">${E(last.cap,0)}</text>`:''}
     <g id="hist-hover" style="display:none"><line y1="${m.t}" y2="${m.t+ih}" stroke="var(--text3)" stroke-width="1"/>
-      <circle r="4.5" fill="var(--hist-val)" stroke="var(--bg1)" stroke-width="2"/><circle r="4.5" fill="var(--hist-cap)" stroke="var(--bg1)" stroke-width="2"/></g>
+      <circle r="4.5" fill="var(--hist-val)" stroke="var(--bg1)" stroke-width="2"/><circle r="4.5" fill="var(--hist-cap)" stroke="var(--bg1)" stroke-width="2" ${showCap?'':'display="none"'}/></g>
     <rect x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent" id="hist-hit"/>
   </svg><div id="hist-tip"></div>`;
   const hit=box.querySelector('#hist-hit'), hov=box.querySelector('#hist-hover'), tip=box.querySelector('#hist-tip');
@@ -4739,7 +4756,7 @@ function drawHistChart(){
     tip.style.display='block';
     const tw=tip.offsetWidth, left=px*(r.width/W);
     tip.style.left=(left+12+tw>r.width?left-12-tw:left+12)+'px';
-    tip.style.top=Math.max(0,Math.min(y(p.val),y(p.cap))*(r.height/H)-10)+'px';
+    tip.style.top=Math.max(0,(showCap?Math.min(y(p.val),y(p.cap)):y(p.val))*(r.height/H)-10)+'px';
   });
   hit.addEventListener('mouseleave',()=>{hov.style.display='none';tip.style.display='none';});
   if(note){
