@@ -448,6 +448,7 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
 #hist-chart .grid{stroke:var(--border);stroke-width:1;}
 #hist-chart .ax{fill:var(--text3);font-size:10px;font-family:var(--sans);}
 #hist-chart .end{fill:var(--text);font-size:11px;font-weight:600;font-family:var(--sans);}
+#hist-note:empty{display:none;}
 #hist-tip{position:absolute;pointer-events:none;background:var(--bg3);border:1px solid var(--border2);border-radius:8px;padding:8px 10px;font-size:11px;color:var(--text);white-space:nowrap;display:none;z-index:5;box-shadow:0 6px 18px rgba(0,0,0,.35);}
 #hist-tip .r{display:flex;justify-content:space-between;gap:14px;}
 #hist-tip .r span{color:var(--text2);}
@@ -688,23 +689,6 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
         </table></div>
       </div>
 
-      <!-- 1b. ANDAMENTO DEL DOSSIER (solo desktop: sul telefono #app-shell è nascosto) -->
-      <div class="card" id="card-hist">
-        <div class="ch" style="margin-bottom:10px;">
-          <div class="ch-left"><div class="ch-ico">↗</div><div class="ch-title">Andamento del dossier</div></div>
-          <div id="hist-range" class="hist-range" role="group" aria-label="Periodo del grafico"></div>
-          <div class="hist-legend">
-            <span title="Verde sopra il capitale investito, rosso sotto"><i class="hl-val"></i>Valore di mercato</span>
-            <label class="toggle-wrap" title="Mostra o nascondi la linea del capitale investito (nascosta, l'asse si adatta solo al valore di mercato)">
-              <input type="checkbox" id="hist-cap-tog" onchange="DB.set('histCap',this.checked);drawHistChart()">
-              <span class="toggle-pill"></span><span style="display:flex;align-items:center;gap:6px;"><i class="hl-cap"></i>Capitale investito</span>
-            </label>
-          </div>
-        </div>
-        <div id="hist-chart" style="position:relative;height:420px;"></div>
-        <div id="hist-note" style="font-size:11px;color:var(--text3);margin-top:8px;"></div>
-      </div>
-
       <!-- 2. METRICHE + TORTA -->
       <div style="display:flex;gap:14px;align-items:stretch;margin-bottom:16px;">
 
@@ -812,6 +796,23 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
         </div><!-- /6-card row -->
       </div><!-- /metric-panel -->
       </div><!-- /flex row metriche+torta -->
+
+      <!-- 2b. ANDAMENTO DEL DOSSIER (solo desktop: sul telefono #app-shell è nascosto) -->
+      <div class="card" id="card-hist">
+        <div class="ch" style="margin-bottom:10px;">
+          <div class="ch-left"><div class="ch-ico">↗</div><div class="ch-title">Andamento del dossier</div></div>
+          <div id="hist-range" class="hist-range" role="group" aria-label="Periodo del grafico"></div>
+          <div class="hist-legend">
+            <span title="Verde sopra il capitale investito, rosso sotto"><i class="hl-val"></i>Valore di mercato</span>
+            <label class="toggle-wrap" title="Mostra o nascondi la linea del capitale investito (nascosta, l'asse si adatta solo al valore di mercato)">
+              <input type="checkbox" id="hist-cap-tog" onchange="DB.set('histCap',this.checked);drawHistChart()">
+              <span class="toggle-pill"></span><span style="display:flex;align-items:center;gap:6px;"><i class="hl-cap"></i>Capitale investito</span>
+            </label>
+          </div>
+        </div>
+        <div id="hist-chart" style="position:relative;height:380px;"></div>
+        <div id="hist-note" style="font-size:11px;color:var(--text3);margin-top:8px;" title="Prezzi: chiusure giornaliere di Yahoo Finance; oggi l'ultimo prezzo aggiornato"></div>
+      </div>
 
       <!-- STORICI -->
       <div class="card">
@@ -4668,9 +4669,9 @@ function drawHistChart(){
   if(rb) rb.innerHTML=HIST_RANGES.map(([l,v])=>`<button type="button" class="${v===histRange?'on':''}" aria-pressed="${v===histRange}" onclick='setHistRange(${JSON.stringify(v)})'>${l}</button>`).join('');
   const S=histSeries(histFrom());
   if(!S||S.pts.length<2){ box.innerHTML='<div style="color:var(--text3);font-size:12px;padding:20px 0;">Nessun movimento da mostrare con i filtri correnti.</div>'; if(note) note.textContent=''; return; }
-  const P=S.pts, W=box.clientWidth, H=box.clientHeight||420;
+  const P=S.pts, W=box.clientWidth, H=box.clientHeight||380;
   // due pannelli con lo stesso asse dei tempi: sopra valore e capitale, sotto la differenza con la sua scala
-  const m={l:64,r:96,t:12,b:26}, iw=W-m.l-m.r, dh=96, gap=30, ih=H-m.t-m.b-gap-dh, dTop=m.t+ih+gap;
+  const m={l:64,r:96,t:12,b:26}, iw=W-m.l-m.r, dh=90, gap=28, ih=H-m.t-m.b-gap-dh, dTop=m.t+ih+gap;
   const nice=raw=>{const p=10**Math.floor(Math.log10(raw)); return [1,2,2.5,5,10].map(s=>s*p).find(s=>s>=raw);};
   const t0=Date.parse(P[0].d), t1=Date.parse(P.at(-1).d);
   const x=d=>m.l+(t1===t0?0:(Date.parse(d)-t0)/(t1-t0)*iw);
@@ -4735,7 +4736,8 @@ function drawHistChart(){
     const v=i*dstep;
     g+=`<line class="grid" x1="${m.l}" x2="${m.l+iw}" y1="${yd(v)}" y2="${yd(v)}" ${v===0?'style="stroke:var(--text3)"':''}/><text class="ax" x="${m.l-8}" y="${yd(v)+3}" text-anchor="end">${kdiff(v)}</text>`;
   }
-  g+=`<text class="ax" x="${m.l}" y="${dTop-10}" style="fill:var(--text2)">Differenza (valore − capitale)</text>`;
+  // separatore tra i due pannelli, a metà dello spazio che li divide, largo quanto tutto il grafico
+  g+=`<line x1="0" x2="${W}" y1="${m.t+ih+gap/2}" y2="${m.t+ih+gap/2}" style="stroke:var(--border2)" stroke-width="1"/>`;
   // punti uniti in linea retta: a un acquisto valore e capitale salgono insieme, la differenza non salta
   const dline=P.map((p,i)=>(i?'L':'M')+x(p.d).toFixed(1)+' '+yd(D[i]).toFixed(1)).join('');
   const darea=dline+`L${xe.toFixed(1)} ${y0.toFixed(1)}L${xs.toFixed(1)} ${y0.toFixed(1)}Z`;
@@ -4790,8 +4792,8 @@ function drawHistChart(){
   hit.addEventListener('mouseleave',()=>{hov.style.display='none';tip.style.display='none';});
   if(note){
     const nomi=S.noHist.map(k=>acq.find(a=>(a.isin||a.titolo)===k)?.titolo||k);
-    note.textContent=(histStatus?histStatus+' ':'')+(nomi.length?`Senza storico dei prezzi, valutati al costo di carico: ${nomi.join(', ')}. `:'')+
-      'Prezzi: chiusure giornaliere di Yahoo Finance; oggi l\'ultimo prezzo aggiornato.';
+    // solo gli avvisi (storico non salvato, titoli senza prezzi storici): senza avvisi la nota è vuota e non occupa spazio
+    note.textContent=((histStatus?histStatus+' ':'')+(nomi.length?`Senza storico dei prezzi, valutati al costo di carico: ${nomi.join(', ')}.`:'')).trim();
   }
 }
 let histResizeT=null;
