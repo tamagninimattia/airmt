@@ -4783,9 +4783,11 @@ function drawHistChart(){
       <div class="r"><span>Capitale investito</span><b>${E(p.cap)}</b></div>
       <div class="r"><span>Differenza</span><b style="color:${diff<0?'var(--red)':'var(--green)'}">${diff<0?'−':'+'}${E(Math.abs(diff))}</b></div>`;
     tip.style.display='block';
-    const tw=tip.offsetWidth, left=px*(r.width/W);
-    tip.style.left=(left+12+tw>r.width?left-12-tw:left+12)+'px';
-    tip.style.top=Math.max(0,(showCap?Math.min(y(p.val),y(p.cap)):y(p.val))*(r.height/H)-10)+'px';
+    // posizione in px CSS del riquadro (clientWidth): getBoundingClientRect conta anche lo zoom del 20% del desktop
+    const cw=box.clientWidth, ch=box.clientHeight, tw=tip.offsetWidth, left=px*(cw/W);
+    // a destra del mouse se c'è spazio, altrimenti a sinistra; mai fuori dal riquadro
+    tip.style.left=Math.max(0,left+12+tw>cw?left-12-tw:left+12)+'px';
+    tip.style.top=Math.max(0,(showCap?Math.min(y(p.val),y(p.cap)):y(p.val))*(ch/H)-10)+'px';
   });
   hit.addEventListener('mouseleave',()=>{hov.style.display='none';tip.style.display='none';});
   if(note){
