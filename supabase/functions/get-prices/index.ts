@@ -22,11 +22,13 @@ serve(async (req) => {
   try {
     const body = await req.json();
 
-    // MODALITÀ HICP (inflazione BCE): startPeriod come 2024 o 2024-01
+    // MODALITÀ HICP (inflazione BCE): startPeriod come 2024 o 2024-01;
+    // suffix "INX" = livello dell'indice (base 2025 = 100), "ANR" (di base) = variazione annua in %
     if (body.hicp) {
       const startPeriod = String(body.hicp.startPeriod ?? "");
       if (!/^\d{4}(-\d{2})?$/.test(startPeriod)) return json({ error: "startPeriod non valido" }, 400);
-      const url = `https://data-api.ecb.europa.eu/service/data/HICP/M.IT.N.000000.4D0.ANR?startPeriod=${encodeURIComponent(startPeriod)}&format=jsondata`;
+      const suffix = body.hicp.suffix === "INX" ? "INX" : "ANR";
+      const url = `https://data-api.ecb.europa.eu/service/data/HICP/M.IT.N.000000.4D0.${suffix}?startPeriod=${encodeURIComponent(startPeriod)}&format=jsondata`;
       const res = await fetch(url, { headers: { "Accept": "application/json", "User-Agent": "Mozilla/5.0" } });
       if (!res.ok) throw new Error(`ECB HTTP ${res.status}`);
       return json(await res.json());

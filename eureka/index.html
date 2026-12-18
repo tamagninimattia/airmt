@@ -658,10 +658,9 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
           </div>
           <div class="filter-sep"></div>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-            <span style="font-family:var(--mono);font-size:10px;color:var(--text2);">Inflazione</span>
-            <div style="font-family:var(--mono);font-size:12px;font-weight:600;background:#fff;color:#111;border-radius:6px;padding:3px 10px;min-width:64px;text-align:center;white-space:nowrap;" id="infl-display">2.50%</div>
-            <input type="hidden" id="infl-rate" value="2.5">
-            <button id="btn-upd-infl" onclick="fetchInflazione()" title="Aggiorna con dato HICP Italia (ECB)" style="font-family:var(--mono);font-size:10px;padding:3px 8px;background:var(--bg3);border:1px solid var(--border2);border-radius:6px;color:var(--text2);cursor:pointer;transition:all 0.15s;" onmouseover="this.style.borderColor='var(--gold)';this.style.color='var(--gold)'" onmouseout="this.style.borderColor='var(--border2)';this.style.color='var(--text2)'">↻ HICP</button>
+            <span style="font-family:var(--mono);font-size:10px;color:var(--text2);" title="Inflazione annua implicita nel TIR reale: (1 + TIR nominale) / (1 + TIR reale) − 1">Inflazione</span>
+            <div style="font-family:var(--mono);font-size:12px;font-weight:600;background:#fff;color:#111;border-radius:6px;padding:3px 10px;min-width:64px;text-align:center;white-space:nowrap;" id="infl-display" title="Inflazione annua implicita nel TIR reale: (1 + TIR nominale) / (1 + TIR reale) − 1">—</div>
+            <button id="btn-upd-infl" onclick="loadHicp(true)" title="Riscarica l'indice dei prezzi HICP Italia (BCE)" style="font-family:var(--mono);font-size:10px;padding:3px 8px;background:var(--bg3);border:1px solid var(--border2);border-radius:6px;color:var(--text2);cursor:pointer;transition:all 0.15s;" onmouseover="this.style.borderColor='var(--gold)';this.style.color='var(--gold)'" onmouseout="this.style.borderColor='var(--border2)';this.style.color='var(--text2)'">↻ HICP</button>
             <span id="infl-last-upd" style="font-family:var(--mono);font-size:9px;color:var(--text3);"></span>
           </div>
         </div>
@@ -3095,7 +3094,6 @@ function updMetrics(){
 
   const inclTaxLat =document.getElementById('tog-tax-lat').checked;
   const inclCommLat=document.getElementById('tog-comm-lat').checked;
-  const infl       =(parseFloat(document.getElementById('infl-rate').value)||0)/100;
   const mktVal     =parseFloat(document.getElementById('mkt-val')?.value)||0;
   const taxLat     =parseFloat(document.getElementById('mkt-tax-lat')?.value)||0;
   const commLat    =parseFloat(document.getElementById('mkt-comm-lat')?.value)||0;
@@ -3143,6 +3141,8 @@ function updMetrics(){
   const mXirr=document.getElementById('m-xirr');
   const mXirrReal=document.getElementById('m-xirr-real');
 
+  const inflDisp=document.getElementById('infl-display');
+  if(inflDisp) inflDisp.textContent='—';
   if(flows.length<2||!mktVal){
     if(mXirr){mXirr.textContent='—';}
     if(mXirrReal){mXirrReal.textContent='—';}
@@ -3164,9 +3164,17 @@ function updMetrics(){
   if(mXirr) mXirr.textContent=pct(r);
   setHeroCell('cell-tir-nom','label-tir-nom','m-xirr',r,true);
 
-  const rReal=(1+r)/(1+infl)-1;
-  if(mXirrReal) mXirrReal.textContent=pct(rReal);
+  // TIR reale: lo stesso TIR sui flussi riportati in euro di oggi con l'indice dei prezzi HICP Italia
+  const rf=realFlows(flows), rReal=rf?xirr(rf):null;
+  if(rReal===null){
+    if(mXirrReal){mXirrReal.textContent=hicpIdx?'n/d':'—'; mXirrReal.title=hicpErr||'Indice dei prezzi non ancora caricato';}
+    setHeroCell('cell-tir-reale','label-tir-reale','m-xirr-real',0,false);
+    return;
+  }
+  if(mXirrReal){mXirrReal.textContent=pct(rReal); mXirrReal.title='';}
   setHeroCell('cell-tir-reale','label-tir-reale','m-xirr-real',rReal,true);
+  // inflazione annua implicita: quella che separa il TIR nominale dal reale
+  if(inflDisp) inflDisp.textContent=pct((1+r)/(1+rReal)-1);
 }
 
 function aggiornaRigaTotale(tit){
@@ -4334,107 +4342,78 @@ function togglePausePrices(){
 }
 
 
-/* ── INFLAZIONE HICP (ECB) ── */
-async function fetchInflazione(){
-  const btn=document.getElementById('btn-upd-infl');
+/* ── INFLAZIONE: indice dei prezzi HICP Italia (BCE) ──
+   Il TIR reale è lo stesso TIR calcolato sui flussi riportati in euro di oggi:
+   importo × indice dell'ultimo mese pubblicato / indice del mese del flusso.
+   L'indice (base 2025 = 100, non destagionalizzato) si scarica una volta al giorno e resta nel browser. */
+let hicpIdx=null;   // {'2025-06':100.6, ...}
+let hicpLast=null;  // ultimo mese pubblicato, es. '2026-11'
+let hicpFirst=null; // primo mese con un valore
+let hicpErr='';
+function setHicp(idx){
+  const months=Object.keys(idx).sort();
+  if(!months.length) return false;
+  hicpIdx=idx; hicpFirst=months[0]; hicpLast=months.at(-1);
+  return true;
+}
+// flussi in euro dell'ultimo mese pubblicato; null se l'indice non c'è
+function realFlows(flows){
+  if(!hicpIdx) return null;
+  const base=hicpIdx[hicpLast];
+  return flows.map(f=>{
+    let m=new Date(f.date).toISOString().slice(0,7);
+    if(m>hicpLast) m=hicpLast;            // dopo l'ultimo mese pubblicato: prezzi fermi
+    if(m<hicpFirst) m=hicpFirst;
+    // mese mancante in mezzo alla serie: il più vicino precedente
+    while(hicpIdx[m]==null&&m>hicpFirst){ const d=new Date(m+'-15T12:00:00Z'); d.setUTCMonth(d.getUTCMonth()-1); m=d.toISOString().slice(0,7); }
+    return {date:f.date, amount:f.amount*base/hicpIdx[m]};
+  });
+}
+function hicpNote(){
   const note=document.getElementById('infl-last-upd');
+  if(!note) return;
+  if(hicpErr&&!hicpIdx){ note.textContent='HICP non disponibile'; note.title=hicpErr; return; }
+  if(hicpIdx){ note.textContent=`HICP IT fino a ${hicpLast.slice(5)}/${hicpLast.slice(0,4)}`; note.title=hicpErr||'Indice dei prezzi al consumo armonizzato, Italia (BCE), base 2025 = 100'; }
+}
+async function loadHicp(force){
+  const btn=document.getElementById('btn-upd-infl');
+  const cache=DB.get('hicpIdx',null);
+  if(cache&&cache.idx) setHicp(cache.idx);
+  if(!force&&cache&&cache.day===isoToday()&&hicpIdx){ hicpNote(); return; }
   if(btn){btn.textContent='⏳';btn.disabled=true;}
   try{
-    // Calcola la duration attuale del portafoglio
-    const fAcq=acq.filter(a=>filterKey(a.isin||a.titolo));
-    const fVen=ven.filter(v=>filterKey(v.isin||v.titolo));
-    const dur=calcDuration(fAcq,fVen);
-    if(!dur||isNaN(dur)||dur<=0) throw new Error('Duration non disponibile — verifica che ci siano prezzi aggiornati in portafoglio');
-
-    // Punto di partenza: oggi meno la duration
-    const oggi=new Date();
-    const anniInteri=Math.floor(dur);
-    const mesiExtra=Math.round((dur-anniInteri)*12);
-    const dataInizio=new Date(oggi);
-    dataInizio.setFullYear(dataInizio.getFullYear()-anniInteri);
-    dataInizio.setMonth(dataInizio.getMonth()-mesiExtra);
-    const meseInizio=dataInizio.toISOString().slice(0,7); // es. "2021-03"
-    const meseFine=oggi.toISOString().slice(0,7);         // es. "2026-05"
-
-    // Scarica serie HICP livelli indice (base 2025=100) dal mese calcolato ad oggi
-    let res;
-    try{
-      res=await fetch(`${SB_URL}/functions/v1/get-prices`,{
-        method:'POST',
-        headers:{'Content-Type':'application/json','apikey':SB_KEY,'Authorization':`Bearer ${SB_KEY}`},
-        body:JSON.stringify({hicp:{startPeriod:meseInizio}})
-      });
-    }catch(netErr){
-      throw new Error('Rete: '+netErr.message);
-    }
+    const res=await fetch(`${SB_URL}/functions/v1/get-prices`,{
+      method:'POST',
+      headers:{'Content-Type':'application/json','apikey':SB_KEY,'Authorization':`Bearer ${SB_KEY}`},
+      body:JSON.stringify({hicp:{startPeriod:'1996-01',suffix:'INX'}})
+    });
     const text=await res.text();
     if(!res.ok) throw new Error(`HTTP ${res.status}: ${text.slice(0,100)}`);
     const data=JSON.parse(text);
-
-    const series=data?.dataSets?.[0]?.series;
-    const seriesKey=Object.keys(series||{})[0];
-    const obs=series?.[seriesKey]?.observations;
+    // la versione vecchia della Edge Function ignora "suffix" e manda le variazioni annue (ANR)
+    const suf=data?.structure?.dimensions?.series?.find(d=>d.id==='ICP_SUFFIX')?.values?.[0]?.id;
+    if(suf!=='INX') throw new Error('la Edge Function get-prices è la versione vecchia: va reinstallata dal pannello Supabase');
+    const series=data?.dataSets?.[0]?.series, obs=series?.[Object.keys(series||{})[0]]?.observations;
     const periods=data?.structure?.dimensions?.observation?.[0]?.values;
-    if(!obs||!periods) throw new Error('Dati HICP non disponibili');
-
-    const sortedIdx=Object.keys(obs).map(Number).sort((a,b)=>a-b);
-
-    // Calcola la media dei tassi annui nel periodo
-    const valori=sortedIdx.map(i=>obs[i]?.[0]).filter(v=>v!==null&&v!==undefined);
-    if(!valori.length) throw new Error('Nessun dato ANR disponibile');
-
-    const periodoInizio=periods[sortedIdx[0]]?.id||meseInizio;
-    const periodoFine=periods[sortedIdx[sortedIdx.length-1]]?.id||meseFine;
-    const mediaANR=valori.reduce((s,v)=>s+v,0)/valori.length;
-
-    console.log('[HICP] Periodo:', periodoInizio, '→', periodoFine);
-    console.log('[HICP] Tassi mensili ANR:', valori);
-    console.log('[HICP] Media ANR:', mediaANR);
-
-    if(isNaN(mediaANR)) throw new Error('Calcolo media ANR fallito');
-
-    // Usa la media come inflazione annua effettiva nel periodo
-    const cagr=mediaANR;
-
-    // Aggiorna campo inflazione e badge
-    const inflField=document.getElementById('infl-rate');
-    const inflDisplay=document.getElementById('infl-display');
-    if(inflField){inflField.value=cagr.toFixed(2);updMetrics();}
-    if(inflDisplay) inflDisplay.textContent=cagr.toFixed(2)+'%';
-
-    // Salva in localStorage
-    const updAt=new Date().toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit',year:'2-digit'});
-    localStorage.setItem('eureka.hicp_value',cagr.toFixed(2));
-    localStorage.setItem('eureka.hicp_period',`${periodoInizio}→${periodoFine}`);
-    localStorage.setItem('eureka.hicp_upd',updAt);
-    localStorage.setItem('eureka.hicp_dur',dur.toFixed(2));
-
-    const meseI=periodoInizio.replace('-','/');
-    const meseF=periodoFine.replace('-','/');
-    if(note) note.textContent=`HICP IT ${meseI}→${meseF} · media ANR ${cagr.toFixed(2)}% · agg. ${updAt}`;
-    toast(`Inflazione media HICP Italia (${meseI}→${meseF}): ${cagr.toFixed(2)}% ✓`);
-
+    if(!obs||!periods) throw new Error('dati HICP non disponibili');
+    const idx={};
+    Object.keys(obs).forEach(i=>{ const v=obs[i]?.[0], p=periods[+i]?.id; if(p&&v!=null&&v>0) idx[p]=+v; });
+    if(!setHicp(idx)) throw new Error('nessun valore dell\'indice');
+    DB.set('hicpIdx',{day:isoToday(),idx});
+    hicpErr='';
+    if(force) toast(`Indice dei prezzi HICP Italia aggiornato fino a ${hicpLast.slice(5)}/${hicpLast.slice(0,4)} ✓`);
   }catch(e){
-    console.error('fetchInflazione:',e);
-    toast('Errore HICP: '+e.message,true);
+    console.error('loadHicp:',e);
+    hicpErr='Indice HICP non aggiornato: '+e.message+(hicpIdx?' (uso quello già salvato)':'');
+    if(force||!hicpIdx) toast(hicpErr,true);
   }finally{
     if(btn){btn.textContent='↻ HICP';btn.disabled=false;}
+    hicpNote();
+    try{ updMetrics(); }catch(e){ console.error('updMetrics:',e); }
   }
 }
-
-function restoreHicpNote(){
-  const value=localStorage.getItem('eureka.hicp_value');
-  const period=localStorage.getItem('eureka.hicp_period');
-  const upd=localStorage.getItem('eureka.hicp_upd');
-  const note=document.getElementById('infl-last-upd');
-  const field=document.getElementById('infl-rate');
-  const display=document.getElementById('infl-display');
-  if(value){
-    if(note) note.textContent=`HICP IT ${period||''} · agg. ${upd||''}`;
-    if(field) field.value=parseFloat(value).toFixed(2);
-    if(display) display.textContent=parseFloat(value).toFixed(2)+'%';
-  }
-}
+// il vecchio calcolo (media delle variazioni annue) salvava qui il suo risultato
+['hicp_value','hicp_period','hicp_upd','hicp_dur'].forEach(k=>localStorage.removeItem('eureka.'+k));
 
 let _autoRefreshTimer = null;
 const AUTO_REFRESH_INTERVAL = 60; // secondi
@@ -4500,7 +4479,7 @@ function initApp(){
   fillAnaSelect();buildFilterChips();updDash();updMinus();
   // Verifica provvisorie con piccolo delay per assicurarsi che i dati siano pronti
   setTimeout(verificaProvvisorie, 500);
-  restoreHicpNote();
+  loadHicp();
   ['a-data','c-data','c-dpag','v-data','k-data'].forEach(id=>{
     const el=document.getElementById(id);if(el)el.value=today();
   });
