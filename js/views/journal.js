@@ -170,6 +170,10 @@ function drawList(ctx) {
         e.provisional
           ? h('span', { class: 'badge prov' }, 'provvisorio')
           : e.channel_alert && h('span', { class: 'badge alert' }, 'Alert')),
+      // conferma: solo per i provvisori, toglie la spunta "provvisorio" subito, senza aprirlo
+      e.provisional && h('button', { type: 'button', class: 'entry-dup entry-ok', title: 'Conferma',
+                    'aria-label': 'Conferma ' + title + ' del ' + fmtDay(e.entry_date), onclick: () => ctx.form.confirm(e) },
+        icon('i-conferma')),
       // duplica: stessa registrazione come nuova, da modificare prima di registrare
       h('button', { type: 'button', class: 'entry-dup', title: 'Duplica',
                     'aria-label': 'Duplica ' + title + ' del ' + fmtDay(e.entry_date), onclick: () => ctx.form.duplicate(e) },
@@ -1019,6 +1023,23 @@ function entryForm(ctx) {
     }
   }
 
+  // spunta accanto a un provvisorio dell'elenco: lo conferma subito, senza aprirlo né chiedere
+  async function confirm(e) {
+    try {
+      await rows(sb.from('entries').update({ provisional: false }).eq('id', e.id));
+      // se il form lo stava modificando, toglie anche lì la spunta (le altre modifiche restano)
+      if (editing?.id === e.id) {
+        editing = { ...editing, provisional: false };
+        provisional.checked = false;
+        syncAlert();
+      }
+      await Promise.all([loadEntries(ctx), loadMatured(ctx)]);
+      say('Movimento confermato: ora entra nei calcoli.');
+    } catch (err) {
+      say('Conferma non riuscita: ' + err.message + '.', true);
+    }
+  }
+
   const el = h('form', { class: 'entry-form', novalidate: true, onsubmit: submit },
     h('div', { class: 'form-head' }, title, h('div', { class: 'head-buttons' }, repeat, star)),
     h('div', { class: 'field' }, h('label', { for: 'j-causale' }, 'Causale'), causaleSel, fixedInfo),
@@ -1035,7 +1056,7 @@ function entryForm(ctx) {
     h('div', { class: 'actions' }, save, cancel, del));
 
   reset(true);
-  return { el, edit, duplicate, remove, applyFavorite, applyPrefill, editingId: () => editing?.id };
+  return { el, edit, duplicate, remove, confirm, applyFavorite, applyPrefill, editingId: () => editing?.id };
 }
 
 // Icone (stella, ripeti, copia): simboli SVG di index.html
