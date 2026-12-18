@@ -431,13 +431,15 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
 <style>
 #mobile-dashboard{display:none;}
 
-/* Andamento del dossier: valore di mercato (verde) e capitale investito (arancio, tratteggiato);
-   coppia verificata con lo script della skill dataviz sul fondo dei riquadri #242422 */
-:root{--hist-val:#12b886;--hist-cap:#d95926;}
+/* Andamento del dossier: valore di mercato (verde, rosso dove è sotto il capitale) e capitale
+   investito (giallo, tratteggiato); verde+giallo e rosso+giallo verificati con lo script della skill
+   dataviz sul fondo dei riquadri #242422. Verde e rosso non si confondono di posizione: il rosso
+   c'è solo sotto la linea del capitale */
+:root{--hist-val:#12b886;--hist-neg:#e05470;--hist-cap:#d28e05;}
 .hist-legend{display:flex;gap:16px;font-size:11px;color:var(--text2);}
 .hist-legend span{display:flex;align-items:center;gap:6px;}
-.hist-legend i{display:inline-block;width:18px;height:0;border-top:2px solid var(--hist-val);}
-.hist-legend i.hl-cap{border-top:2px dashed var(--hist-cap);}
+.hist-legend i{display:inline-block;width:18px;height:2px;background:linear-gradient(90deg,var(--hist-val) 50%,var(--hist-neg) 50%);}
+.hist-legend i.hl-cap{height:0;background:none;border-top:2px dashed var(--hist-cap);}
 .hist-range{display:flex;gap:2px;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:2px;margin-left:auto;margin-right:18px;}
 .hist-range button{background:transparent;border:none;color:var(--text2);font-family:var(--sans);font-size:11px;font-weight:600;padding:4px 10px;border-radius:6px;cursor:pointer;transition:all .15s;}
 .hist-range button:hover{color:var(--text);}
@@ -694,7 +696,7 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
           <div class="ch-left"><div class="ch-ico">↗</div><div class="ch-title">Andamento del dossier</div></div>
           <div id="hist-range" class="hist-range" role="group" aria-label="Periodo del grafico"></div>
           <div class="hist-legend">
-            <span><i class="hl-val"></i>Valore di mercato</span>
+            <span title="Verde sopra il capitale investito, rosso sotto"><i class="hl-val"></i>Valore di mercato</span>
             <label class="toggle-wrap" title="Mostra o nascondi la linea del capitale investito (nascosta, l'asse si adatta solo al valore di mercato)">
               <input type="checkbox" id="hist-cap-tog" onchange="DB.set('histCap',this.checked);drawHistChart()">
               <span class="toggle-pill"></span><span style="display:flex;align-items:center;gap:6px;"><i class="hl-cap"></i>Capitale investito</span>
@@ -4724,16 +4726,43 @@ function drawHistChart(){
   const line=P.map((p,i)=>(i?'L':'M')+x(p.d).toFixed(1)+' '+y(p.val).toFixed(1)).join('');
   const area=line+`L${x(P.at(-1).d).toFixed(1)} ${m.t+ih}L${x(P[0].d).toFixed(1)} ${m.t+ih}Z`;
   const capPath=P.map((p,i)=>i?`H${x(p.d).toFixed(1)}V${y(p.cap).toFixed(1)}`:`M${x(p.d).toFixed(1)} ${y(p.cap).toFixed(1)}`).join('');
+  // tratti in cui il valore è sotto il capitale (in rosso). Tra due punti il valore va in linea retta
+  // e il capitale resta quello del primo punto (sale a gradino sul secondo): l'incrocio si calcola
+  const xs=x(P[0].d), xe=x(P.at(-1).d), neg=[];
+  let from=null;
+  for(let i=0;i<P.length;i++){
+    const a=P[i], xa=x(a.d), da=a.val-a.cap;
+    if(da<0&&from===null) from=xa;
+    if(da>=0&&from!==null){ neg.push([from,xa]); from=null; }
+    if(i===P.length-1) break;
+    const b=P[i+1], xb=x(b.d), db=b.val-a.cap;
+    if((da<0)!==(db<0)&&b.val!==a.val){
+      const xc=xa+(a.cap-a.val)/(b.val-a.val)*(xb-xa);
+      if(da<0){ neg.push([from,xc]); from=null; } else from=xc;
+    }
+  }
+  if(from!==null) neg.push([from,xe]);
+  const pos=[]; let px0=xs;
+  neg.forEach(([a,b])=>{ if(a>px0) pos.push([px0,a]); px0=Math.max(px0,b); });
+  if(px0<xe) pos.push([px0,xe]);
+  // ai due estremi il ritaglio sborda di qualche pixel, per non tagliare a metà lo spessore della linea
+  const rects=list=>list.map(([a,b])=>[a<=xs?a-4:a,b>=xe?b+4:b]).map(([a,b])=>`<rect x="${a.toFixed(2)}" y="0" width="${Math.max(0,b-a).toFixed(2)}" height="${H}"/>`).join('');
   const last=P.at(-1);
   // etichette a fine linea, distanziate se troppo vicine
   let yv=y(last.val), yc=y(last.cap);
   if(showCap&&Math.abs(yv-yc)<14){ const mid=(yv+yc)/2, s=yv<=yc?-1:1; yv=mid+s*7; yc=mid-s*7; }
   box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Andamento del dossier: valore di mercato e capitale investito dal ${P[0].d} a oggi">
-    <defs><linearGradient id="hist-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--hist-val)" stop-opacity=".22"/><stop offset="1" stop-color="var(--hist-val)" stop-opacity="0"/></linearGradient></defs>
+    <defs>
+      <linearGradient id="hist-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--hist-val)" stop-opacity=".22"/><stop offset="1" stop-color="var(--hist-val)" stop-opacity="0"/></linearGradient>
+      <linearGradient id="hist-fill-neg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--hist-neg)" stop-opacity=".26"/><stop offset="1" stop-color="var(--hist-neg)" stop-opacity="0"/></linearGradient>
+      <clipPath id="hist-pos">${rects(pos)}</clipPath><clipPath id="hist-neg">${rects(neg)}</clipPath>
+    </defs>
     ${g}
-    <path d="${area}" fill="url(#hist-fill)"/>
+    <g clip-path="url(#hist-pos)"><path d="${area}" fill="url(#hist-fill)"/></g>
+    <g clip-path="url(#hist-neg)"><path d="${area}" fill="url(#hist-fill-neg)"/></g>
     ${showCap?`<path d="${capPath}" fill="none" stroke="var(--hist-cap)" stroke-width="2" stroke-dasharray="5 4"/>`:''}
-    <path d="${line}" fill="none" stroke="var(--hist-val)" stroke-width="2" stroke-linejoin="round"/>
+    <g clip-path="url(#hist-pos)"><path d="${line}" fill="none" stroke="var(--hist-val)" stroke-width="2" stroke-linejoin="round"/></g>
+    <g clip-path="url(#hist-neg)"><path d="${line}" fill="none" stroke="var(--hist-neg)" stroke-width="2" stroke-linejoin="round"/></g>
     <text class="end" x="${m.l+iw+8}" y="${yv+4}">${E(last.val,0)}</text>
     ${showCap?`<text class="end" x="${m.l+iw+8}" y="${yc+4}" style="fill:var(--text2)">${E(last.cap,0)}</text>`:''}
     <g id="hist-hover" style="display:none"><line y1="${m.t}" y2="${m.t+ih}" stroke="var(--text3)" stroke-width="1"/>
@@ -4748,7 +4777,7 @@ function drawHistChart(){
     let best=0; P.forEach((p,i)=>{ if(Math.abs(x(p.d)-mx)<Math.abs(x(P[best].d)-mx)) best=i; });
     const p=P[best], px=x(p.d), diff=p.val-p.cap;
     hov.style.display=''; vl.setAttribute('x1',px); vl.setAttribute('x2',px);
-    cv.setAttribute('cx',px); cv.setAttribute('cy',y(p.val)); cc.setAttribute('cx',px); cc.setAttribute('cy',y(p.cap));
+    cv.setAttribute('cx',px); cv.setAttribute('cy',y(p.val)); cv.setAttribute('fill',diff<0?'var(--hist-neg)':'var(--hist-val)'); cc.setAttribute('cx',px); cc.setAttribute('cy',y(p.cap));
     tip.innerHTML=`<div style="font-weight:600;margin-bottom:4px;">${df(p.d)}</div>
       <div class="r"><span>Valore di mercato</span><b>${E(p.val)}</b></div>
       <div class="r"><span>Capitale investito</span><b>${E(p.cap)}</b></div>
