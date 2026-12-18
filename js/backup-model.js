@@ -29,7 +29,8 @@ export const BACKUP_TABLES = [
   { name: 'cedole',              order: ['id'], label: 'cedole e dividendi',       eureka: true },
   { name: 'vendite',             order: ['id'], label: 'vendite',                  eureka: true },
   { name: 'costi',               order: ['id'], label: 'costi del portafoglio',    eureka: true },
-  { name: 'port_prices',         order: ['id'], label: 'prezzi dei titoli',        eureka: true }
+  { name: 'port_prices',         order: ['id'], label: 'prezzi dei titoli',        eureka: true },
+  { name: 'port_history',        order: ['id'], label: 'prezzi storici dei titoli', eureka: true }
 ];
 export const isEureka = (name) => Boolean(BACKUP_TABLES.find((t) => t.name === name)?.eureka);
 

@@ -431,6 +431,21 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
 <style>
 #mobile-dashboard{display:none;}
 
+/* Andamento del dossier: valore di mercato (blu) e capitale investito (arancio, tratteggiato),
+   stessi colori dei grafici di AirTM, validati sul fondo dei riquadri */
+:root{--hist-val:#3987e5;--hist-cap:#d95926;}
+.hist-legend{display:flex;gap:16px;font-size:11px;color:var(--text2);}
+.hist-legend span{display:flex;align-items:center;gap:6px;}
+.hist-legend i{display:inline-block;width:18px;height:0;border-top:2px solid var(--hist-val);}
+.hist-legend i.hl-cap{border-top:2px dashed var(--hist-cap);}
+#hist-chart svg{display:block;width:100%;height:100%;overflow:visible;}
+#hist-chart .grid{stroke:var(--border);stroke-width:1;}
+#hist-chart .ax{fill:var(--text3);font-size:10px;font-family:var(--sans);}
+#hist-chart .end{fill:var(--text);font-size:11px;font-weight:600;font-family:var(--sans);}
+#hist-tip{position:absolute;pointer-events:none;background:var(--bg3);border:1px solid var(--border2);border-radius:8px;padding:8px 10px;font-size:11px;color:var(--text);white-space:nowrap;display:none;z-index:5;box-shadow:0 6px 18px rgba(0,0,0,.35);}
+#hist-tip .r{display:flex;justify-content:space-between;gap:14px;}
+#hist-tip .r span{color:var(--text2);}
+
 @media(max-width:768px){
   #app-shell{display:none!important;}
   #mobile-dashboard{
@@ -667,6 +682,19 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
           </tr></thead>
           <tbody id="tb-port"></tbody>
         </table></div>
+      </div>
+
+      <!-- 1b. ANDAMENTO DEL DOSSIER (solo desktop: sul telefono #app-shell è nascosto) -->
+      <div class="card" id="card-hist">
+        <div class="ch" style="margin-bottom:10px;">
+          <div class="ch-left"><div class="ch-ico">↗</div><div class="ch-title">Andamento del dossier</div></div>
+          <div class="hist-legend">
+            <span><i class="hl-val"></i>Valore di mercato</span>
+            <span><i class="hl-cap"></i>Capitale investito</span>
+          </div>
+        </div>
+        <div id="hist-chart" style="position:relative;height:300px;"></div>
+        <div id="hist-note" style="font-size:11px;color:var(--text3);margin-top:8px;"></div>
       </div>
 
       <!-- 2. METRICHE + TORTA -->
@@ -3454,6 +3482,7 @@ function updDash(){
   const filteredAcq=acq.filter(a=>filterKey(a.isin||a.titolo));
   const filteredVen=ven.filter(v=>filterKey(v.isin||v.titolo));
   const filteredCed=ced.filter(c=>filterKey(c.isin||c.titolo)&&!c.provvisoria);
+  try{ drawHistChart(); }catch(e){ console.warn('grafico del dossier',e); }
 
   // Filtro attivo label
   const isFiltered=fType!=='all'||fSector!=='all'||fTitolo!==''||fDossier!=='all';
@@ -4242,6 +4271,7 @@ async function fetchPricesFromFinnhub(){
     }
 
     Object.values(getPort()).filter(p=>p.qty>0).forEach(p=>recalcPortRow(p.isin||p.titolo));
+    snapshotPrices(entries.map(p=>p.isin||p.titolo));   // fotografia del giorno per il grafico
     updDash(); // re-render completo per aggiornare anche la riga totale e le metriche
     updDashKPI();
     if(mobBtn) mobBtn.classList.remove('spinning');
@@ -4459,11 +4489,225 @@ function initApp(){
 (()=>{const v=document.getElementById('logo-video');
   if(v&&window.matchMedia('(prefers-reduced-motion: reduce)').matches){v.removeAttribute('autoplay');v.pause();}})();
 
+/* ══════════════════════════════════════════
+   ANDAMENTO DEL DOSSIER (Dashboard desktop)
+   Prezzi storici per titolo nella tabella port_history: il passato con le chiusure settimanali di
+   Yahoo (recuperate una volta e salvate), da lì in poi una fotografia al giorno a ogni aggiornamento
+   dei prezzi. Valore di mercato a una data = quantità posseduta × ultimo prezzo noto a quella data;
+   capitale investito = costo contabile delle posizioni aperte, come la card "Capitale investito".
+   ══════════════════════════════════════════ */
+let portHist={};            // chiave titolo (ISIN o nome) → [["AAAA-MM-GG", prezzo], …] in ordine di data
+const histTried=new Set();  // titoli già chiesti a Yahoo in questa sessione (niente richieste a ripetizione)
+const isoToday=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
+const addDays=(iso,n)=>{const d=new Date(iso+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
+
+// tutte le righe di una tabella, a pagine (Supabase ne restituisce al massimo 1000 per richiesta)
+async function sbAll(path){
+  const out=[];
+  for(let off=0;;off+=1000){
+    const page=await sbQ(`${path}&limit=1000&offset=${off}`);
+    out.push(...page);
+    if(page.length<1000) return out;
+  }
+}
+
+async function loadPortHist(){
+  try{
+    const rows=await sbAll(`port_history?user_id=eq.${SB_UID}&select=isin_key,data,prez&order=isin_key.asc,data.asc`);
+    portHist={};
+    rows.forEach(r=>{(portHist[r.isin_key]??=[]).push([r.data,+r.prez]);});
+  }catch(e){ console.warn('storico prezzi non disponibile',e); portHist={}; }
+}
+
+// salva (o sovrascrive) prezzi per titolo e data
+async function savePortHist(rows){
+  for(let i=0;i<rows.length;i+=500){
+    await sbQ('port_history?on_conflict=user_id,isin_key,data',{method:'POST',
+      body:JSON.stringify(rows.slice(i,i+500).map(r=>({...r,user_id:SB_UID}))),
+      prefer:'resolution=merge-duplicates,return=minimal'});
+  }
+}
+function mergePortHist(rows){
+  rows.forEach(r=>{
+    const s=(portHist[r.isin_key]??=[]);
+    const i=s.findIndex(p=>p[0]===r.data);
+    if(i>=0) s[i][1]=+r.prez; else s.push([r.data,+r.prez]);
+  });
+  Object.values(portHist).forEach(s=>s.sort((a,b)=>a[0].localeCompare(b[0])));
+}
+
+// titoli mai acquistati: ticker (dal primo acquisto che lo ha, o dall'anagrafica) e data del primo acquisto
+function histTitles(){
+  const t={};
+  acq.forEach(a=>{
+    const k=a.isin||a.titolo;
+    const x=(t[k]??={key:k,titolo:a.titolo,ticker:'',first:a.data});
+    if(!x.ticker&&a.ticker) x.ticker=a.ticker;
+    if(a.data<x.first) x.first=a.data;
+  });
+  Object.values(t).forEach(x=>{ if(!x.ticker) x.ticker=ana.find(r=>(r.isin||r.titolo)===x.key)?.ticker||''; });
+  return t;
+}
+
+// Recupera da Yahoo le settimane che mancano: tutto lo storico per i titoli nuovi o che partono tardi,
+// dall'ultimo dato salvato per quelli ancora posseduti e fermi da più di una settimana
+async function ensureHistory(){
+  if(!SB_TOKEN) return;
+  const today=isoToday();
+  const port=getPort();
+  const need=[];
+  Object.values(histTitles()).forEach(t=>{
+    if(!t.ticker||histTried.has(t.key)) return;
+    const s=portHist[t.key]||[];
+    let from=null;
+    if(!s.length||s[0][0]>addDays(t.first,14)) from=t.first;
+    else{
+      const last=s.at(-1)[0];
+      const held=(port[t.key]?.qty>0)||ven.some(v=>(v.isin||v.titolo)===t.key&&v.data>last);
+      if(held&&last<addDays(today,-7)) from=last;
+    }
+    if(from){ histTried.add(t.key); need.push({key:t.key,ticker:t.ticker,from}); }
+  });
+  if(!need.length) return;
+  try{
+    const rows=[];
+    for(let i=0;i<need.length;i+=60){
+      const part=need.slice(i,i+60);
+      const res=await fetch(`${SB_URL}/functions/v1/get-prices`,{method:'POST',
+        headers:{'Content-Type':'application/json','apikey':SB_KEY,'Authorization':`Bearer ${SB_KEY}`},
+        body:JSON.stringify({history:part.map(n=>({ticker:n.ticker,from:n.from}))})});
+      if(!res.ok) throw new Error('storico: HTTP '+res.status);
+      const data=await res.json();
+      part.forEach(n=>(data[n.ticker]?.points||[]).forEach(([d,p])=>rows.push({isin_key:n.key,data:d,prez:p})));
+    }
+    if(rows.length){ await savePortHist(rows); mergePortHist(rows); drawHistChart(); }
+  }catch(e){ console.warn('storico prezzi da Yahoo',e); }
+}
+
+// fotografia del giorno dopo l'aggiornamento dei prezzi
+async function snapshotPrices(keys){
+  const today=isoToday();
+  const rows=keys.filter(k=>portPrices[k]?.prez>0).map(k=>({isin_key:k,data:today,prez:+portPrices[k].prez}));
+  if(!rows.length) return;
+  try{ await savePortHist(rows); mergePortHist(rows); drawHistChart(); }
+  catch(e){ console.warn('fotografia dei prezzi',e); }
+}
+
+// Serie del grafico con i filtri della Dashboard: date = settimane dello storico, giorni delle
+// fotografie e giorni di acquisti e vendite (dove cambia il capitale), dal primo acquisto a oggi
+function histSeries(){
+  const keys=[...new Set(acq.map(a=>a.isin||a.titolo))].filter(filterKey);
+  if(!keys.length) return null;
+  const myAcq=acq.filter(a=>keys.includes(a.isin||a.titolo));
+  const myVen=ven.filter(v=>keys.includes(v.isin||v.titolo));
+  const start=myAcq.reduce((m,a)=>a.data<m?a.data:m,myAcq[0].data);
+  const today=isoToday();
+  const dates=new Set([start,today]);
+  keys.forEach(k=>(portHist[k]||[]).forEach(([d])=>{ if(d>=start&&d<=today) dates.add(d); }));
+  myAcq.forEach(a=>dates.add(a.data)); myVen.forEach(v=>{ if(v.data<=today) dates.add(v.data); });
+  const list=[...dates].sort();
+  const noHist=new Set();
+  const pts=list.map(d=>{
+    // posizioni a quella data come getPort: prima gli acquisti fino a d, poi le vendite fino a d
+    const t={};
+    myAcq.forEach(a=>{ if(a.data>d) return; const k=a.isin||a.titolo;
+      const p=(t[k]??={qty:0,costo:0}); p.qty+=+a.qty; p.costo+=+a.prezzo*+a.qty+(+a.tobin||0)+(+a.comm||0); });
+    myVen.forEach(v=>{ if(v.data>d) return; const p=t[v.isin||v.titolo]; if(!p) return;
+      const pmc=p.costo/p.qty; p.qty-=+v.qty; p.costo-=pmc*+v.qty; if(p.qty<=0){p.qty=0;p.costo=0;} });
+    let val=0,cap=0;
+    for(const [k,p] of Object.entries(t)){
+      if(p.qty<=0) continue;
+      cap+=p.costo;
+      let prez=null;
+      if(d===today&&portPrices[k]?.prez>0) prez=+portPrices[k].prez;
+      else{ const s=portHist[k]||[]; for(let i=s.length-1;i>=0;i--){ if(s[i][0]<=d){prez=s[i][1];break;} } }
+      if(prez===null){ prez=p.costo/p.qty; noHist.add(k); }   // senza storico: al costo di carico
+      val+=p.qty*prez;
+    }
+    return {d,val,cap};
+  });
+  return {pts,noHist:[...noHist]};
+}
+
+function drawHistChart(){
+  const box=document.getElementById('hist-chart');
+  const note=document.getElementById('hist-note');
+  if(!box||!box.clientWidth) return;
+  const S=histSeries();
+  if(!S||S.pts.length<2){ box.innerHTML='<div style="color:var(--text3);font-size:12px;padding:20px 0;">Nessun movimento da mostrare con i filtri correnti.</div>'; if(note) note.textContent=''; return; }
+  const P=S.pts, W=box.clientWidth, H=box.clientHeight||300;
+  const m={l:64,r:96,t:12,b:26}, iw=W-m.l-m.r, ih=H-m.t-m.b;
+  const t0=Date.parse(P[0].d), t1=Date.parse(P.at(-1).d);
+  const x=d=>m.l+(t1===t0?0:(Date.parse(d)-t0)/(t1-t0)*iw);
+  let lo=Math.min(...P.map(p=>Math.min(p.val,p.cap))), hi=Math.max(...P.map(p=>Math.max(p.val,p.cap)));
+  const pad=(hi-lo)*0.08||hi*0.05||1; lo=Math.max(0,lo-pad); hi+=pad;
+  const step=(()=>{const raw=(hi-lo)/4, p=10**Math.floor(Math.log10(raw)); return [1,2,2.5,5,10].map(s=>s*p).find(s=>s>=raw);})();
+  lo=Math.floor(lo/step)*step; hi=Math.ceil(hi/step)*step;
+  const y=v=>m.t+ih-(v-lo)/(hi-lo)*ih;
+  const k=v=>Math.abs(step)>=1000?'€ '+N(v/1000,step%1000?1:0)+'k':'€ '+N(v,0);
+  let g='';
+  for(let v=lo;v<=hi+step/2;v+=step) g+=`<line class="grid" x1="${m.l}" x2="${m.l+iw}" y1="${y(v)}" y2="${y(v)}"/><text class="ax" x="${m.l-8}" y="${y(v)+3}" text-anchor="end">${k(v)}</text>`;
+  // etichette dell'asse x: inizio di anno o di trimestre, al massimo 8
+  const months=(t1-t0)/2.63e9, every=months>60?12:months>24?6:months>8?3:1;
+  const lab=[]; const cur=new Date(P[0].d+'T12:00:00Z'); cur.setUTCDate(1); cur.setUTCMonth(cur.getUTCMonth()+1);
+  while(cur.getTime()<=t1){ if(cur.getUTCMonth()%every===0) lab.push(cur.toISOString().slice(0,10)); cur.setUTCMonth(cur.getUTCMonth()+1); }
+  const MES=['gen','feb','mar','apr','mag','giu','lug','ago','set','ott','nov','dic'];
+  lab.forEach(d=>{ const mo=+d.slice(5,7)-1; g+=`<text class="ax" x="${x(d)}" y="${H-8}" text-anchor="middle">${mo===0?d.slice(0,4):MES[mo]+' '+d.slice(2,4)}</text>`; });
+  const line=P.map((p,i)=>(i?'L':'M')+x(p.d).toFixed(1)+' '+y(p.val).toFixed(1)).join('');
+  const area=line+`L${x(P.at(-1).d).toFixed(1)} ${m.t+ih}L${x(P[0].d).toFixed(1)} ${m.t+ih}Z`;
+  const capPath=P.map((p,i)=>i?`H${x(p.d).toFixed(1)}V${y(p.cap).toFixed(1)}`:`M${x(p.d).toFixed(1)} ${y(p.cap).toFixed(1)}`).join('');
+  const last=P.at(-1);
+  // etichette a fine linea, distanziate se troppo vicine
+  let yv=y(last.val), yc=y(last.cap);
+  if(Math.abs(yv-yc)<14){ const mid=(yv+yc)/2, s=yv<=yc?-1:1; yv=mid+s*7; yc=mid-s*7; }
+  box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Andamento del dossier: valore di mercato e capitale investito dal ${P[0].d} a oggi">
+    <defs><linearGradient id="hist-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--hist-val)" stop-opacity=".22"/><stop offset="1" stop-color="var(--hist-val)" stop-opacity="0"/></linearGradient></defs>
+    ${g}
+    <path d="${area}" fill="url(#hist-fill)"/>
+    <path d="${capPath}" fill="none" stroke="var(--hist-cap)" stroke-width="2" stroke-dasharray="5 4"/>
+    <path d="${line}" fill="none" stroke="var(--hist-val)" stroke-width="2" stroke-linejoin="round"/>
+    <text class="end" x="${m.l+iw+8}" y="${yv+4}">${E(last.val,0)}</text>
+    <text class="end" x="${m.l+iw+8}" y="${yc+4}" style="fill:var(--text2)">${E(last.cap,0)}</text>
+    <g id="hist-hover" style="display:none"><line y1="${m.t}" y2="${m.t+ih}" stroke="var(--text3)" stroke-width="1"/>
+      <circle r="4.5" fill="var(--hist-val)" stroke="var(--bg1)" stroke-width="2"/><circle r="4.5" fill="var(--hist-cap)" stroke="var(--bg1)" stroke-width="2"/></g>
+    <rect x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent" id="hist-hit"/>
+  </svg><div id="hist-tip"></div>`;
+  const hit=box.querySelector('#hist-hit'), hov=box.querySelector('#hist-hover'), tip=box.querySelector('#hist-tip');
+  const [cv,cc]=hov.querySelectorAll('circle'), vl=hov.querySelector('line');
+  const df=d=>`${d.slice(8,10)}/${d.slice(5,7)}/${d.slice(0,4)}`;
+  hit.addEventListener('mousemove',ev=>{
+    const r=box.getBoundingClientRect(), mx=(ev.clientX-r.left)*(W/r.width);
+    let best=0; P.forEach((p,i)=>{ if(Math.abs(x(p.d)-mx)<Math.abs(x(P[best].d)-mx)) best=i; });
+    const p=P[best], px=x(p.d), diff=p.val-p.cap;
+    hov.style.display=''; vl.setAttribute('x1',px); vl.setAttribute('x2',px);
+    cv.setAttribute('cx',px); cv.setAttribute('cy',y(p.val)); cc.setAttribute('cx',px); cc.setAttribute('cy',y(p.cap));
+    tip.innerHTML=`<div style="font-weight:600;margin-bottom:4px;">${df(p.d)}</div>
+      <div class="r"><span>Valore di mercato</span><b>${E(p.val)}</b></div>
+      <div class="r"><span>Capitale investito</span><b>${E(p.cap)}</b></div>
+      <div class="r"><span>Differenza</span><b style="color:${diff<0?'var(--red)':'var(--green)'}">${diff<0?'−':'+'}${E(Math.abs(diff))}</b></div>`;
+    tip.style.display='block';
+    const tw=tip.offsetWidth, left=px*(r.width/W);
+    tip.style.left=(left+12+tw>r.width?left-12-tw:left+12)+'px';
+    tip.style.top=Math.max(0,Math.min(y(p.val),y(p.cap))*(r.height/H)-10)+'px';
+  });
+  hit.addEventListener('mouseleave',()=>{hov.style.display='none';tip.style.display='none';});
+  if(note){
+    const nomi=S.noHist.map(k=>acq.find(a=>(a.isin||a.titolo)===k)?.titolo||k);
+    note.textContent=(nomi.length?`Senza storico dei prezzi, valutati al costo di carico: ${nomi.join(', ')}. `:'')+
+      'Passato: chiusure settimanali di Yahoo Finance; da qui in avanti un punto per ogni giorno in cui aggiorni i prezzi.';
+  }
+}
+let histResizeT=null;
+window.addEventListener('resize',()=>{clearTimeout(histResizeT);histResizeT=setTimeout(drawHistChart,150);});
+
 /* ── BOOT ── */
 document.addEventListener('DOMContentLoaded',async()=>{
   if(await airtmSession()){
     try{ await cloudPull(); }catch(e){ toast('Dati non caricati: '+(e.message||e), true); }
+    await loadPortHist();
     initApp();showAppShell();startAutoRefresh();
+    drawHistChart();
+    ensureHistory();   // in sottofondo: le settimane che mancano, poi ridisegna
   } else {
     showLoginScreen();
   }
