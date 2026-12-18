@@ -2288,16 +2288,39 @@ function showCapInvInfo(){
   const d=window._capInfo;
   if(!d){toast('Apri prima la Dashboard',true);return;}
   const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  const righe=d.pos.map(p=>`<div style="display:flex;justify-content:space-between;gap:16px;padding:5px 0;border-bottom:1px solid var(--border);">
-      <div>${esc(p.titolo)}<div style="font-size:10px;color:var(--text2);margin-top:2px;">${N(p.qty,p.qty%1?4:0)} × PMC ${E(p.pmc,4)}${p.isin?' · '+esc(p.isin):''}</div></div>
-      <div style="white-space:nowrap;font-weight:600;color:var(--text);">${E(p.costo)}</div>
-    </div>`).join('');
+  const df=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(s||''));return m?`${m[3]}/${m[2]}/${m[1]}`:esc(s);};
+  const Q=q=>N(q,q%1?4:0);
+  const td='padding:4px 6px;border-bottom:1px solid var(--border);';
+  const num=td+'text-align:right;white-space:nowrap;';
+  const righe=d.pos.map(p=>{
+    const mov=p.mov.map(m=>m.tipo==='acq'
+      ? `<tr><td style="${td}white-space:nowrap;">${df(m.data)}</td>
+           <td style="${td}color:var(--green);font-weight:700;">+</td>
+           <td style="${td}">Acquisto ${Q(m.qty)} × ${E(m.prezzo,4)} = ${E(m.imp)}${m.tobin?' + Tobin '+E(m.tobin):''}${m.comm?' + comm. '+E(m.comm):''}</td>
+           <td style="${num}color:var(--green);">+${E(m.importo)}</td></tr>`
+      : `<tr><td style="${td}white-space:nowrap;">${df(m.data)}</td>
+           <td style="${td}color:var(--red);font-weight:700;">−</td>
+           <td style="${td}">Vendita ${Q(m.qty)} × PMC ${E(m.pmc,4)}</td>
+           <td style="${num}color:var(--red);">−${E(-m.importo)}</td></tr>`).join('');
+    return `<div style="margin-top:14px;">
+      <div style="display:flex;justify-content:space-between;gap:16px;padding:6px 0;border-bottom:1px solid var(--border2,var(--border));">
+        <div><b>${esc(p.titolo)}</b>${p.isin?`<span style="font-size:10px;color:var(--text2);"> · ${esc(p.isin)}</span>`:''}</div>
+        <div style="white-space:nowrap;font-weight:600;color:var(--text);">${E(p.costo)}</div>
+      </div>
+      <table style="width:100%;border-collapse:collapse;font-size:11px;table-layout:fixed;">
+        <colgroup><col style="width:6.5rem"><col style="width:1.6rem"><col><col style="width:8.5rem"></colgroup>${mov}
+        <tr><td style="${td}"></td><td style="${td}"></td>
+          <td style="${td}color:var(--text2);">= In portafoglio ${Q(p.qty)} × PMC ${E(p.pmc,4)}</td>
+          <td style="${num}font-weight:600;">${E(p.costo)}</td></tr>
+      </table>
+    </div>`;
+  }).join('');
   const body=`
     <div style="margin-bottom:14px;padding:10px 12px;background:var(--bg3);border-radius:8px;font-size:11px;color:var(--text);">
       <div style="opacity:0.7;margin-bottom:4px;">Filtri attivi sulla Dashboard</div>
       ${buildFiltriDesc().join(' · ')}
     </div>
-    <div style="margin-bottom:6px;color:var(--text2);font-size:11px;">Valore di carico delle ${d.pos.length} posizioni ancora aperte: quantità in portafoglio × prezzo medio di carico (PMC contabile)</div>
+    <div style="margin-bottom:6px;color:var(--text2);font-size:11px;">Valore di carico delle ${d.pos.length} posizioni ancora aperte, movimento per movimento: + acquisti (prezzo × quantità + Tobin tax + commissioni), − vendite (quantità × PMC contabile)</div>
     ${righe||'<div style="color:var(--text2);font-size:11px;padding:8px 0;">Nessuna posizione aperta nel filtro corrente.</div>'}
     <div style="margin-top:14px;padding:10px 12px;background:var(--bg3);border-radius:8px;">
       <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--text);">
@@ -3272,11 +3295,26 @@ function updDashKPI(){
   },0);
 
   // dettaglio per il popup della card
+  // movimenti di ogni titolo aperto, rifatti come in getPort (prima tutti gli acquisti, poi le vendite
+  // al PMC del momento), così la somma delle righe coincide con il valore della card
   window._capInfo={
     tot: totInvAperto,
-    pos: filteredISIN.filter(k=>port[k]&&port[k].qty>0)
-      .map(k=>({titolo:port[k].titolo||k, isin:port[k].isin, qty:port[k].qty, costo:port[k].costo, pmc:port[k].costo/port[k].qty}))
-      .sort((a,b)=>b.costo-a.costo)
+    pos: filteredISIN.filter(k=>port[k]&&port[k].qty>0).map(k=>{
+      const mov=[]; let qty=0, costo=0;
+      acq.filter(a=>(a.isin||a.titolo)===k).forEach(a=>{
+        const imp=+a.prezzo*+a.qty, tobin=+a.tobin||0, comm=+a.comm||0;
+        qty+=+a.qty; costo+=imp+tobin+comm;
+        mov.push({tipo:'acq', data:a.data, qty:+a.qty, prezzo:+a.prezzo, imp, tobin, comm, importo:imp+tobin+comm});
+      });
+      ven.filter(v=>(v.isin||v.titolo)===k).forEach(v=>{
+        const pmc=qty?costo/qty:0;
+        qty-=+v.qty; costo-=pmc*+v.qty;
+        mov.push({tipo:'ven', data:v.data, qty:+v.qty, pmc, importo:-pmc*+v.qty});
+        if(qty<=0){qty=0;costo=0;}
+      });
+      mov.sort((x,y)=>String(x.data).localeCompare(String(y.data)));
+      return {titolo:port[k].titolo||k, isin:port[k].isin, qty:port[k].qty, costo:port[k].costo, pmc:port[k].costo/port[k].qty, mov};
+    }).sort((a,b)=>b.costo-a.costo)
   };
 
   // Capitale investito
