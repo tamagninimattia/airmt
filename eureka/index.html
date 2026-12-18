@@ -4550,36 +4550,41 @@ function histTitles(){
   return t;
 }
 
-// Recupera da Yahoo le settimane che mancano: tutto lo storico per i titoli nuovi o che partono tardi,
-// dall'ultimo dato salvato per quelli ancora posseduti e fermi da più di una settimana
+// Recupera da Yahoo le chiusure giornaliere che mancano: tutto lo storico per i titoli nuovi o che
+// partono tardi, dall'ultimo dato salvato per quelli ancora posseduti e fermi da più di 3 giorni.
+// Lo storico salvato prima a settimane si riscarica una volta a giorni (eureka.histDaily nel browser).
 async function ensureHistory(){
   if(!SB_TOKEN) return;
   const today=isoToday();
   const port=getPort();
+  const daily=DB.get('histDaily',false)===true;
   const need=[];
   Object.values(histTitles()).forEach(t=>{
     if(!t.ticker||histTried.has(t.key)) return;
     const s=portHist[t.key]||[];
     let from=null;
-    if(!s.length||s[0][0]>addDays(t.first,14)) from=t.first;
+    if(!daily||!s.length||s[0][0]>addDays(t.first,14)) from=t.first;
     else{
       const last=s.at(-1)[0];
       const held=(port[t.key]?.qty>0)||ven.some(v=>(v.isin||v.titolo)===t.key&&v.data>last);
-      if(held&&last<addDays(today,-7)) from=last;
+      if(held&&last<addDays(today,-3)) from=last;
     }
     if(from){ histTried.add(t.key); need.push({key:t.key,ticker:t.ticker,from}); }
   });
   if(!need.length) return;
   histStatus='Recupero lo storico dei prezzi da Yahoo Finance…'; drawHistChart();
   const rows=[];
+  let gotDaily=true;
   try{
     for(let i=0;i<need.length;i+=60){
       const part=need.slice(i,i+60);
       const res=await fetch(`${SB_URL}/functions/v1/get-prices`,{method:'POST',
         headers:{'Content-Type':'application/json','apikey':SB_KEY,'Authorization':`Bearer ${SB_KEY}`},
-        body:JSON.stringify({history:part.map(n=>({ticker:n.ticker,from:n.from}))})});
+        body:JSON.stringify({interval:'1d',history:part.map(n=>({ticker:n.ticker,from:n.from}))})});
       if(!res.ok) throw new Error('storico: HTTP '+res.status);
       const data=await res.json();
+      // la versione vecchia della funzione non conosce "interval" e risponde con le settimane
+      if(part.some(n=>data[n.ticker]&&data[n.ticker].interval!=='1d')) gotDaily=false;
       part.forEach(n=>(data[n.ticker]?.points||[]).forEach(([d,p])=>rows.push({isin_key:n.key,data:d,prez:p})));
     }
   }catch(e){
@@ -4589,8 +4594,11 @@ async function ensureHistory(){
   }
   // prima nel grafico, poi nel database: se il salvataggio non riesce il grafico è comunque giusto
   mergePortHist(rows);
-  histStatus='';
-  try{ if(rows.length) await savePortHist(rows); }
+  histStatus=gotDaily?'':'Storico settimanale: per quello giornaliero installa su Supabase la versione nuova della funzione get-prices.';
+  try{
+    if(rows.length) await savePortHist(rows);
+    if(gotDaily&&!daily) DB.set('histDaily',true);
+  }
   catch(e){
     console.warn('salvataggio dello storico',e);
     histStatus='Storico dei prezzi non salvato su Supabase ('+String(e.message||e).slice(0,160)+'): esiste la tabella port_history? Senza, lo storico si richiede a Yahoo a ogni apertura.';
@@ -4709,7 +4717,7 @@ function drawHistChart(){
   if(note){
     const nomi=S.noHist.map(k=>acq.find(a=>(a.isin||a.titolo)===k)?.titolo||k);
     note.textContent=(histStatus?histStatus+' ':'')+(nomi.length?`Senza storico dei prezzi, valutati al costo di carico: ${nomi.join(', ')}. `:'')+
-      'Passato: chiusure settimanali di Yahoo Finance; da qui in avanti un punto per ogni giorno in cui aggiorni i prezzi.';
+      'Prezzi: chiusure giornaliere di Yahoo Finance; oggi l\'ultimo prezzo aggiornato.';
   }
 }
 let histResizeT=null;
