@@ -1,4 +1,4 @@
-// Edge Function "get-prices" per Eureka: intermediario verso Yahoo Finance (prezzi e ricerca titoli)
+// Edge Function "get-prices" per Eureka: intermediario verso Yahoo Finance (prezzi, storico settimanale e ricerca titoli)
 // e BCE (inflazione HICP Italia). Non usa segreti e non tocca il database.
 // Rispetto alla versione del vecchio progetto: valori codificati negli indirizzi, periodo controllato,
 // al massimo 60 ticker per richiesta e ricerca di al massimo 60 caratteri.
@@ -48,6 +48,42 @@ serve(async (req) => {
           isin: q.isin || "",
         }));
       return json(quotes);
+    }
+
+    // MODALITÀ STORICO: chiusure settimanali dal giorno indicato a oggi, per il grafico del dossier.
+    // history: [{ ticker, from: "AAAA-MM-GG" }] → { ticker: { symbol, currency, points: [["AAAA-MM-GG", chiusura]] } }
+    if (body.history) {
+      if (!Array.isArray(body.history)) return json({ error: "history deve essere un elenco" }, 400);
+      const items = body.history.slice(0, MAX_TICKERS);
+      const results: Record<string, unknown> = {};
+      for (const item of items) {
+        const ticker = String(item?.ticker ?? "");
+        const from = String(item?.from ?? "");
+        if (!ticker || !/^\d{4}-\d{2}-\d{2}$/.test(from)) {
+          results[ticker] = { error: "ticker o data non validi", points: [] };
+          continue;
+        }
+        try {
+          const symbol = ticker.includes(".") ? ticker : `${ticker}.MI`;
+          const period1 = Math.floor(Date.parse(from + "T00:00:00Z") / 1000) - 7 * 86400; // una settimana prima
+          const period2 = Math.floor(Date.now() / 1000);
+          const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1wk&period1=${period1}&period2=${period2}`;
+          const res = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0" } });
+          const data = await res.json();
+          const r = data?.chart?.result?.[0];
+          const ts: number[] = r?.timestamp ?? [];
+          const close: (number | null)[] = r?.indicators?.quote?.[0]?.close ?? [];
+          const points = ts
+            .map((t, i) => [new Date(t * 1000).toISOString().slice(0, 10), close[i]])
+            .filter(([, c]) => typeof c === "number" && (c as number) > 0)
+            .map(([d, c]) => [d, +(c as number).toFixed(4)]);
+          results[ticker] = { symbol, currency: r?.meta?.currency ?? null, points,
+                              error: r ? null : (data?.chart?.error?.description ?? "nessun dato") };
+        } catch (e) {
+          results[ticker] = { error: (e as Error).message, points: [] };
+        }
+      }
+      return json(results);
     }
 
     // MODALITÀ PREZZI
