@@ -438,6 +438,10 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
 .hist-legend span{display:flex;align-items:center;gap:6px;}
 .hist-legend i{display:inline-block;width:18px;height:0;border-top:2px solid var(--hist-val);}
 .hist-legend i.hl-cap{border-top:2px dashed var(--hist-cap);}
+.hist-range{display:flex;gap:2px;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:2px;margin-left:auto;margin-right:18px;}
+.hist-range button{background:transparent;border:none;color:var(--text2);font-family:var(--sans);font-size:11px;font-weight:600;padding:4px 10px;border-radius:6px;cursor:pointer;transition:all .15s;}
+.hist-range button:hover{color:var(--text);}
+.hist-range button.on{background:var(--gdim);color:var(--gold2);}
 #hist-chart svg{display:block;width:100%;height:100%;overflow:visible;}
 #hist-chart .grid{stroke:var(--border);stroke-width:1;}
 #hist-chart .ax{fill:var(--text3);font-size:10px;font-family:var(--sans);}
@@ -688,6 +692,7 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
       <div class="card" id="card-hist">
         <div class="ch" style="margin-bottom:10px;">
           <div class="ch-left"><div class="ch-ico">↗</div><div class="ch-title">Andamento del dossier</div></div>
+          <div id="hist-range" class="hist-range" role="group" aria-label="Periodo del grafico"></div>
           <div class="hist-legend">
             <span><i class="hl-val"></i>Valore di mercato</span>
             <span><i class="hl-cap"></i>Capitale investito</span>
@@ -4618,16 +4623,28 @@ async function snapshotPrices(keys){
 
 // Serie del grafico con i filtri della Dashboard: date = settimane dello storico, giorni delle
 // fotografie e giorni di acquisti e vendite (dove cambia il capitale), dal primo acquisto a oggi
-function histSeries(){
+// periodo del grafico: mesi all'indietro da oggi, da inizio anno o tutto (ricordato nel browser)
+const HIST_RANGES=[['1M',1],['3M',3],['6M',6],['Da inizio anno','ytd'],['1A',12],['3A',36],['Tutto',null]];
+let histRange=DB.get('histRange',null);
+function histFrom(){
+  const today=isoToday();
+  if(histRange==='ytd') return today.slice(0,4)+'-01-01';
+  if(typeof histRange!=='number') return null;
+  const d=new Date(today+'T12:00:00Z'); d.setUTCMonth(d.getUTCMonth()-histRange); return d.toISOString().slice(0,10);
+}
+function setHistRange(v){ histRange=v; DB.set('histRange',v); drawHistChart(); }
+
+function histSeries(from=null){
   const keys=[...new Set(acq.map(a=>a.isin||a.titolo))].filter(filterKey);
   if(!keys.length) return null;
   const myAcq=acq.filter(a=>keys.includes(a.isin||a.titolo));
   const myVen=ven.filter(v=>keys.includes(v.isin||v.titolo));
-  const start=myAcq.reduce((m,a)=>a.data<m?a.data:m,myAcq[0].data);
+  const first=myAcq.reduce((m,a)=>a.data<m?a.data:m,myAcq[0].data);
+  const start=from&&from>first?from:first;   // il periodo scelto, ma non prima del primo acquisto
   const today=isoToday();
   const dates=new Set([start,today]);
   keys.forEach(k=>(portHist[k]||[]).forEach(([d])=>{ if(d>=start&&d<=today) dates.add(d); }));
-  myAcq.forEach(a=>dates.add(a.data)); myVen.forEach(v=>{ if(v.data<=today) dates.add(v.data); });
+  myAcq.forEach(a=>{ if(a.data>=start) dates.add(a.data); }); myVen.forEach(v=>{ if(v.data>=start&&v.data<=today) dates.add(v.data); });
   const list=[...dates].sort();
   const noHist=new Set();
   const pts=list.map(d=>{
@@ -4656,26 +4673,37 @@ function drawHistChart(){
   const box=document.getElementById('hist-chart');
   const note=document.getElementById('hist-note');
   if(!box||!box.clientWidth) return;
-  const S=histSeries();
+  const rb=document.getElementById('hist-range');
+  if(rb) rb.innerHTML=HIST_RANGES.map(([l,v])=>`<button type="button" class="${v===histRange?'on':''}" aria-pressed="${v===histRange}" onclick='setHistRange(${JSON.stringify(v)})'>${l}</button>`).join('');
+  const S=histSeries(histFrom());
   if(!S||S.pts.length<2){ box.innerHTML='<div style="color:var(--text3);font-size:12px;padding:20px 0;">Nessun movimento da mostrare con i filtri correnti.</div>'; if(note) note.textContent=''; return; }
   const P=S.pts, W=box.clientWidth, H=box.clientHeight||300;
   const m={l:64,r:96,t:12,b:26}, iw=W-m.l-m.r, ih=H-m.t-m.b;
   const t0=Date.parse(P[0].d), t1=Date.parse(P.at(-1).d);
   const x=d=>m.l+(t1===t0?0:(Date.parse(d)-t0)/(t1-t0)*iw);
+  // asse y adattato ai valori del periodo: poco sotto il minimo e poco sopra il massimo,
+  // con le righe della griglia sui multipli "tondi" che cadono dentro
   let lo=Math.min(...P.map(p=>Math.min(p.val,p.cap))), hi=Math.max(...P.map(p=>Math.max(p.val,p.cap)));
-  const pad=(hi-lo)*0.08||hi*0.05||1; lo=Math.max(0,lo-pad); hi+=pad;
-  const step=(()=>{const raw=(hi-lo)/4, p=10**Math.floor(Math.log10(raw)); return [1,2,2.5,5,10].map(s=>s*p).find(s=>s>=raw);})();
-  lo=Math.floor(lo/step)*step; hi=Math.ceil(hi/step)*step;
+  const pad=(hi-lo)*0.06||Math.abs(hi)*0.02||1; lo-=pad; hi+=pad;
+  const step=(()=>{const raw=(hi-lo)/5, p=10**Math.floor(Math.log10(raw)); return [1,2,2.5,5,10].map(s=>s*p).find(s=>s>=raw);})();
   const y=v=>m.t+ih-(v-lo)/(hi-lo)*ih;
-  const k=v=>Math.abs(step)>=1000?'€ '+N(v/1000,step%1000?1:0)+'k':'€ '+N(v,0);
+  const dec=step>=1000?(step%1000?1:0):0;
+  const k=v=>step>=1000?'€ '+N(v/1000,dec)+'k':'€ '+N(v,0);
   let g='';
-  for(let v=lo;v<=hi+step/2;v+=step) g+=`<line class="grid" x1="${m.l}" x2="${m.l+iw}" y1="${y(v)}" y2="${y(v)}"/><text class="ax" x="${m.l-8}" y="${y(v)+3}" text-anchor="end">${k(v)}</text>`;
-  // etichette dell'asse x: inizio di anno o di trimestre, al massimo 8
-  const months=(t1-t0)/2.63e9, every=months>60?12:months>24?6:months>8?3:1;
-  const lab=[]; const cur=new Date(P[0].d+'T12:00:00Z'); cur.setUTCDate(1); cur.setUTCMonth(cur.getUTCMonth()+1);
-  while(cur.getTime()<=t1){ if(cur.getUTCMonth()%every===0) lab.push(cur.toISOString().slice(0,10)); cur.setUTCMonth(cur.getUTCMonth()+1); }
+  for(let v=Math.ceil(lo/step)*step;v<=hi;v+=step) g+=`<line class="grid" x1="${m.l}" x2="${m.l+iw}" y1="${y(v)}" y2="${y(v)}"/><text class="ax" x="${m.l-8}" y="${y(v)+3}" text-anchor="end">${k(v)}</text>`;
+  // etichette dell'asse x: giorni sui periodi brevi, poi mesi, trimestri, semestri o anni (al massimo ~8)
   const MES=['gen','feb','mar','apr','mag','giu','lug','ago','set','ott','nov','dic'];
-  lab.forEach(d=>{ const mo=+d.slice(5,7)-1; g+=`<text class="ax" x="${x(d)}" y="${H-8}" text-anchor="middle">${mo===0?d.slice(0,4):MES[mo]+' '+d.slice(2,4)}</text>`; });
+  const days=(t1-t0)/864e5, lab=[];
+  if(days<=100){
+    const every=days<=40?7:14, cur=new Date(P[0].d+'T12:00:00Z');
+    cur.setUTCDate(cur.getUTCDate()+Math.ceil(every/2));
+    while(cur.getTime()<t1-every*864e5/3){ const d=cur.toISOString().slice(0,10); lab.push([d,+d.slice(8,10)+' '+MES[+d.slice(5,7)-1]]); cur.setUTCDate(cur.getUTCDate()+every); }
+  } else {
+    const months=days/30.4, every=months>60?12:months>24?6:months>8?3:1;
+    const cur=new Date(P[0].d+'T12:00:00Z'); cur.setUTCDate(1); cur.setUTCMonth(cur.getUTCMonth()+1);
+    while(cur.getTime()<=t1){ if(cur.getUTCMonth()%every===0){ const d=cur.toISOString().slice(0,10), mo=+d.slice(5,7)-1; lab.push([d,mo===0?d.slice(0,4):MES[mo]+' '+d.slice(2,4)]); } cur.setUTCMonth(cur.getUTCMonth()+1); }
+  }
+  lab.forEach(([d,t])=>{ g+=`<text class="ax" x="${x(d)}" y="${H-8}" text-anchor="middle">${t}</text>`; });
   const line=P.map((p,i)=>(i?'L':'M')+x(p.d).toFixed(1)+' '+y(p.val).toFixed(1)).join('');
   const area=line+`L${x(P.at(-1).d).toFixed(1)} ${m.t+ih}L${x(P[0].d).toFixed(1)} ${m.t+ih}Z`;
   const capPath=P.map((p,i)=>i?`H${x(p.d).toFixed(1)}V${y(p.cap).toFixed(1)}`:`M${x(p.d).toFixed(1)} ${y(p.cap).toFixed(1)}`).join('');
