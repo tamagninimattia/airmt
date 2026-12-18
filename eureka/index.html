@@ -658,9 +658,8 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
           </div>
           <div class="filter-sep"></div>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-            <span style="font-family:var(--mono);font-size:10px;color:var(--text2);" title="Inflazione annua implicita nel TIR reale: (1 + TIR nominale) / (1 + TIR reale) − 1">Inflazione</span>
+            <span style="font-family:var(--mono);font-size:10px;color:var(--text2);" title="Inflazione annua implicita nel TIR reale: (1 + TIR nominale) / (1 + TIR reale) − 1">Inflazione subita</span>
             <div style="font-family:var(--mono);font-size:12px;font-weight:600;background:#fff;color:#111;border-radius:6px;padding:3px 10px;min-width:64px;text-align:center;white-space:nowrap;" id="infl-display" title="Inflazione annua implicita nel TIR reale: (1 + TIR nominale) / (1 + TIR reale) − 1">—</div>
-            <button id="btn-upd-infl" onclick="loadHicp(true)" title="Riscarica l'indice dei prezzi HICP Italia (BCE)" style="font-family:var(--mono);font-size:10px;padding:3px 8px;background:var(--bg3);border:1px solid var(--border2);border-radius:6px;color:var(--text2);cursor:pointer;transition:all 0.15s;" onmouseover="this.style.borderColor='var(--gold)';this.style.color='var(--gold)'" onmouseout="this.style.borderColor='var(--border2)';this.style.color='var(--text2)'">↻ HICP</button>
             <span id="infl-last-upd" style="font-family:var(--mono);font-size:9px;color:var(--text3);"></span>
           </div>
         </div>
@@ -4375,12 +4374,11 @@ function hicpNote(){
   if(hicpErr&&!hicpIdx){ note.textContent='HICP non disponibile'; note.title=hicpErr; return; }
   if(hicpIdx){ note.textContent=`HICP IT fino a ${hicpLast.slice(5)}/${hicpLast.slice(0,4)}`; note.title=hicpErr||'Indice dei prezzi al consumo armonizzato, Italia (BCE), base 2025 = 100'; }
 }
-async function loadHicp(force){
-  const btn=document.getElementById('btn-upd-infl');
+// all'avvio: una volta al giorno (se non riesce, ci riprova all'apertura successiva con quello già salvato)
+async function loadHicp(){
   const cache=DB.get('hicpIdx',null);
   if(cache&&cache.idx) setHicp(cache.idx);
-  if(!force&&cache&&cache.day===isoToday()&&hicpIdx){ hicpNote(); return; }
-  if(btn){btn.textContent='⏳';btn.disabled=true;}
+  if(cache&&cache.day===isoToday()&&hicpIdx){ hicpNote(); return; }
   try{
     const res=await fetch(`${SB_URL}/functions/v1/get-prices`,{
       method:'POST',
@@ -4401,13 +4399,11 @@ async function loadHicp(force){
     if(!setHicp(idx)) throw new Error('nessun valore dell\'indice');
     DB.set('hicpIdx',{day:isoToday(),idx});
     hicpErr='';
-    if(force) toast(`Indice dei prezzi HICP Italia aggiornato fino a ${hicpLast.slice(5)}/${hicpLast.slice(0,4)} ✓`);
   }catch(e){
     console.error('loadHicp:',e);
     hicpErr='Indice HICP non aggiornato: '+e.message+(hicpIdx?' (uso quello già salvato)':'');
-    if(force||!hicpIdx) toast(hicpErr,true);
+    if(!hicpIdx) toast(hicpErr,true);
   }finally{
-    if(btn){btn.textContent='↻ HICP';btn.disabled=false;}
     hicpNote();
     try{ updMetrics(); }catch(e){ console.error('updMetrics:',e); }
   }
