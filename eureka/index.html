@@ -4498,6 +4498,7 @@ function initApp(){
    ══════════════════════════════════════════ */
 let portHist={};            // chiave titolo (ISIN o nome) → [["AAAA-MM-GG", prezzo], …] in ordine di data
 const histTried=new Set();  // titoli già chiesti a Yahoo in questa sessione (niente richieste a ripetizione)
+let histStatus='';          // stato del recupero dello storico, mostrato nella nota sotto il grafico
 const isoToday=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
 const addDays=(iso,n)=>{const d=new Date(iso+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
 
@@ -4569,8 +4570,9 @@ async function ensureHistory(){
     if(from){ histTried.add(t.key); need.push({key:t.key,ticker:t.ticker,from}); }
   });
   if(!need.length) return;
+  histStatus='Recupero lo storico dei prezzi da Yahoo Finance…'; drawHistChart();
+  const rows=[];
   try{
-    const rows=[];
     for(let i=0;i<need.length;i+=60){
       const part=need.slice(i,i+60);
       const res=await fetch(`${SB_URL}/functions/v1/get-prices`,{method:'POST',
@@ -4580,8 +4582,20 @@ async function ensureHistory(){
       const data=await res.json();
       part.forEach(n=>(data[n.ticker]?.points||[]).forEach(([d,p])=>rows.push({isin_key:n.key,data:d,prez:p})));
     }
-    if(rows.length){ await savePortHist(rows); mergePortHist(rows); drawHistChart(); }
-  }catch(e){ console.warn('storico prezzi da Yahoo',e); }
+  }catch(e){
+    console.warn('storico prezzi da Yahoo',e);
+    histStatus='Storico dei prezzi non ricevuto da Yahoo ('+(e.message||e)+'): ricarica la pagina per riprovare.';
+    drawHistChart(); return;
+  }
+  // prima nel grafico, poi nel database: se il salvataggio non riesce il grafico è comunque giusto
+  mergePortHist(rows);
+  histStatus='';
+  try{ if(rows.length) await savePortHist(rows); }
+  catch(e){
+    console.warn('salvataggio dello storico',e);
+    histStatus='Storico dei prezzi non salvato su Supabase ('+String(e.message||e).slice(0,160)+'): esiste la tabella port_history? Senza, lo storico si richiede a Yahoo a ogni apertura.';
+  }
+  drawHistChart();
 }
 
 // fotografia del giorno dopo l'aggiornamento dei prezzi
@@ -4589,7 +4603,8 @@ async function snapshotPrices(keys){
   const today=isoToday();
   const rows=keys.filter(k=>portPrices[k]?.prez>0).map(k=>({isin_key:k,data:today,prez:+portPrices[k].prez}));
   if(!rows.length) return;
-  try{ await savePortHist(rows); mergePortHist(rows); drawHistChart(); }
+  mergePortHist(rows); drawHistChart();
+  try{ await savePortHist(rows); }
   catch(e){ console.warn('fotografia dei prezzi',e); }
 }
 
@@ -4693,7 +4708,7 @@ function drawHistChart(){
   hit.addEventListener('mouseleave',()=>{hov.style.display='none';tip.style.display='none';});
   if(note){
     const nomi=S.noHist.map(k=>acq.find(a=>(a.isin||a.titolo)===k)?.titolo||k);
-    note.textContent=(nomi.length?`Senza storico dei prezzi, valutati al costo di carico: ${nomi.join(', ')}. `:'')+
+    note.textContent=(histStatus?histStatus+' ':'')+(nomi.length?`Senza storico dei prezzi, valutati al costo di carico: ${nomi.join(', ')}. `:'')+
       'Passato: chiusure settimanali di Yahoo Finance; da qui in avanti un punto per ogni giorno in cui aggiorni i prezzi.';
   }
 }
