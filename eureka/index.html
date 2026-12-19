@@ -18,7 +18,7 @@
   --green:#34c97e;--gdim2:rgba(52,201,126,0.1);
   --red:#e05470;--rdim:rgba(224,84,112,0.1);
   --blue:#5b9bd5;--bdim:rgba(91,155,213,0.12);
-  --text:#f5f4ee;--text2:#a8a69d;--text3:#76746c;
+  --text:#f5f4ee;--text2:#a8a69d;--text3:#76746c;--amber:#e3a008;
   --serif:'IBM Plex Sans',system-ui,sans-serif;--sans:'IBM Plex Sans',system-ui,sans-serif;--mono:'IBM Plex Sans',system-ui,sans-serif;
   --nav:220px;--r:10px;
 }
@@ -1207,8 +1207,9 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
       </div>
       <div class="card" id="cash-list-card" style="display:none;">
         <div class="ch"><div class="ch-left"><div class="ch-ico">≡</div><div class="ch-title">Movimenti</div></div><div id="cash-list-sum" style="font-size:12px;color:var(--text2);"></div></div>
+        <div id="cash-warn" style="display:none;color:var(--amber);font-size:12px;margin-bottom:10px;line-height:1.6;"></div>
         <div class="tw"><table>
-          <thead><tr><th>Data</th><th>Tipo</th><th style="text-align:right;">Entrate</th><th style="text-align:right;">Uscite</th><th style="text-align:right;">Ritenuta</th><th style="text-align:right;">Saldo</th><th>Note</th></tr></thead>
+          <thead><tr><th>Data</th><th>Tipo</th><th>Origine</th><th style="text-align:right;">Entrate</th><th style="text-align:right;">Uscite</th><th style="text-align:right;">Ritenuta</th><th style="text-align:right;">Saldo</th><th>Note</th></tr></thead>
           <tbody id="tb-cash"></tbody>
         </table></div>
       </div>
@@ -4657,11 +4658,66 @@ async function cashLoad(){
     cashFileMovs=cashFileMovs.map(m=>({...m,importo:+m.importo,ritenuta:+m.ritenuta||0}));
     const y=await sbQ(`years?user_id=eq.${SB_UID}&select=year&order=year.asc&limit=1`);
     cashFirstYear=y[0]?+y[0].year:null;
-    return true;
   }catch(e){
     console.warn('liquidità',e);
     return String(e.message||e);
   }
+  await cashLoadAirtm();
+  return true;
+}
+
+/* ── movimenti da AirTM: registrazioni confermate del conto, dal primo anno di AirTM ──
+   contropartita = voce degli interessi del conto (interest_accounts) → interesse, registrato netto:
+   lordo = netto / 0,74, ritenuta = lordo − netto; conto in Dare (soldi che entrano) → versamento;
+   conto in Avere (soldi che escono) → prelievo. Regola pura, provata nei test. */
+const CASH_TAX=0.26;
+function cashFromEntries(entries,accountId,incomeId,names={}){
+  return entries.filter(e=>!e.provisional&&(e.debit_account_id===accountId||e.credit_account_id===accountId)&&e.debit_account_id!==e.credit_account_id)
+    .map(e=>{
+      const inflow=e.debit_account_id===accountId, other=inflow?e.credit_account_id:e.debit_account_id, amt=+e.amount;
+      const base={id:e.id,data:e.entry_date,src:'airtm',controp:names[other]||'',note:e.note||null};
+      if(inflow&&incomeId&&other===incomeId){
+        const lordo=r2(amt/(1-CASH_TAX));
+        return {...base,tipo:'interesse',importo:lordo,ritenuta:r2(lordo-amt)};
+      }
+      return {...base,tipo:inflow?'versamento':'prelievo',importo:amt,ritenuta:0};
+    })
+    .sort((a,b)=>a.data.localeCompare(b.data));
+}
+let cashAirtmMovs=[];      // movimenti letti da AirTM (stessa forma di quelli da file, con src:'airtm')
+let cashOpening=null;      // saldo iniziale del conto nel primo anno di AirTM (null = non trovato)
+let cashAirtmErr='';
+async function cashLoadAirtm(){
+  cashAirtmMovs=[]; cashOpening=null; cashAirtmErr='';
+  if(!cashAcc) return;
+  try{
+    const acc=cashAcc.account_id;
+    const [ia,accs,ents,ob]=await Promise.all([
+      sbQ(`interest_accounts?user_id=eq.${SB_UID}&account_id=eq.${acc}&select=income_account_id`),
+      sbQ(`accounts?user_id=eq.${SB_UID}&select=id,name`),
+      sbAll(`entries?user_id=eq.${SB_UID}&provisional=eq.false&or=(debit_account_id.eq.${acc},credit_account_id.eq.${acc})&select=id,entry_date,amount,debit_account_id,credit_account_id,note,provisional&order=entry_date.asc,id.asc`),
+      cashFirstYear?sbQ(`opening_balances?user_id=eq.${SB_UID}&year=eq.${cashFirstYear}&account_id=eq.${acc}&select=amount`):Promise.resolve([])
+    ]);
+    const names=Object.fromEntries(accs.map(a=>[a.id,a.name]));
+    cashAirtmMovs=cashFromEntries(ents,acc,ia[0]?.income_account_id||null,names);
+    cashOpening=ob[0]?+ob[0].amount:(cashFirstYear?0:null);
+  }catch(e){
+    console.warn('liquidità da AirTM',e);
+    cashAirtmErr=String(e.message||e).slice(0,200);
+  }
+}
+// tutti i movimenti della liquidità: da file fino al primo anno di AirTM, poi da AirTM
+function cashAllMovs(){
+  const cut=cashCutoff();
+  const file=cashFileMovs.filter(m=>!cut||m.data<cut).map(m=>({...m,src:'file'}));
+  const air=cashAirtmMovs.filter(m=>!cut||m.data>=cut);
+  return [...file,...air].sort((a,b)=>a.data.localeCompare(b.data));
+}
+// continuità: saldo finale del file = saldo iniziale del conto nel primo anno di AirTM
+function cashContinuity(){
+  if(cashOpening===null) return null;
+  const fileEnd=cashBalance(cashFileMovs.filter(m=>!cashCutoff()||m.data<cashCutoff()));
+  return {fileEnd,opening:cashOpening,diff:r2(cashOpening-fileEnd)};
 }
 
 /* ── pagina ── */
@@ -4807,24 +4863,32 @@ async function cashSaveFile(){
   cashRender();
 }
 
-/* ── elenco dei movimenti con il saldo, dal più recente ── */
+/* ── elenco dei movimenti con il saldo, dal più recente: da file e da AirTM ── */
 function cashRenderList(){
   const card=document.getElementById('cash-list-card'), tb=document.getElementById('tb-cash');
   if(!card||!tb) return;
-  const movs=[...cashFileMovs].sort((a,b)=>a.data.localeCompare(b.data));
-  card.style.display=movs.length?'':'none';
-  if(!movs.length) return;
+  const movs=cashAllMovs();
+  card.style.display=movs.length||cashAirtmErr?'':'none';
+  // avvisi: AirTM non letto, saldo finale del file diverso dal saldo iniziale di AirTM
+  const warn=[];
+  if(cashAirtmErr) warn.push(`Movimenti di AirTM non letti: ${escH(cashAirtmErr)}`);
+  const c=cashContinuity();
+  if(c&&Math.abs(c.diff)>=0.005) warn.push(`Il saldo finale del file (${E(c.fileEnd)}) non coincide con il saldo iniziale ${cashFirstYear} del conto in AirTM (${E(c.opening)}): differenza ${E(c.diff)}. Controlla il file o i saldi iniziali di AirTM.`);
+  const wb=document.getElementById('cash-warn');
+  if(wb){ wb.innerHTML=warn.map(w=>`<div>⚠ ${w}</div>`).join(''); wb.style.display=warn.length?'':'none'; }
   let s=0;
   const rows=movs.map(m=>{ s=r2(s+cashDelta(m)); return {...m,saldo:s}; }).reverse();
+  const nFile=movs.filter(m=>m.src==='file').length, nAir=movs.length-nFile;
+  document.getElementById('cash-list-sum').textContent=`${nFile} da file · ${nAir} da AirTM · saldo ${E(s)}`;
   const lab={versamento:'Versamento',prelievo:'Prelievo',interesse:'Interesse'};
-  document.getElementById('cash-list-sum').textContent=`${movs.length} movimenti · saldo finale ${E(s)}`;
   tb.innerHTML=rows.map(m=>`<tr>
       <td>${fmtDay(m.data)}</td><td>${lab[m.tipo]}</td>
+      <td style="color:var(--text2);">${m.src==='airtm'?'AirTM':'File'}</td>
       <td style="text-align:right;">${m.tipo!=='prelievo'?E(m.importo):''}</td>
       <td style="text-align:right;">${m.tipo==='prelievo'?E(m.importo):''}</td>
-      <td style="text-align:right;">${m.ritenuta?E(m.ritenuta):''}</td>
+      <td style="text-align:right;"${m.src==='airtm'&&m.tipo==='interesse'?' title="Lordo e ritenuta ricavati dal netto registrato in AirTM (netto / 0,74)"':''}>${m.ritenuta?E(m.ritenuta):''}</td>
       <td style="text-align:right;${m.saldo<0?'color:var(--red);':''}">${E(m.saldo)}</td>
-      <td style="color:var(--text2);">${escH(m.note||'')}</td></tr>`).join('');
+      <td style="color:var(--text2);">${escH([m.controp,m.note].filter(Boolean).join(' · '))}</td></tr>`).join('');
 }
 
 /* ══════════════════════════════════════════
