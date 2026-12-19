@@ -568,6 +568,7 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
     <button class="ni" onclick="sw('cedole',this)"><div class="ni-ico"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 15h2a2 2 0 1 0 0-4h-3c-.6 0-1.1.2-1.4.6L3 17"/><path d="m7 21 1.6-1.4c.3-.4.8-.6 1.4-.6h4c1.1 0 2.1-.4 2.8-1.2l4.6-4.4a2 2 0 0 0-2.75-2.91l-4.2 3.9"/><path d="m2 16 6 6"/><circle cx="16" cy="9" r="2.9"/><circle cx="6" cy="5" r="3"/></svg></div><span>Cedole</span></button>
     <button class="ni" onclick="sw('vendite',this)"><div class="ni-ico"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 18H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5"/><path d="m16 19 3 3 3-3"/><path d="M18 12h.01"/><path d="M19 16v6"/><path d="M6 12h.01"/><circle cx="12" cy="12" r="2"/></svg></div><span>Vendite</span></button>
     <button class="ni" onclick="sw('costi',this)"><div class="ni-ico"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 18H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5"/><path d="m17 17 5 5"/><path d="M18 12h.01"/><path d="m22 17-5 5"/><path d="M6 12h.01"/><circle cx="12" cy="12" r="2"/></svg></div><span>Costi</span></button>
+    <button class="ni" onclick="sw('liquidita',this)"><div class="ni-ico"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/></svg></div><span>Liquidità</span></button>
     <div style="flex:1;"></div>
     <button class="ni" id="btn-refresh-prices" onclick="fetchPricesFromFinnhub()" style="color:var(--green);"><div class="ni-ico" style="background:rgba(52,201,126,0.12);"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg></div><span>Prezzi</span></button>
     <button class="ni" id="btn-pause-prices" onclick="togglePausePrices()" title="Pausa/riprendi aggiornamento automatico" style="color:var(--text2);"><div class="ni-ico" id="pause-ico"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/></svg></div><span id="pause-label">Pausa</span></button>
@@ -1182,6 +1183,38 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
     </div>
   </div>
 
+
+  <!-- LIQUIDITÀ: un conto di AirTM (es. Trade Republic) come posizione del portafoglio.
+       Qui si collega il conto e si caricano i movimenti di prima del primo anno di AirTM -->
+  <div id="tab-liquidita" class="tab-content">
+    <div class="ph">
+      <div class="ph-title">Liquidità</div>
+    </div>
+    <div class="content">
+      <div class="card">
+        <div class="ch"><div class="ch-left"><div class="ch-ico">€</div><div class="ch-title">Conto</div></div></div>
+        <div id="cash-account-box"><div style="color:var(--text3);font-size:12px;">Caricamento…</div></div>
+      </div>
+      <div class="card" id="cash-file-card" style="display:none;">
+        <div class="ch">
+          <div class="ch-left"><div class="ch-ico">↥</div><div class="ch-title" id="cash-file-title">Movimenti da file</div></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn-ghost" onclick="cashDownloadExample()">Scarica file di esempio</button>
+            <label class="btn-ghost" style="cursor:pointer;">Carica file…<input type="file" id="cash-file" accept=".csv,.xlsx,.xls" style="display:none;" onchange="cashReadFile(this.files[0]);this.value=''"></label>
+          </div>
+        </div>
+        <div id="cash-preview"></div>
+      </div>
+      <div class="card" id="cash-list-card" style="display:none;">
+        <div class="ch"><div class="ch-left"><div class="ch-ico">≡</div><div class="ch-title">Movimenti</div></div><div id="cash-list-sum" style="font-size:12px;color:var(--text2);"></div></div>
+        <div class="tw"><table>
+          <thead><tr><th>Data</th><th>Tipo</th><th style="text-align:right;">Entrate</th><th style="text-align:right;">Uscite</th><th style="text-align:right;">Ritenuta</th><th style="text-align:right;">Saldo</th><th>Note</th></tr></thead>
+          <tbody id="tb-cash"></tbody>
+        </table></div>
+      </div>
+    </div>
+  </div>
+
 </div><!-- /main -->
 <!-- EDIT MODAL -->
 <div class="emodal-overlay" id="emodal">
@@ -1269,6 +1302,7 @@ function sw(name,btn){
   if(name==='anagrafica') rendAna();
   if(name==='dashboard'){buildFilterChips();updDash();}
   if(name==='dossier'){rendDossier();fillDossierSelects();}
+  if(name==='liquidita') cashRender();
 }
 
 /* ── FILTERS ── */
@@ -4509,6 +4543,289 @@ function initApp(){
 /* logo animato della barra: fermo con "riduci movimento" */
 (()=>{const v=document.getElementById('logo-video');
   if(v&&window.matchMedia('(prefers-reduced-motion: reduce)').matches){v.removeAttribute('autoplay');v.pause();}})();
+
+/* ══════════════════════════════════════════
+   LIQUIDITÀ: un conto di AirTM (es. Trade Republic) come posizione del portafoglio.
+   cash_accounts dice quale conto; cash_movements tiene i movimenti di prima del primo anno di AirTM,
+   caricati da file (per gli interessi importo = lordo e ritenuta = imposta trattenuta).
+   ══════════════════════════════════════════ */
+let cashAcc=null;          // riga di cash_accounts (una sola per ora), null se il conto non è collegato
+let cashFileMovs=[];       // movimenti da file [{id,data,tipo,importo,ritenuta,note}]
+let cashFirstYear=null;    // primo anno di AirTM: i movimenti da file arrivano fino al 31/12 dell'anno prima
+let cashPending=null;      // file letto e controllato, in attesa di conferma
+const CASH_TIPI=['versamento','prelievo','interesse'];
+const cashCutoff=()=>cashFirstYear?`${cashFirstYear}-01-01`:null;   // primo giorno coperto da AirTM
+const fmtDay=iso=>iso?`${iso.slice(8,10)}/${iso.slice(5,7)}/${iso.slice(0,4)}`:'';
+const escH=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+// variazione del saldo di un movimento: versamento +, prelievo −, interesse + netto (lordo − ritenuta)
+const cashDelta=m=>m.tipo==='versamento'?+m.importo:m.tipo==='prelievo'?-m.importo:(+m.importo)-(+m.ritenuta||0);
+const r2=n=>Math.round(n*100)/100;
+function cashBalance(movs){ return r2(movs.reduce((s,m)=>s+cashDelta(m),0)); }
+
+/* ── lettura del file: righe (prima riga = intestazione) → movimenti ed errori, regole pure ── */
+const normH=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+function cashParseDate(v){
+  if(Object.prototype.toString.call(v)==="[object Date]"&&!isNaN(v)) return `${v.getFullYear()}-${String(v.getMonth()+1).padStart(2,'0')}-${String(v.getDate()).padStart(2,'0')}`;
+  if(typeof v==='number'&&v>20000&&v<80000){ const d=new Date(Date.UTC(1899,11,30)+v*864e5); return d.toISOString().slice(0,10); } // numero di serie di Excel
+  const s=String(v??'').trim();
+  let m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  let y,mo,d;
+  if(m){ y=+m[1]; mo=+m[2]; d=+m[3]; }
+  else if((m=s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2}|\d{4})$/))){ d=+m[1]; mo=+m[2]; y=+m[3]; if(y<100) y+=2000; }
+  else return null;
+  const dt=new Date(Date.UTC(y,mo-1,d));
+  if(dt.getUTCFullYear()!==y||dt.getUTCMonth()!==mo-1||dt.getUTCDate()!==d) return null;
+  return dt.toISOString().slice(0,10);
+}
+function cashParseAmount(v){
+  if(typeof v==='number') return isFinite(v)?v:NaN;
+  let s=String(v??'').replace(/€/g,'').replace(/\s/g,'');
+  if(s==='') return null;
+  if(s.includes(',')) s=s.replace(/\./g,'').replace(',','.');   // formato italiano: 1.234,56
+  const n=Number(s);
+  return isFinite(n)?n:NaN;
+}
+function cashParseTipo(v){
+  const t=normH(v);
+  if(t.startsWith('versament')) return 'versamento';
+  if(t.startsWith('preliev')) return 'prelievo';
+  if(t.startsWith('interess')) return 'interesse';
+  return null;
+}
+// rows: array di array (prima riga = intestazione); cutoff: primo giorno da AirTM (le date vanno prima)
+function cashParseRows(rows,cutoff){
+  const errors=[], movs=[];
+  const head=(rows[0]||[]).map(normH);
+  const col=name=>head.findIndex(h=>h===name);
+  const ix={data:col('data'),tipo:col('tipo'),importo:col('importo'),ritenuta:col('ritenuta'),note:col('note')};
+  const missing=['data','tipo','importo'].filter(k=>ix[k]<0);
+  if(missing.length) return {movs,errors:[`Intestazione: mancano le colonne ${missing.map(k=>k[0].toUpperCase()+k.slice(1)).join(', ')} (servono Data, Tipo, Importo, Ritenuta, Note).`]};
+  rows.slice(1).forEach((r,i)=>{
+    const n=i+2, cell=k=>ix[k]<0?'':r[ix[k]];
+    if(!r||r.every(c=>String(c??'').trim()==='')) return;          // riga vuota
+    const data=cashParseDate(cell('data')), tipo=cashParseTipo(cell('tipo'));
+    const importo=cashParseAmount(cell('importo')), rit=cashParseAmount(cell('ritenuta'));
+    const err=[];
+    if(!data) err.push('data non valida (usa GG/MM/AAAA)');
+    else if(cutoff&&data>=cutoff) err.push(`dal ${fmtDay(cutoff)} i movimenti arrivano da AirTM`);
+    if(!tipo) err.push('tipo non valido (Versamento, Prelievo o Interesse)');
+    if(importo===null||isNaN(importo)||importo<=0) err.push('importo mancante o non positivo');
+    if(rit!==null&&(isNaN(rit)||rit<0)) err.push('ritenuta non valida');
+    else if(rit&&tipo&&tipo!=='interesse') err.push('la ritenuta va solo sugli interessi');
+    else if(rit&&importo>0&&rit>importo) err.push('ritenuta maggiore dell\'importo lordo');
+    if(err.length){ errors.push(`Riga ${n}: ${err.join('; ')}.`); return; }
+    movs.push({data,tipo,importo:r2(importo),ritenuta:r2(rit||0),note:String(cell('note')??'').trim()||null});
+  });
+  if(!movs.length&&!errors.length) errors.push('Il file non contiene movimenti.');
+  movs.sort((a,b)=>a.data.localeCompare(b.data));
+  return {movs,errors};
+}
+// testo CSV (separatore ; o ,, campi tra virgolette) → righe
+function cashCsvRows(text){
+  text=text.replace(/^\uFEFF/,'');
+  const first=text.split(/\r?\n/)[0]||'';
+  const sep=(first.match(/;/g)||[]).length>=(first.match(/,/g)||[]).length?';':',';
+  const rows=[]; let row=[], f='', q=false;
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(q){ if(c==='"'){ if(text[i+1]==='"'){f+='"';i++;} else q=false; } else f+=c; }
+    else if(c==='"') q=true;
+    else if(c===sep){ row.push(f); f=''; }
+    else if(c==='\n'||c==='\r'){ if(c==='\r'&&text[i+1]==='\n') i++; row.push(f); rows.push(row); row=[]; f=''; }
+    else f+=c;
+  }
+  if(f!==''||row.length){ row.push(f); rows.push(row); }
+  return rows;
+}
+function cashLoadXlsx(){
+  if(window.XLSX) return Promise.resolve(window.XLSX);
+  return new Promise((ok,ko)=>{
+    const s=document.createElement('script');
+    s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+    s.onload=()=>ok(window.XLSX); s.onerror=()=>ko(new Error('libreria per i file Excel non caricata (rete?)'));
+    document.head.appendChild(s);
+  });
+}
+
+/* ── dati da Supabase ── */
+async function cashLoad(){
+  try{
+    const acc=await sbQ(`cash_accounts?user_id=eq.${SB_UID}&order=created_at.asc&limit=1`);
+    cashAcc=acc[0]||null;
+    cashFileMovs=cashAcc?await sbAll(`cash_movements?user_id=eq.${SB_UID}&cash_account_id=eq.${cashAcc.id}&select=id,data,tipo,importo,ritenuta,note&order=data.asc,created_at.asc`):[];
+    cashFileMovs=cashFileMovs.map(m=>({...m,importo:+m.importo,ritenuta:+m.ritenuta||0}));
+    const y=await sbQ(`years?user_id=eq.${SB_UID}&select=year&order=year.asc&limit=1`);
+    cashFirstYear=y[0]?+y[0].year:null;
+    return true;
+  }catch(e){
+    console.warn('liquidità',e);
+    return String(e.message||e);
+  }
+}
+
+/* ── pagina ── */
+async function cashRender(){
+  const box=document.getElementById('cash-account-box');
+  if(!box) return;
+  const ok=await cashLoad();
+  if(ok!==true){
+    box.innerHTML=`<div style="color:var(--red);font-size:12px;">Liquidità non disponibile: ${escH(ok.slice(0,200))}. Esiste la tabella cash_accounts su Supabase?</div>`;
+    return;
+  }
+  if(!cashAcc){
+    let accs=[];
+    try{ accs=await sbQ(`accounts?user_id=eq.${SB_UID}&type=eq.patrimoniale&active=eq.true&select=id,name,grp&order=sort_order.asc,name.asc`); }
+    catch(e){ box.innerHTML=`<div style="color:var(--red);font-size:12px;">Conti di AirTM non letti: ${escH(String(e.message||e).slice(0,200))}</div>`; return; }
+    const opts=accs.map(a=>`<option value="${a.id}">${escH(a.name)}</option>`).join('');
+    box.innerHTML=`<div class="fg">
+        <div class="fgroup"><label class="fl" for="cash-acc">Conto di AirTM</label><select id="cash-acc" onchange="cashSuggestName()"><option value="">— scegli il conto —</option>${opts}</select></div>
+        <div class="fgroup"><label class="fl" for="cash-nome">Nome della posizione</label><input type="text" id="cash-nome" placeholder="es. Liquidità Trade Republic"></div>
+        <div class="fgroup"><label class="fl" for="cash-dos">Dossier</label><input type="text" id="cash-dos" value="Trade Republic"></div>
+      </div>
+      <div class="fa"><button class="btn" onclick="cashLink()">Collega il conto</button></div>`;
+    document.getElementById('cash-file-card').style.display='none';
+    document.getElementById('cash-list-card').style.display='none';
+    return;
+  }
+  let accName='?';
+  try{ const a=await sbQ(`accounts?id=eq.${cashAcc.account_id}&select=name`); accName=a[0]?.name||'?'; }catch(e){}
+  const d=dos.find(x=>String(x.id)===String(cashAcc.dossier_id));
+  box.innerHTML=`<div style="display:flex;gap:28px;flex-wrap:wrap;font-size:13px;">
+      <div><div class="fl">Conto di AirTM</div><div>${escH(accName)}</div></div>
+      <div><div class="fl">Posizione in Eureka</div><div>${escH(cashAcc.nome)}</div></div>
+      <div><div class="fl">Dossier</div><div>${d?`<span class="chip-dot" style="display:inline-block;background:${d.colore};margin-right:6px;"></span>${escH(d.nome)}`:'—'}</div></div>
+      <div><div class="fl">Da file</div><div>${cashCutoff()?'fino al '+fmtDay(addDays(cashCutoff(),-1)):'—'}</div></div>
+    </div>`;
+  document.getElementById('cash-file-card').style.display='';
+  document.getElementById('cash-file-title').textContent=cashCutoff()?`Movimenti fino al ${fmtDay(addDays(cashCutoff(),-1))}`:'Movimenti da file';
+  cashRenderPreview();
+  cashRenderList();
+}
+function cashSuggestName(){
+  const sel=document.getElementById('cash-acc'), nome=document.getElementById('cash-nome');
+  const t=sel.options[sel.selectedIndex]?.text;
+  if(sel.value&&nome&&!nome.value.trim()) nome.value='Liquidità '+t;
+}
+async function cashLink(){
+  const account_id=document.getElementById('cash-acc').value;
+  const nome=document.getElementById('cash-nome').value.trim();
+  const dosNome=document.getElementById('cash-dos').value.trim();
+  if(!account_id){ toast('Scegli il conto di AirTM',true); return; }
+  if(!nome){ toast('Scrivi il nome della posizione',true); return; }
+  if(!dosNome){ toast('Scrivi il nome del dossier',true); return; }
+  try{
+    // dossier: quello con lo stesso nome se c'è, altrimenti nuovo
+    let d=dos.find(x=>x.nome.trim().toLowerCase()===dosNome.toLowerCase());
+    if(!d){
+      const res=await sbQ('dossier',{method:'POST',body:JSON.stringify({nome:dosNome,colore:'#338ced',user_id:SB_UID}),prefer:'return=representation'});
+      const c=Array.isArray(res)?res[0]:res;
+      d={id:c.id,nome:c.nome,colore:c.colore}; dos.push(d); saveDos(); fillDossierSelects(); buildFilterChips();
+    }
+    await sbQ('cash_accounts',{method:'POST',body:JSON.stringify({account_id,nome,dossier_id:d.id,user_id:SB_UID}),prefer:'return=minimal'});
+    toast('Conto collegato ✓');
+    cashRender();
+  }catch(e){ toast('Collegamento non riuscito: '+String(e.message||e).slice(0,160),true); }
+}
+
+/* ── file di esempio ── */
+function cashDownloadExample(){
+  const y=cashFirstYear?cashFirstYear-1:new Date().getFullYear()-1;
+  const csv='\uFEFF'+[
+    'Data;Tipo;Importo;Ritenuta;Note',
+    `15/01/${y};Versamento;2000,00;;stipendio`,
+    `01/02/${y};Interesse;6,85;1,78;interessi di gennaio (lordo e ritenuta)`,
+    `10/02/${y};Prelievo;500,00;;giroconto a Fineco`,
+    `20/02/${y};Prelievo;35,90;;spesa con la carta`
+  ].join('\r\n')+'\r\n';
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  a.download='liquidita-esempio.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+
+/* ── caricamento: lettura, anteprima, conferma ── */
+async function cashReadFile(file){
+  if(!file) return;
+  try{
+    let rows;
+    if(/\.csv$/i.test(file.name)) rows=cashCsvRows(await file.text());
+    else{
+      const XLSX=await cashLoadXlsx();
+      const wb=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:true});
+      rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:''});
+    }
+    cashPending={name:file.name,...cashParseRows(rows,cashCutoff())};
+  }catch(e){
+    cashPending={name:file.name,movs:[],errors:['File non letto: '+(e.message||e)]};
+  }
+  cashRenderPreview();
+}
+function cashRenderPreview(){
+  const box=document.getElementById('cash-preview');
+  if(!box) return;
+  if(!cashPending){ box.innerHTML=''; return; }
+  const {name,movs,errors}=cashPending;
+  const tot=t=>movs.filter(m=>m.tipo===t);
+  const sum=(l,f='importo')=>r2(l.reduce((s,m)=>s+(+m[f]||0),0));
+  const v=tot('versamento'), p=tot('prelievo'), i=tot('interesse');
+  const replace=cashFileMovs.length?` Sostituisce i ${cashFileMovs.length} movimenti caricati prima.`:'';
+  box.innerHTML=`<div style="border-top:1px solid var(--border);padding-top:12px;font-size:13px;">
+      <div style="margin-bottom:8px;"><b>${escH(name)}</b>: ${movs.length} movimenti letti${errors.length?`, <span style="color:var(--red);">${errors.length} righe con errori</span>`:''}.</div>
+      ${movs.length?`<div style="display:flex;gap:24px;flex-wrap:wrap;color:var(--text2);margin-bottom:8px;">
+        <span>Versamenti: ${v.length} · ${E(sum(v))}</span>
+        <span>Prelievi: ${p.length} · ${E(sum(p))}</span>
+        <span>Interessi: ${i.length} · lordi ${E(sum(i))}, ritenute ${E(sum(i,'ritenuta'))}</span>
+        <span>Periodo: ${fmtDay(movs[0].data)} – ${fmtDay(movs.at(-1).data)}</span>
+        <span style="color:var(--text);">Saldo finale: <b>${E(cashBalance(movs))}</b></span>
+      </div>`:''}
+      ${errors.length?`<ul style="color:var(--red);font-size:12px;margin:0 0 10px 18px;">${errors.slice(0,30).map(e=>`<li>${escH(e)}</li>`).join('')}${errors.length>30?`<li>…e altri ${errors.length-30}</li>`:''}</ul>
+        <div style="font-size:12px;color:var(--text2);margin-bottom:8px;">Correggi il file e caricalo di nuovo: si carica solo un file senza errori.</div>`:''}
+      <div style="display:flex;gap:8px;">
+        ${!errors.length&&movs.length?`<button class="btn" onclick="cashSaveFile()">Carica ${movs.length} movimenti</button>`:''}
+        <button class="btn-ghost" onclick="cashPending=null;cashRenderPreview()">Annulla</button>
+      </div>
+      ${!errors.length&&movs.length&&replace?`<div style="font-size:12px;color:var(--text2);margin-top:6px;">${replace.trim()}</div>`:''}
+    </div>`;
+}
+// prima inserisce i nuovi, poi elimina i vecchi: se qualcosa va storto i dati di prima restano
+async function cashSaveFile(){
+  if(!cashPending||cashPending.errors.length||!cashAcc) return;
+  const old=cashFileMovs.map(m=>m.id);
+  const rows=cashPending.movs.map(m=>({...m,cash_account_id:cashAcc.id,user_id:SB_UID}));
+  try{
+    for(let i=0;i<rows.length;i+=500)
+      await sbQ('cash_movements',{method:'POST',body:JSON.stringify(rows.slice(i,i+500)),prefer:'return=minimal'});
+  }catch(e){ toast('Caricamento non riuscito, nessun movimento cambiato: '+String(e.message||e).slice(0,140),true); return; }
+  try{
+    for(let i=0;i<old.length;i+=100)
+      await sbQ(`cash_movements?user_id=eq.${SB_UID}&id=in.(${old.slice(i,i+100).join(',')})`,{method:'DELETE'});
+  }catch(e){ toast('Movimenti nuovi caricati, ma i vecchi non sono stati eliminati: ricarica la pagina e controlla. '+String(e.message||e).slice(0,100),true); }
+  toast(`${rows.length} movimenti caricati ✓`);
+  cashPending=null;
+  cashRender();
+}
+
+/* ── elenco dei movimenti con il saldo, dal più recente ── */
+function cashRenderList(){
+  const card=document.getElementById('cash-list-card'), tb=document.getElementById('tb-cash');
+  if(!card||!tb) return;
+  const movs=[...cashFileMovs].sort((a,b)=>a.data.localeCompare(b.data));
+  card.style.display=movs.length?'':'none';
+  if(!movs.length) return;
+  let s=0;
+  const rows=movs.map(m=>{ s=r2(s+cashDelta(m)); return {...m,saldo:s}; }).reverse();
+  const lab={versamento:'Versamento',prelievo:'Prelievo',interesse:'Interesse'};
+  document.getElementById('cash-list-sum').textContent=`${movs.length} movimenti · saldo finale ${E(s)}`;
+  tb.innerHTML=rows.map(m=>`<tr>
+      <td>${fmtDay(m.data)}</td><td>${lab[m.tipo]}</td>
+      <td style="text-align:right;">${m.tipo!=='prelievo'?E(m.importo):''}</td>
+      <td style="text-align:right;">${m.tipo==='prelievo'?E(m.importo):''}</td>
+      <td style="text-align:right;">${m.ritenuta?E(m.ritenuta):''}</td>
+      <td style="text-align:right;${m.saldo<0?'color:var(--red);':''}">${E(m.saldo)}</td>
+      <td style="color:var(--text2);">${escH(m.note||'')}</td></tr>`).join('');
+}
 
 /* ══════════════════════════════════════════
    ANDAMENTO DEL DOSSIER (Dashboard desktop)
