@@ -3143,7 +3143,9 @@ function updMetrics(){
   const fAcq=acq.filter(a=>filterKey(a.isin||a.titolo));
   const fVen=ven.filter(v=>filterKey(v.isin||v.titolo));
   const fCed=ced.filter(c=>filterKey(c.isin||c.titolo)&&!c.provvisoria);
-  const fCos=cos;
+  // costi di gestione con la stessa regola del Net Return: del dossier scelto, e nessuno se si filtra
+  // per tipo o settore (non sono legati a un titolo). Prima entravano tutti, anche filtrando la liquidità.
+  const fCos=(fType==='all'&&fSector==='all')?cos.filter(k=>fDossier==='all'||String(k.dossier_id)===String(fDossier)):[];
 
   // Net Liquidation Value — aggiornato da updDashKPI, non qui
 
