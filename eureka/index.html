@@ -1265,7 +1265,10 @@ let portPrices=DB.get('portPrices',{});
 if(Array.isArray(portPrices)) portPrices={}; // migrazione da vecchio formato
 // ordine personalizzato posizioni aperte: array di chiavi [isinOrTitolo]
 let portOrder=DB.get('portOrder',[]);
-function save(){DB.set('acquisti',acq);DB.set('cedole',ced);DB.set('vendite',ven);DB.set('costi',cos);DB.set('anagrafica',ana);DB.set('portPrices',portPrices);}
+// righe vere: senza i movimenti sintetici della liquidità (_cash), che vivono solo in memoria
+function realRows(a){ return a.filter(r=>!r._cash); }
+function realPrices(){ return Object.fromEntries(Object.entries(portPrices).filter(([k,v])=>!v?._cash)); }
+function save(){DB.set('acquisti',realRows(acq));DB.set('cedole',realRows(ced));DB.set('vendite',realRows(ven));DB.set('costi',cos);DB.set('anagrafica',ana);DB.set('portPrices',realPrices());}
 
 function updPortPrice(key,field,val){
   if(!portPrices[key]||typeof portPrices[key]!=='object'||Array.isArray(portPrices[key])){
@@ -1274,7 +1277,7 @@ function updPortPrice(key,field,val){
   // conserva il valore stringa vuota se l'utente cancella, altrimenti numero
   portPrices[key][field] = (val===''||val===null||val===undefined) ? '' : parseFloat(val);
   if(field==='prez' && val!=='') portPrices[key].updatedAt=new Date().toISOString();
-  DB.set('portPrices',portPrices);
+  DB.set('portPrices',realPrices());
   recalcPortRow(key);
   updDashKPI();
 }
@@ -1353,7 +1356,7 @@ function buildFilterChips(){
 
   const typeDiv=document.getElementById('type-chips');
   if(typeDiv){
-    const tipiOrdine=['ETF','Stock','Bond','Fund','Altro'];
+    const tipiOrdine=['ETF','Stock','Bond','Fund',CASH_TIPO,'Altro'];
     const visibili=tipiOrdine.filter(t=>tipiPresenti.has(t));
     typeDiv.innerHTML=
       `<button class="filter-chip${fType==='all'?' on':''}" data-ftype="all" onclick="setFilter('type','all')"><span class="chip-dot"></span>Tutti</button>`+
@@ -1434,7 +1437,7 @@ function rendDossier(){
 }
 
 function countDossierMovimenti(id){
-  return [acq,ced,ven,cos].flat().filter(r=>r.dossier_id==id).length;
+  return [acq,ced,ven,cos].flat().filter(r=>!r._cash&&r.dossier_id==id).length;
 }
 
 async function addDossier(){
@@ -1456,6 +1459,7 @@ async function addDossier(){
 
 function delDossier(id){
   if(dos.length<=1){toast('Non puoi eliminare l\'unico dossier',true);return;}
+  if(cashAcc&&String(cashAcc.dossier_id)===String(id)){toast('Questo dossier contiene la liquidità collegata ad AirTM: non si può eliminare.',true);return;}
   const hasMovimenti=countDossierMovimenti(id)>0;
   if(hasMovimenti){toast('Questo dossier ha movimenti assegnati. Riassegnali prima di eliminarlo.',true);return;}
   dos=dos.filter(d=>d.id!==id);
@@ -1514,9 +1518,9 @@ function openSpostaMovimenti(){
   if(!dos.length){toast('Nessun dossier disponibile',true);return;}
 
   const allMov=[
-    ...acq.map(r=>({...r,_tipo:'acquisto'})),
-    ...ced.map(r=>({...r,_tipo:'cedola'})),
-    ...ven.map(r=>({...r,_tipo:'vendita'})),
+    ...realRows(acq).map(r=>({...r,_tipo:'acquisto'})),
+    ...realRows(ced).map(r=>({...r,_tipo:'cedola'})),
+    ...realRows(ven).map(r=>({...r,_tipo:'vendita'})),
     ...cos.map(r=>({...r,_tipo:'costo'})),
   ].sort((a,b)=>a.data<b.data?1:-1);
 
@@ -1724,7 +1728,7 @@ function calcPLContabilePerVendita(){
   return out;
 }
 function fillSelects(){
-  const tit=[...new Map(acq.map(a=>[a.isin||a.titolo,{t:a.titolo,i:a.isin||a.titolo}])).values()];
+  const tit=[...new Map(realRows(acq).map(a=>[a.isin||a.titolo,{t:a.titolo,i:a.isin||a.titolo}])).values()];
   ['c-tit','v-tit'].forEach(id=>{
     const s=document.getElementById(id);if(!s)return;
     s.innerHTML='<option value="">— seleziona —</option>'+tit.map(t=>`<option value="${t.i}">${t.t}${t.i&&t.i!==t.t?' ('+t.i+')':''}</option>`).join('');
@@ -1964,12 +1968,12 @@ function rendAcq(){
   // aggiorna opzioni dropdown con tutti i titoli unici
   if(sel){
     const cur=sel.value;
-    const titoli=[...new Set(acq.map(a=>a.titolo).filter(Boolean))].sort();
+    const titoli=[...new Set(realRows(acq).map(a=>a.titolo).filter(Boolean))].sort();
     sel.innerHTML='<option value="">— tutti —</option>'+titoli.map(t=>`<option value="${t}"${t===cur?' selected':''}>${t}</option>`).join('');
   }
 
   const filtro=sel?sel.value:'';
-  const dati=filtro?acq.filter(a=>a.titolo===filtro):acq;
+  const dati=filtro?realRows(acq).filter(a=>a.titolo===filtro):realRows(acq);
 
   if(!dati.length){
     tb.innerHTML=`<tr><td colspan="12" class="empty">${filtro?'Nessun acquisto per "'+filtro+'"':'Nessun acquisto registrato'}</td></tr>`;
@@ -2123,8 +2127,9 @@ function getCedDisplay(c){
 
 function rendCed(){
   const tb=document.getElementById('tb-ced');
-  if(!ced.length){tb.innerHTML='<tr><td colspan="10" class="empty">Nessuna cedola registrata</td></tr>';return;}
-  tb.innerHTML=ced.slice().reverse().map(c=>{
+  const cedR=realRows(ced);
+  if(!cedR.length){tb.innerHTML='<tr><td colspan="10" class="empty">Nessuna cedola registrata</td></tr>';return;}
+  tb.innerHTML=cedR.slice().reverse().map(c=>{
     const isProv=c.provvisoria;
     const d=getCedDisplay(c);
     const rowStyle=isProv?'background:rgba(47,213,155,0.06);':'';
@@ -2148,10 +2153,10 @@ function rendCed(){
   }).join('');
 
   // Riga totale (solo Lordo, Commissioni, Tasse e Netto)
-  const totLordo = ced.reduce((s,c)=>s+(getCedDisplay(c).lordo||0),0);
-  const totComm  = ced.reduce((s,c)=>s+(+c.comm||0),0);
-  const totTax   = ced.reduce((s,c)=>s+(getCedDisplay(c).tax||0),0);
-  const totNetto = ced.reduce((s,c)=>s+(getCedDisplay(c).netto||0),0);
+  const totLordo = cedR.reduce((s,c)=>s+(getCedDisplay(c).lordo||0),0);
+  const totComm  = cedR.reduce((s,c)=>s+(+c.comm||0),0);
+  const totTax   = cedR.reduce((s,c)=>s+(getCedDisplay(c).tax||0),0);
+  const totNetto = cedR.reduce((s,c)=>s+(getCedDisplay(c).netto||0),0);
   const totRow=document.createElement('tr');
   totRow.style.cssText='background:var(--bg3);border-top:2px solid var(--border2);';
   totRow.innerHTML=`
@@ -2284,12 +2289,12 @@ function rendVen(){
   // aggiorna opzioni dropdown
   if(sel){
     const cur=sel.value;
-    const titoli=[...new Set(ven.map(v=>v.titolo).filter(Boolean))].sort();
+    const titoli=[...new Set(realRows(ven).map(v=>v.titolo).filter(Boolean))].sort();
     sel.innerHTML='<option value="">— tutti —</option>'+titoli.map(t=>`<option value="${t}"${t===cur?' selected':''}>${t}</option>`).join('');
   }
 
   const filtro=sel?sel.value:'';
-  const dati=filtro?ven.filter(v=>v.titolo===filtro):ven;
+  const dati=filtro?realRows(ven).filter(v=>v.titolo===filtro):realRows(ven);
 
   if(!dati.length){
     tb.innerHTML=`<tr><td colspan="10" class="empty">${filtro?'Nessuna vendita per "'+filtro+'"':'Nessuna vendita registrata'}</td></tr>`;
@@ -2746,7 +2751,7 @@ function saveEditAcq(id){
 /* -- CEDOLA -- */
 function editCed(id){
   const c=ced.find(x=>x.id===id);if(!c)return;
-  const titOpts=[{v:'',l:'— seleziona —'},...[...new Map(acq.map(a=>[a.isin||a.titolo,{v:a.isin||a.titolo,l:a.titolo+(a.isin?' ('+a.isin+')':'')}])).values()]];
+  const titOpts=[{v:'',l:'— seleziona —'},...[...new Map(realRows(acq).map(a=>[a.isin||a.titolo,{v:a.isin||a.titolo,l:a.titolo+(a.isin?' ('+a.isin+')':'')}])).values()]];
   const body=`<div class="fg">
     ${fg('data','Data stacco','date',c.data)}
     ${fg('dpag','Data pagamento','date',c.dpag||'')}
@@ -3363,7 +3368,7 @@ function updDashKPI(){
     if(prez===null)return;
     anyPrice=true;
     nPosConPrezzo++;
-    const comm=getGlobalComm();
+    const comm=pp._cash?0:getGlobalComm();  // la liquidità non si vende
     const ctv=prez*p.qty;
     const pl=ctv-p.costoFiscale-comm;
     const tax=pl*0.26;
@@ -3691,18 +3696,19 @@ function updDash(){
 
   // Vendite
   const tbv=document.getElementById('tb-ven-r');
-  tbv.innerHTML=!filteredVen.length?'<tr><td colspan="9" class="empty">Nessuna vendita'+(isFiltered?' per il filtro selezionato':'')+'</td></tr>':
-    filteredVen.slice().reverse().map(v=>`<tr>
+  const venR=realRows(filteredVen);   // i prelievi dalla liquidità non sono vendite
+  tbv.innerHTML=!venR.length?'<tr><td colspan="9" class="empty">Nessuna vendita'+(isFiltered?' per il filtro selezionato':'')+'</td></tr>':
+    venR.slice().reverse().map(v=>`<tr>
       <td class="muted">${v.data}</td><td class="td-n">${v.titolo}</td>
       <td>${tipoBadge(v.tipo)}</td>
       <td>${N(v.qty,0)}</td><td class="muted">${E(v.pmc,4)}</td><td>${E(v.prez,4)}</td>
       <td class="${v.pl>=0?'pos':'neg'}">${E(v.pl)}</td>
       <td class="neg">${E(v.tax)}</td><td class="${v.net>=0?'pos':'neg'}">${E(v.net)}</td>
     </tr>`).join('');
-  if(filteredVen.length){
-    const totPlV=filteredVen.reduce((s,v)=>s+(+v.pl||0),0);
-    const totTaxV=filteredVen.reduce((s,v)=>s+(+v.tax||0),0);
-    const totNetV=filteredVen.reduce((s,v)=>s+(+v.net||0),0);
+  if(venR.length){
+    const totPlV=venR.reduce((s,v)=>s+(+v.pl||0),0);
+    const totTaxV=venR.reduce((s,v)=>s+(+v.tax||0),0);
+    const totNetV=venR.reduce((s,v)=>s+(+v.net||0),0);
     const totRowV=document.createElement('tr');
     totRowV.style.cssText='background:var(--bg3);border-top:2px solid var(--border2);';
     totRowV.innerHTML=`
@@ -3717,7 +3723,7 @@ function updDash(){
 
   // Cedole storico: mostra tutte (incluse provvisorie) ma i totali usano solo quelle confermate
   const tbc=document.getElementById('tb-ced-r');
-  const allCedFilt=ced.filter(c=>filterKey(c.isin||c.titolo));
+  const allCedFilt=ced.filter(c=>!c._cash&&filterKey(c.isin||c.titolo));
   tbc.innerHTML=!allCedFilt.length?'<tr><td colspan="4" class="empty">Nessuna cedola'+(isFiltered?' per il filtro selezionato':'')+'</td></tr>':
     allCedFilt.slice().reverse().map(c=>{
       const isProv=c.provvisoria;
@@ -3915,7 +3921,7 @@ function onPortDragEnd(e){
 
 /* ── BACKUP / RESTORE ── */
 function openExportModal(){
-  const total=acq.length+ced.length+ven.length+cos.length;
+  const total=realRows(acq).length+realRows(ced).length+realRows(ven).length+cos.length;
   document.getElementById('export-title').innerHTML='Esporta <em style="font-style:italic;color:var(--gold)">Backup</em>';
   document.getElementById('export-sub').textContent='// scarica un backup completo di anagrafica e movimenti in formato JSON';
   document.getElementById('export-info').innerHTML=
@@ -3933,7 +3939,7 @@ function doExport(){
   const dt=new Date().toISOString().slice(0,10);
   const payload={
     _meta:{version:'2.5',exportedAt:new Date().toISOString(),app:'Eureka',type:'backup'},
-    anagrafica:ana,acquisti:acq,cedole:ced,vendite:ven,costi:cos
+    anagrafica:ana,acquisti:realRows(acq),cedole:realRows(ced),vendite:realRows(ven),costi:cos
   };
   const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
   const url=URL.createObjectURL(blob);
@@ -4031,6 +4037,7 @@ function doImport(){
     ced=_importPayload.cedole||[];
     ven=_importPayload.vendite||[];
     cos=_importPayload.costi||[];
+    cashSynth();   // la liquidità non è nel file: si rimette in memoria
     save();rendAcq();rendCed();rendVen();rendCos();
     buildFilterChips();updDash();updMinus();
   }
@@ -4047,7 +4054,7 @@ async function cloudPushAll(){
   if(!SB_TOKEN||!SB_UID){ toast('Non connesso: dati solo in locale',true); return; }
   toast('Sincronizzazione cloud in corso…');
   try{
-    const sets=[['anagrafica',ana],['acquisti',acq],['cedole',ced],['vendite',ven],['costi',cos]];
+    const sets=[['anagrafica',ana],['acquisti',realRows(acq)],['cedole',realRows(ced)],['vendite',realRows(ven)],['costi',cos]];
     for(const [table, arr] of sets){
       const old=(await sbQ(`${table}?user_id=eq.${SB_UID}&select=id`)).map(r=>r.id);
       if(arr.length){
@@ -4347,7 +4354,7 @@ async function fetchPricesFromFinnhub(){
         portPrices[key].change=change;
         portPrices[key].changePct=changePct;
         portPrices[key].updatedAt=new Date().toISOString();
-        DB.set('portPrices',portPrices);
+        DB.set('portPrices',realPrices());
         await cSavePrice(key,price);
         ok++;
       } else {
@@ -4720,11 +4727,39 @@ function cashContinuity(){
   return {fileEnd,opening:cashOpening,diff:r2(cashOpening-fileEnd)};
 }
 
+/* ── la liquidità come posizione: movimenti sintetici (_cash) solo in memoria, mai salvati né mostrati
+   nelle schede Acquisti, Vendite, Cedole. Prezzo sempre 1 €, quantità = saldo:
+   versamento = acquisto a 1 €; prelievo = vendita a 1 € senza plusvalenza né imposte;
+   interesse = cedola lorda con la ritenuta, più il reinvestimento del netto (acquisto a 1 €). ── */
+const CASH_TIPO='Liquidità';
+let cashKey=null;          // chiave della posizione (il nome), null se nessun conto è collegato
+function cashSynth(){
+  acq=acq.filter(r=>!r._cash); ven=ven.filter(r=>!r._cash); ced=ced.filter(r=>!r._cash);
+  Object.keys(portPrices).forEach(k=>{ if(portPrices[k]?._cash) delete portPrices[k]; });
+  cashKey=null;
+  if(!cashAcc) return;
+  const titolo=cashAcc.nome||'Liquidità';
+  const base={titolo,isin:'',ticker:'',tipo:CASH_TIPO,settore:'',dossier_id:cashAcc.dossier_id,_cash:true};
+  cashAllMovs().forEach((m,i)=>{
+    const imp=+m.importo;
+    if(m.tipo==='versamento') acq.push({...base,id:'cash-a-'+i,data:m.data,prezzo:1,qty:imp,tobin:0,comm:0});
+    else if(m.tipo==='prelievo') ven.push({...base,id:'cash-v-'+i,data:m.data,qty:imp,prez:1,comm:0,pmc:1,pl:0,mc:0,tax:0,net:imp});
+    else{
+      const rit=+m.ritenuta||0, netto=r2(imp-rit);
+      ced.push({...base,id:'cash-c-'+i,data:m.data,dpag:m.data,unit:imp,qty:1,lordo:imp,comm:0,tax:rit,netto,provvisoria:false});
+      if(netto>0) acq.push({...base,id:'cash-r-'+i,data:m.data,prezzo:1,qty:netto,tobin:0,comm:0});
+    }
+  });
+  cashKey=titolo;
+  portPrices[titolo]={prez:1,updatedAt:null,_cash:true};
+}
+
 /* ── pagina ── */
 async function cashRender(){
   const box=document.getElementById('cash-account-box');
   if(!box) return;
   const ok=await cashLoad();
+  if(ok===true){ cashSynth(); updDash(); }
   if(ok!==true){
     box.innerHTML=`<div style="color:var(--red);font-size:12px;">Liquidità non disponibile: ${escH(ok.slice(0,200))}. Esiste la tabella cash_accounts su Supabase?</div>`;
     return;
@@ -5042,6 +5077,9 @@ function histSeries(from=null){
   const dates=new Set([start,today]);
   keys.forEach(k=>(portHist[k]||[]).forEach(([d])=>{ if(d>=start&&d<=today) dates.add(d); }));
   myAcq.forEach(a=>{ if(a.data>=start) dates.add(a.data); }); myVen.forEach(v=>{ if(v.data>=start&&v.data<=today) dates.add(v.data); });
+  // anche il giorno prima di ogni movimento: senza prezzi in mezzo (la liquidità) il valore resta fermo
+  // fino al movimento, invece di scendere o salire in diagonale mentre il capitale cambia a gradino
+  [...myAcq,...myVen].forEach(r=>{ const p=addDays(r.data,-1); if(p>start&&r.data<=today) dates.add(p); });
   const list=[...dates].sort();
   const noHist=new Set();
   const pts=list.map(d=>{
@@ -5056,7 +5094,8 @@ function histSeries(from=null){
       if(p.qty<=0) continue;
       cap+=p.costo;
       let prez=null;
-      if(d===today&&portPrices[k]?.prez>0) prez=+portPrices[k].prez;
+      if(k===cashKey) prez=1;
+      else if(d===today&&portPrices[k]?.prez>0) prez=+portPrices[k].prez;
       else{ const s=portHist[k]||[]; for(let i=s.length-1;i>=0;i--){ if(s[i][0]<=d){prez=s[i][1];break;} } }
       if(prez===null){ prez=p.costo/p.qty; noHist.add(k); }   // senza storico: al costo di carico
       val+=p.qty*prez;
@@ -5209,6 +5248,7 @@ document.addEventListener('DOMContentLoaded',async()=>{
   if(await airtmSession()){
     try{ await cloudPull(); }catch(e){ toast('Dati non caricati: '+(e.message||e), true); }
     await loadPortHist();
+    if(await cashLoad()===true) cashSynth();
     initApp();showAppShell();startAutoRefresh();
     drawHistChart();
     ensureHistory();   // in sottofondo: le settimane che mancano, poi ridisegna
