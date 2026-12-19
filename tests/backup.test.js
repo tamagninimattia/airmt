@@ -59,3 +59,20 @@ test('backup: tabelle di Eureka senza id e con i dossier ricollegati per nome', 
   eq(acq.map((r) => r.dossier_id), [2, null, null], 'dossier tradotto, sconosciuto = null');
   eq(B.restoreRows(b, 'dossier', 'me').map((r) => r.nome), ['Principale', 'Pensione']);
 });
+
+test('backup: liquidità di Eureka con gli id conservati, conto di AirTM e dossier controllati', () => {
+  const b = B.buildBackup({ ...tables(),
+    dossier: [{ id: 7, user_id: 'u', nome: 'Trade Republic' }],
+    cash_accounts: [{ id: 'c1', user_id: 'u', account_id: 'a1', nome: 'Liquidità', dossier_id: 7 }],
+    cash_movements: [{ id: 'm1', user_id: 'u', cash_account_id: 'c1', data: '2025-01-15', tipo: 'versamento', importo: 100, ritenuta: 0 }] });
+  eq(B.validateBackup(b), [], 'riferimenti validi');
+  const ca = B.restoreRows(b, 'cash_accounts', 'me', new Map([[7, 3]]));
+  eq([ca[0].id, ca[0].user_id, ca[0].dossier_id], ['c1', 'me', 3], 'id uuid conservato, dossier tradotto');
+  eq(B.restoreRows(b, 'cash_movements', 'me')[0].id, 'm1');
+  const bad = B.buildBackup({ ...tables(),
+    cash_accounts: [{ id: 'c1', account_id: 'zz', nome: 'X', dossier_id: null }],
+    cash_movements: [{ id: 'm1', cash_account_id: 'c9', data: '2025-01-15', tipo: 'prelievo', importo: 5, ritenuta: 0 }] });
+  eq(B.validateBackup(bad).length, 2, 'conto di AirTM e conto di liquidità mancanti');
+  const order = B.BACKUP_TABLES.map((t) => t.name);
+  ok(order.indexOf('cash_accounts') > order.indexOf('dossier') && order.indexOf('cash_movements') > order.indexOf('cash_accounts'));
+});

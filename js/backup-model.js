@@ -30,7 +30,10 @@ export const BACKUP_TABLES = [
   { name: 'vendite',             order: ['id'], label: 'vendite',                  eureka: true },
   { name: 'costi',               order: ['id'], label: 'costi del portafoglio',    eureka: true },
   { name: 'port_prices',         order: ['id'], label: 'prezzi dei titoli',        eureka: true },
-  { name: 'port_history',        order: ['id'], label: 'prezzi storici dei titoli', eureka: true }
+  { name: 'port_history',        order: ['id'], label: 'prezzi storici dei titoli', eureka: true },
+  // liquidità di Eureka: id uuid che restano uguali al ripristino (i movimenti puntano al loro conto)
+  { name: 'cash_accounts',       order: ['id'], label: 'conti di liquidità di Eureka', eureka: true, keepId: true },
+  { name: 'cash_movements',      order: ['id'], label: 'movimenti di liquidità',       eureka: true, keepId: true }
 ];
 export const isEureka = (name) => Boolean(BACKUP_TABLES.find((t) => t.name === name)?.eureka);
 
@@ -97,19 +100,23 @@ export function validateBackup(b) {
   check('favorites', 'economic_account_id', accounts, 'conti', true);
   check('favorites', 'group_id', new Set(T('favorite_groups').map((r) => r.id)), 'categorie dei preferiti', true);
   const dossier = new Set(T('dossier').map((r) => r.id));
-  for (const t of ['acquisti', 'cedole', 'vendite', 'costi']) check(t, 'dossier_id', dossier, 'dossier di Eureka', true);
+  for (const t of ['acquisti', 'cedole', 'vendite', 'costi', 'cash_accounts']) check(t, 'dossier_id', dossier, 'dossier di Eureka', true);
+  check('cash_accounts', 'account_id', accounts, 'conti');
+  check('cash_movements', 'cash_account_id', new Set(T('cash_accounts').map((r) => r.id)), 'conti di liquidità');
   return errors;
 }
 
 // Righe da inserire per una tabella, con l'utente collegato; i conti entrano prima senza canale
 // standard (che punta alle causali, non ancora inserite) e lo ricevono in un secondo passaggio.
-// Tabelle di Eureka: senza id (li rigenera il database, così i contatori restano giusti) e con
-// dossier_id tradotto nel nuovo id del dossier (dossierMap: vecchio id -> nuovo id; se manca, null).
+// Tabelle di Eureka: senza id (li rigenera il database, così i contatori restano giusti; tranne quelle
+// con keepId, a id uuid) e con dossier_id tradotto nel nuovo id del dossier (dossierMap: vecchio id ->
+// nuovo id; se manca, null).
 export function restoreRows(backup, name, userId, dossierMap = new Map()) {
+  const keepId = Boolean(BACKUP_TABLES.find((t) => t.name === name)?.keepId);
   return (backup.tables[name] ?? []).map((r) => {
     if (isEureka(name)) {
       const { id, ...rest } = r;
-      const row = { ...rest, user_id: userId };
+      const row = { ...(keepId ? { id } : {}), ...rest, user_id: userId };
       if ('dossier_id' in row) row.dossier_id = row.dossier_id == null ? null : dossierMap.get(row.dossier_id) ?? null;
       return row;
     }

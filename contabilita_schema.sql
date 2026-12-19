@@ -809,6 +809,38 @@ create table if not exists public.port_history (
   unique (user_id, isin_key, data)
 );
 
+-- Liquidità in Eureka: un conto patrimoniale di AirTM (es. Trade Republic) trattato come una posizione
+-- del portafoglio (vale sempre 1 €, quantità = saldo). Dal primo anno di AirTM i movimenti si leggono
+-- dalle registrazioni del conto; quelli di prima stanno in cash_movements, caricati da file.
+-- Id uuid: al ripristino del backup restano uguali, così i movimenti seguono il loro conto.
+create table if not exists public.cash_accounts (
+  id          uuid    primary key default gen_random_uuid(),
+  user_id     uuid    not null default auth.uid() references auth.users(id) on delete cascade,
+  account_id  uuid    not null references public.accounts(id) on delete cascade,  -- conto di AirTM
+  nome        text    not null,                 -- nome della posizione in Eureka
+  dossier_id  bigint  references public.dossier(id) on delete set null,
+  created_at  timestamptz not null default now(),
+  unique (user_id, account_id)
+);
+
+-- Movimenti della liquidità prima del primo anno di AirTM. importo: sempre positivo; per gli interessi
+-- è il lordo e ritenuta è l'imposta trattenuta (per versamenti e prelievi resta 0)
+create table if not exists public.cash_movements (
+  id               uuid    primary key default gen_random_uuid(),
+  user_id          uuid    not null default auth.uid() references auth.users(id) on delete cascade,
+  cash_account_id  uuid    not null references public.cash_accounts(id) on delete cascade,
+  data             date    not null,
+  tipo             text    not null check (tipo in ('versamento', 'prelievo', 'interesse')),
+  importo          numeric(14,2) not null check (importo > 0),
+  ritenuta         numeric(14,2) not null default 0 check (ritenuta >= 0),
+  note             text,
+  created_at       timestamptz not null default now(),
+  constraint cash_movements_ritenuta check (tipo = 'interesse' or ritenuta = 0),
+  constraint cash_movements_ritenuta_max check (ritenuta <= importo)
+);
+
+create index if not exists idx_cash_accounts_user on public.cash_accounts (user_id);
+create index if not exists idx_cash_movements_acc on public.cash_movements (cash_account_id, data);
 create index if not exists idx_dossier_user      on public.dossier     (user_id);
 create index if not exists idx_anagrafica_user   on public.anagrafica  (user_id);
 create index if not exists idx_acquisti_user     on public.acquisti    (user_id, data);
@@ -870,4 +902,16 @@ drop policy if exists "own rows" on public.port_history;
 create policy "own rows" on public.port_history for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 grant select, insert, update, delete on public.port_history to authenticated;
+
+alter table public.cash_accounts enable row level security;
+drop policy if exists "own rows" on public.cash_accounts;
+create policy "own rows" on public.cash_accounts for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+grant select, insert, update, delete on public.cash_accounts to authenticated;
+
+alter table public.cash_movements enable row level security;
+drop policy if exists "own rows" on public.cash_movements;
+create policy "own rows" on public.cash_movements for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+grant select, insert, update, delete on public.cash_movements to authenticated;
 
