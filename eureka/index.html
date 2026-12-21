@@ -666,7 +666,7 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
           <div class="filter-sep"></div>
           <div style="display:flex;align-items:center;gap:6px;">
             <span style="font-family:var(--mono);font-size:10px;color:var(--text2);white-space:nowrap;" title="Inflazione annua implicita nel TIR reale: (1 + TIR nominale) / (1 + TIR reale) − 1">Inflazione subita</span>
-            <div style="font-family:var(--mono);font-size:12px;font-weight:600;background:#fff;color:#111;border-radius:6px;padding:3px 10px;min-width:64px;text-align:center;white-space:nowrap;" id="infl-display" title="Inflazione annua implicita nel TIR reale: (1 + TIR nominale) / (1 + TIR reale) − 1">—</div>
+            <div onclick="showInflInfo()" style="cursor:pointer;font-family:var(--mono);font-size:12px;font-weight:600;background:#fff;color:#111;border-radius:6px;padding:3px 10px;min-width:64px;text-align:center;white-space:nowrap;" id="infl-display" title="Inflazione annua implicita nel TIR reale: (1 + TIR nominale) / (1 + TIR reale) − 1">—</div>
             <span id="infl-last-upd" style="font-family:var(--mono);font-size:9px;color:var(--text3);white-space:nowrap;"></span>
           </div>
         </div>
@@ -2407,6 +2407,7 @@ function openInfoModal(title,sub,bodyHtml){
   document.getElementById('im-title').innerHTML=title;
   document.getElementById('im-sub').innerHTML=sub;
   document.getElementById('im-body').innerHTML=bodyHtml;
+  document.querySelector('#infomodal .emodal').style.width='';   // la scheda dell'inflazione la allarga
   document.getElementById('infomodal').classList.add('show');
 }
 function closeInfoModal(){document.getElementById('infomodal').classList.remove('show');}
@@ -3108,7 +3109,7 @@ function buildFlows(fAcq, fVen, fCed, fCos, inclComm, inclTax, mktVal, inclTaxLa
     let amt=+a.prezzo*+a.qty;
     if(inclComm) amt+=(+a.comm||0);
     if(inclTax)  amt+=(+a.tobin||0);
-    flows.push({date:dt(a.data),amount:-amt});
+    flows.push({date:dt(a.data),amount:-amt,desc:'Acquisto '+a.titolo});
   });
 
   // ENTRATE: cedole
@@ -3117,14 +3118,14 @@ function buildFlows(fAcq, fVen, fCed, fCos, inclComm, inclTax, mktVal, inclTaxLa
     let amt=c.lordo;
     if(inclComm) amt-=(+c.comm||0);
     if(inclTax)  amt-=(+c.tax||0);
-    flows.push({date:dt(pagDate),amount:amt});
+    flows.push({date:dt(pagDate),amount:amt,desc:'Cedola '+c.titolo});
   });
 
   // ENTRATE: vendite
   fVen.forEach(v=>{
     let amt=+v.prez*+v.qty-(inclComm?(+v.comm||0):0);
     if(inclTax) amt-=(+v.tax||0);
-    flows.push({date:dt(v.data),amount:amt});
+    flows.push({date:dt(v.data),amount:amt,desc:'Vendita '+v.titolo});
   });
 
   // USCITE: costi gestione — commissioni col toggle comm, imposte col toggle tax, altro sempre
@@ -3132,7 +3133,7 @@ function buildFlows(fAcq, fVen, fCed, fCos, inclComm, inclTax, mktVal, inclTaxLa
     const tipo=k.tipo||'altro';
     if(tipo==='commissione'&&!inclComm) return;
     if(tipo==='imposta'&&!inclTax) return;
-    flows.push({date:dt(k.data),amount:-(+k.imp||0)});
+    flows.push({date:dt(k.data),amount:-(+k.imp||0),desc:'Costo '+(k.descrizione||tipo)});
   });
 
   // VALORE ATTUALE come flusso finale oggi (al netto di imposte e commissioni latenti)
@@ -3140,7 +3141,7 @@ function buildFlows(fAcq, fVen, fCed, fCos, inclComm, inclTax, mktVal, inclTaxLa
     let finalVal=+mktVal;
     if(inclTaxLat && taxLat>0)   finalVal-=+taxLat;
     if(inclCommLat && commLat>0) finalVal-=+commLat;
-    flows.push({date:Date.now(),amount:finalVal});
+    flows.push({date:Date.now(),amount:finalVal,desc:'Valore di liquidazione oggi'});
   }
 
   return flows.sort((a,b)=>a.date-b.date);
@@ -3259,6 +3260,7 @@ function updMetrics(){
 
   const inflDisp=document.getElementById('infl-display');
   if(inflDisp) inflDisp.textContent='—';
+  window._inflInfo={flows,r:null,rReal:null};   // per la scheda del calcolo (showInflInfo)
   if(flows.length<2||!mktVal){
     if(mXirr){mXirr.textContent='—';}
     if(mXirrReal){mXirrReal.textContent='—';}
@@ -3268,6 +3270,7 @@ function updMetrics(){
   }
 
   const r=xirr(flows);
+  window._inflInfo.r=r;
   if(r===null){
     if(mXirr){mXirr.textContent='n/d';}
     if(mXirrReal){mXirrReal.textContent='n/d';}
@@ -3291,6 +3294,7 @@ function updMetrics(){
   setHeroCell('cell-tir-reale','label-tir-reale','m-xirr-real',rReal,true);
   // inflazione annua implicita: quella che separa il TIR nominale dal reale
   if(inflDisp) inflDisp.textContent=pct((1+r)/(1+rReal)-1);
+  window._inflInfo={flows,r,rReal};
 }
 
 function aggiornaRigaTotale(tit){
@@ -4670,20 +4674,100 @@ function setHicp(idx){
 function realFlows(flows){
   if(!hicpIdx) return null;
   const base=hicpIdx[hicpLast];
-  return flows.map(f=>{
-    let m=new Date(f.date).toISOString().slice(0,7);
-    if(m>hicpLast) m=hicpLast;            // dopo l'ultimo mese pubblicato: prezzi fermi
-    if(m<hicpFirst) m=hicpFirst;
-    // mese mancante in mezzo alla serie: il più vicino precedente
-    while(hicpIdx[m]==null&&m>hicpFirst){ const d=new Date(m+'-15T12:00:00Z'); d.setUTCMonth(d.getUTCMonth()-1); m=d.toISOString().slice(0,7); }
-    return {date:f.date, amount:f.amount*base/hicpIdx[m]};
-  });
+  return flows.map(f=>({date:f.date, amount:f.amount*base/hicpIdx[hicpMonth(f.date)]}));
+}
+// mese dell'indice usato per un flusso
+function hicpMonth(date){
+  let m=new Date(date).toISOString().slice(0,7);
+  if(m>hicpLast) m=hicpLast;            // dopo l'ultimo mese pubblicato: prezzi fermi
+  if(m<hicpFirst) m=hicpFirst;
+  // mese mancante in mezzo alla serie: il più vicino precedente
+  while(hicpIdx[m]==null&&m>hicpFirst){ const d=new Date(m+'-15T12:00:00Z'); d.setUTCMonth(d.getUTCMonth()-1); m=d.toISOString().slice(0,7); }
+  return m;
+}
+
+/* Scheda "Inflazione subita": i flussi del TIR con l'indice HICP usato, i passaggi con i numeri,
+   la prova (valore attuale dei flussi al TIR ≈ 0) e la tabella da incollare in Excel con le formule. */
+const MS_YEAR_TIR=365.25*24*3600*1000;   // come xirr
+const npvAt=(flows,r)=>{ const d0=flows[0].date; return flows.reduce((s,f)=>s+f.amount/Math.pow(1+r,(f.date-d0)/MS_YEAR_TIR),0); };
+const mmLbl=m=>m.slice(5)+'/'+m.slice(0,4);
+const dLbl=t=>{ const s=new Date(t).toISOString().slice(0,10); return s.slice(8)+'/'+s.slice(5,7)+'/'+s.slice(0,4); };
+const pct4=v=>N(v*100,4)+'%';
+function inflRows(){
+  const d=window._inflInfo; if(!d||!hicpIdx) return null;
+  const base=hicpIdx[hicpLast];
+  return d.flows.map(f=>{ const m=hicpMonth(f.date), idx=hicpIdx[m], k=base/idx; return {...f,m,idx,k,real:f.amount*k}; });
+}
+function showInflInfo(){
+  const d=window._inflInfo;
+  if(!d){ toast('Apri prima la Dashboard',true); return; }
+  const filtri=buildFiltriDesc();
+  const box=(inner,bg='var(--bg3)')=>`<div style="margin-bottom:14px;padding:10px 12px;background:${bg};border-radius:8px;font-size:11px;color:var(--text);">${inner}</div>`;
+  const head=box(`<div style="opacity:0.7;margin-bottom:4px;">Filtri attivi sulla Dashboard</div>${filtri.join(' · ')}`);
+  if(!hicpIdx||d.r==null||d.rReal==null){
+    const why=!hicpIdx?('Indice HICP non disponibile'+(hicpErr?': '+escH(hicpErr):'.'))
+      :d.flows.length<2?'Servono almeno due flussi (un acquisto e il valore di oggi).'
+      :'Il TIR non si può calcolare con i flussi di questo filtro.';
+    openInfoModal('Inflazione subita <em>— dettaglio calcolo</em>','Come viene costruito il dato con i filtri correnti',head+box(why,'var(--rdim)'));
+    return;
+  }
+  const rows=inflRows(), base=hicpIdx[hicpLast];
+  const infl=(1+d.r)/(1+d.rReal)-1;
+  const totN=rows.reduce((s,x)=>s+x.amount,0), totR=rows.reduce((s,x)=>s+x.real,0);
+  const th='text-align:right;padding:4px 0 6px 10px;font-size:9.5px;text-transform:uppercase;letter-spacing:0.05em;color:var(--text3);font-weight:600;white-space:nowrap;';
+  const td='text-align:right;padding:3px 0 3px 10px;white-space:nowrap;font-variant-numeric:tabular-nums;';
+  const eur=v=>(v<=-0.005?'−':'')+'€\u202f'+N(Math.abs(v),2);
+  const step=(n,txt,val)=>`<div style="display:flex;justify-content:space-between;gap:16px;padding:6px 0;border-bottom:1px solid var(--border);">
+      <div><span style="color:var(--text3);margin-right:6px;">${n}</span>${txt}</div><div style="white-space:nowrap;font-weight:600;">${val}</div></div>`;
+  const body=`${head}
+    ${step('1.','TIR nominale: TIR dei flussi in euro correnti (tabella, colonna «Importo»)',pct4(d.r))}
+    ${step('2.',`Ogni flusso riportato in euro di ${mmLbl(hicpLast)}: importo × ${N(base,2)} / indice HICP del mese del flusso`,'')}
+    ${step('3.','TIR reale: TIR dei flussi riportati (colonna «In € di '+mmLbl(hicpLast)+'»)',pct4(d.rReal))}
+    ${step('4.',`Inflazione subita = (1 + TIR nominale) / (1 + TIR reale) − 1 = ${N(1+d.r,6)} / ${N(1+d.rReal,6)} − 1`,pct4(infl))}
+    <div style="margin:10px 0 14px;font-size:11px;color:var(--text2);line-height:1.6;">
+      Prova: valore attuale dei flussi al proprio TIR (deve essere ≈ 0): nominali ${eur(npvAt(d.flows,d.r))} · in € di ${mmLbl(hicpLast)} ${eur(npvAt(rows.map(x=>({date:x.date,amount:x.real})),d.rReal))}.<br>
+      Indice: HICP Italia, BCE, base 2025 = 100, non destagionalizzato, ultimo mese pubblicato ${mmLbl(hicpLast)}; dopo quel mese i prezzi restano fermi.
+      Valori dell'indice sul <a href="https://data.ecb.europa.eu/data/datasets/HICP/HICP.M.IT.N.000000.4D0.INX" target="_blank" rel="noopener" style="color:var(--gold2);">sito della BCE</a>.<br>
+      Il TIR conta l'anno di 365,25 giorni; TIR.X di Excel di 365: i decimali oltre il secondo possono differire di poco.
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+      <b style="font-size:11px;">${rows.length} flussi</b>
+      <button class="btn-ghost" onclick="copyInflExcel()" style="font-size:11px;padding:5px 10px;">Copia per Excel</button>
+    </div>
+    <div style="max-height:46vh;overflow:auto;border:1px solid var(--border);border-radius:8px;padding:0 10px;">
+    <table style="width:100%;border-collapse:collapse;font-size:11px;">
+      <thead style="position:sticky;top:0;background:var(--bg1);"><tr><th style="${th}text-align:left;padding-left:0;">Data</th><th style="${th}text-align:left;">Movimento</th><th style="${th}">Importo</th>
+        <th style="${th}">Mese HICP</th><th style="${th}">Indice</th><th style="${th}">Coeff.</th><th style="${th}">In € di ${mmLbl(hicpLast)}</th></tr></thead>
+      <tbody>${rows.map(x=>`<tr style="border-top:1px solid var(--border);">
+        <td style="${td}text-align:left;padding-left:0;">${dLbl(x.date)}</td>
+        <td style="${td}text-align:left;max-width:220px;overflow:hidden;text-overflow:ellipsis;" title="${escH(x.desc||'')}">${escH(x.desc||'—')}</td>
+        <td style="${td}">${eur(x.amount)}</td><td style="${td}">${mmLbl(x.m)}</td><td style="${td}">${N(x.idx,2)}</td>
+        <td style="${td}">${N(x.k,4)}</td><td style="${td}">${eur(x.real)}</td></tr>`).join('')}
+        <tr style="border-top:2px solid var(--border2);font-weight:600;"><td style="${td}text-align:left;padding-left:0;" colspan="2">Somma</td>
+          <td style="${td}">${eur(totN)}</td><td></td><td></td><td></td><td style="${td}">${eur(totR)}</td></tr>
+      </tbody></table></div>`;
+  openInfoModal('Inflazione subita <em>— dettaglio calcolo</em>','Come viene costruito il dato con i filtri correnti',body);
+  document.querySelector('#infomodal .emodal').style.width='min(920px,94vw)';
+}
+// tabella per Excel (italiano): coefficiente e importo reale come formule, poi TIR.X e inflazione
+function copyInflExcel(){
+  const rows=inflRows(); if(!rows) return;
+  const n=v=>String(+v.toFixed(6)).replace('.',',');
+  const base=n(hicpIdx[hicpLast]), last=rows.length+1;
+  const lines=['Data\tMovimento\tImporto\tMese HICP\tIndice HICP\tCoefficiente\tIn € di '+mmLbl(hicpLast)];
+  rows.forEach((x,i)=>{ const r=i+2; lines.push([dLbl(x.date),(x.desc||'').replace(/\t/g,' '),n(x.amount),mmLbl(x.m),n(x.idx),`=${base}/E${r}`,`=C${r}*F${r}`].join('\t')); });
+  lines.push('');
+  lines.push(`TIR nominale\t\t=TIR.X(C2:C${last};A2:A${last})`);
+  lines.push(`TIR reale\t\t=TIR.X(G2:G${last};A2:A${last})`);
+  lines.push(`Inflazione subita\t\t=(1+C${last+2})/(1+C${last+3})-1`);
+  const txt=lines.join('\n');
+  (navigator.clipboard?.writeText(txt)||Promise.reject()).then(()=>toast('Tabella copiata: incollala in Excel nella cella A1'),()=>toast('Copia non riuscita',true));
 }
 function hicpNote(){
   // per lasciare la barra dei filtri su una riga: il mese dell'indice sta nel suggerimento del valore,
   // la scritta accanto compare solo se l'indice non c'è
   const note=document.getElementById('infl-last-upd'), disp=document.getElementById('infl-display');
-  const base='Inflazione annua implicita nel TIR reale: (1 + TIR nominale) / (1 + TIR reale) − 1';
+  const base='Inflazione annua implicita nel TIR reale: (1 + TIR nominale) / (1 + TIR reale) − 1. Clicca per il dettaglio del calcolo';
   if(note){ note.textContent=hicpErr&&!hicpIdx?'HICP non disponibile':''; note.title=hicpErr; }
   if(disp) disp.title=base+(hicpIdx?`\nIndice dei prezzi HICP Italia (BCE, base 2025 = 100) fino a ${hicpLast.slice(5)}/${hicpLast.slice(0,4)}`:'')+(hicpErr?'\n'+hicpErr:'');
 }
