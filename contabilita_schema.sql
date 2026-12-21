@@ -716,6 +716,10 @@ create table if not exists public.anagrafica (
   note        text,
   created_at  timestamptz not null default now()
 );
+-- categoria per il bilanciamento (torta e grafico di Eureka), separata dal tipo di strumento:
+-- un ETF può essere azionario, obbligazionario o commodity. Vuota = quella proposta dal tipo.
+alter table public.anagrafica add column if not exists categoria text
+  check (categoria is null or categoria in ('Azionario','Obbligazionario','Commodity'));
 
 -- Acquisti
 create table if not exists public.acquisti (

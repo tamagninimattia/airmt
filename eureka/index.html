@@ -172,6 +172,7 @@ select option{background:var(--bg2);}
 .t-stock{background:rgba(91,155,213,0.12);color:#5b9bd5;}
 .t-bond{background:rgba(47,213,155,0.12);color:#2fd59b;}
 .t-fund{background:rgba(180,130,220,0.12);color:#b482dc;}
+.t-comm{background:rgba(210,142,5,0.14);color:#e3a008;}
 .t-other{background:var(--glass);color:var(--text2);}
 
 /* STAT BAR */
@@ -916,13 +917,21 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
           <div class="fgroup"><label class="fl">Mercato / Borsa</label><input type="text" id="an-mercato" placeholder="es. Borsa Italiana · NYSE"></div>
           <div class="fgroup">
             <label class="fl">Tipologia</label>
-            <select id="an-tipo">
+            <select id="an-tipo" onchange="anCatSuggest()">
               <option value="">— seleziona —</option>
               <option value="ETF">ETF</option>
               <option value="Stock">Stock</option>
               <option value="Bond">Bond / Obbligazione</option>
-              <option value="Fund">Fondo</option>
-              <option value="Altro">Altro</option>
+              <option value="Commodity">Commodity</option>
+            </select>
+          </div>
+          <div class="fgroup">
+            <label class="fl">Categoria <span class="fl-b">BILANCIAMENTO</span></label>
+            <select id="an-categoria">
+              <option value="">dal tipo (Azionario)</option>
+              <option value="Azionario">Azionario</option>
+              <option value="Obbligazionario">Obbligazionario</option>
+              <option value="Commodity">Commodity</option>
             </select>
           </div>
           <div class="fgroup">
@@ -962,7 +971,7 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
       <div class="card">
         <div class="ch"><div class="ch-left"><div class="ch-ico">☰</div><div class="ch-title">Titoli censiti</div></div></div>
         <div class="tw"><table>
-          <thead><tr><th>Nome</th><th>ISIN</th><th>Ticker</th><th>Mercato</th><th>Tipo</th><th>Settore</th><th>Valuta</th><th>Note</th><th></th></tr></thead>
+          <thead><tr><th>Nome</th><th>ISIN</th><th>Ticker</th><th>Mercato</th><th>Tipo</th><th>Categoria</th><th>Settore</th><th>Valuta</th><th>Note</th><th></th></tr></thead>
           <tbody id="tb-ana"></tbody>
         </table></div>
       </div>
@@ -1005,8 +1014,7 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
               <option value="ETF">ETF</option>
               <option value="Stock">Stock</option>
               <option value="Bond">Bond / Obbligazione</option>
-              <option value="Fund">Fondo</option>
-              <option value="Altro">Altro</option>
+              <option value="Commodity">Commodity</option>
             </select>
           </div>
           <div class="fgroup">
@@ -1366,7 +1374,7 @@ function buildFilterChips(){
 
   const typeDiv=document.getElementById('type-chips');
   if(typeDiv){
-    const tipiOrdine=['ETF','Stock','Bond','Fund',CASH_TIPO,'Altro'];
+    const tipiOrdine=['ETF','Stock','Bond','Commodity',CASH_TIPO,'Fund','Altro'];   // Fund e Altro solo se rimasti in titoli vecchi
     const visibili=tipiOrdine.filter(t=>tipiPresenti.has(t));
     typeDiv.innerHTML=
       `<button class="filter-chip${fType==='all'?' on':''}" data-ftype="all" onclick="setFilter('type','all')"><span class="chip-dot"></span>Tutti</button>`+
@@ -1747,7 +1755,7 @@ function fillSelects(){
 
 /* tipo badge helper */
 function tipoBadge(tipo){
-  const map={ETF:'t-etf',Stock:'t-stock',Bond:'t-bond',Fund:'t-fund'};
+  const map={ETF:'t-etf',Stock:'t-stock',Bond:'t-bond',Commodity:'t-comm',Fund:'t-fund'};
   return `<span class="badge ${map[tipo]||'t-other'}">${tipo||'—'}</span>`;
 }
 
@@ -1815,8 +1823,8 @@ function selezionaTitolo(d){
   if(mercato) mercato.value=d.exchange||'';
 
   // Inferisci tipo da quoteType Yahoo
-  const typeMap={ETF:'ETF',EQUITY:'Stock',BOND:'Bond',MUTUALFUND:'Fund',CURRENCY:'Altro',CRYPTOCURRENCY:'Altro'};
-  if(tipo&&d.type) tipo.value=typeMap[d.type.toUpperCase()]||'Altro';
+  const typeMap={ETF:'ETF',EQUITY:'Stock',BOND:'Bond',FUTURE:'Commodity',COMMODITY:'Commodity'};
+  if(tipo&&d.type){ tipo.value=typeMap[d.type.toUpperCase()]||''; anCatSuggest(); }
 
   // Nascondi risultati e svuota ricerca
   const res=document.getElementById('yf-results');
@@ -1836,25 +1844,27 @@ function addAnagrafica(){
   const tipo=document.getElementById('an-tipo').value;
   const settore=document.getElementById('an-settore').value;
   const valuta=document.getElementById('an-valuta').value;
+  const categoria=document.getElementById('an-categoria')?.value||null;
   const note=document.getElementById('an-note').value.trim();
-  const rec={id:Date.now(),nome,isin,ticker,mercato,tipo,settore,valuta,note};
+  const rec={id:Date.now(),nome,isin,ticker,mercato,tipo,categoria,settore,valuta,note};
   ana.push(rec);
   save();rendAna();fillAnaSelect();
   cUpsert('anagrafica',rec);
   toast('Titolo aggiunto all\'anagrafica ✓');
   ['an-nome','an-isin','an-ticker','an-mercato','an-note'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
-  document.getElementById('an-tipo').value='';document.getElementById('an-settore').value='';document.getElementById('an-valuta').value='EUR';
+  document.getElementById('an-tipo').value='';document.getElementById('an-categoria').value='';anCatSuggest();document.getElementById('an-settore').value='';document.getElementById('an-valuta').value='EUR';
 }
 
 function rendAna(){
   const tb=document.getElementById('tb-ana');
-  if(!ana.length){tb.innerHTML='<tr><td colspan="9" class="empty">Nessun titolo in anagrafica</td></tr>';return;}
+  if(!ana.length){tb.innerHTML='<tr><td colspan="10" class="empty">Nessun titolo in anagrafica</td></tr>';return;}
   tb.innerHTML=ana.map(a=>`<tr>
     <td class="td-n">${a.nome}</td>
     <td style="font-size:11px;color:var(--text2)">${a.isin||'—'}</td>
     <td class="gold">${a.ticker||'—'}</td>
     <td class="muted">${a.mercato||'—'}</td>
     <td>${tipoBadge(a.tipo)}</td>
+    <td class="muted" style="font-size:11px" title="${a.categoria?'scelta in anagrafica':'proposta dal tipo'}">${a.categoria||catFromTipo(a.tipo)}${a.categoria?'':' <span style="opacity:.6">(tipo)</span>'}</td>
     <td class="muted" style="font-size:11px">${a.settore||'—'}</td>
     <td class="muted">${a.valuta||'—'}</td>
     <td class="muted" style="font-size:11px;max-width:160px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${a.note||'—'}</td>
@@ -1864,10 +1874,14 @@ function rendAna(){
     </td>
   </tr>`).join('');
 }
+// categoria: l'opzione vuota dice quella proposta dal tipo scelto
+function catHint(tipoId,catId){ const t=document.getElementById(tipoId)?.value, o=document.getElementById(catId)?.options[0]; if(o) o.textContent='dal tipo ('+catFromTipo(t)+')'; }
+function anCatSuggest(){ catHint('an-tipo','an-categoria'); }
+function emCatHint(){ catHint('em-tipo','em-categoria'); }
 
 function editAna(id){
   const a=ana.find(x=>x.id===id);if(!a)return;
-  const TIPI=[{v:'',l:'— seleziona —'},{v:'ETF',l:'ETF'},{v:'Stock',l:'Stock'},{v:'Bond',l:'Bond / Obbligazione'},{v:'Fund',l:'Fondo'},{v:'Altro',l:'Altro'}];
+  const CATS=[{v:'',l:'dal tipo ('+catFromTipo(a.tipo)+')'},...CATEGORIE.map(c=>({v:c,l:c}))];
   const SETTORI=[{v:'',l:'— seleziona —'},{v:'Energia',l:'Energia'},{v:'Tecnologia',l:'Tecnologia'},{v:'Finanza',l:'Finanza'},{v:'Salute',l:'Salute / Pharma'},{v:'Industria',l:'Industria'},{v:'Consumi',l:'Consumi'},{v:'Utility',l:'Utility'},{v:'Immobiliare',l:'Immobiliare'},{v:'Materie Prime',l:'Materie Prime'},{v:'Telecomunicazioni',l:'Telecomunicazioni'},{v:'Diversificato',l:'Diversificato'},{v:'Governativo',l:'Governativo'},{v:'Altro',l:'Altro'}];
   const VALUTE=[{v:'EUR',l:'EUR €'},{v:'USD',l:'USD $'},{v:'GBP',l:'GBP £'},{v:'CHF',l:'CHF'},{v:'JPY',l:'JPY ¥'},{v:'Altra',l:'Altra'}];
   const selOpts=(arr,val)=>arr.map(o=>`<option value="${o.v}"${o.v===val?' selected':''}>${o.l}</option>`).join('');
@@ -1876,7 +1890,8 @@ function editAna(id){
     <div class="fgroup"><label class="fl">ISIN</label><input type="text" id="em-isin" value="${a.isin||''}"></div>
     <div class="fgroup"><label class="fl">Ticker <span class="fl-b">es. ENI.MI · AAPL</span></label><input type="text" id="em-ticker" value="${a.ticker||''}"></div>
     <div class="fgroup"><label class="fl">Mercato / Borsa</label><input type="text" id="em-mercato" value="${a.mercato||''}"></div>
-    <div class="fgroup"><label class="fl">Tipologia</label><select id="em-tipo">${selOpts(TIPI,a.tipo||'')}</select></div>
+    <div class="fgroup"><label class="fl">Tipologia</label><select id="em-tipo" onchange="emCatHint()">${selOpts(tipiFor(a.tipo),a.tipo||'')}</select></div>
+    <div class="fgroup"><label class="fl">Categoria <span class="fl-b">BILANCIAMENTO</span></label><select id="em-categoria">${selOpts(CATS,a.categoria||'')}</select></div>
     <div class="fgroup"><label class="fl">Settore</label><select id="em-settore">${selOpts(SETTORI,a.settore||'')}</select></div>
     <div class="fgroup"><label class="fl">Valuta</label><select id="em-valuta">${selOpts(VALUTE,a.valuta||'EUR')}</select></div>
     <div class="fgroup full"><label class="fl">Note</label><input type="text" id="em-note" value="${a.note||''}"></div>
@@ -1897,6 +1912,7 @@ function saveEditAna(id){
     ticker:document.getElementById('em-ticker').value.trim().toUpperCase(),
     mercato:document.getElementById('em-mercato').value.trim(),
     tipo:document.getElementById('em-tipo').value,
+    categoria:document.getElementById('em-categoria').value||null,
     settore:document.getElementById('em-settore').value,
     valuta:document.getElementById('em-valuta').value,
     note:document.getElementById('em-note').value.trim(),
@@ -2706,7 +2722,9 @@ function fg(id,label,type,val,step,placeholder,opts){
   return `<div class="fgroup"><label class="fl">${label}</label><input type="${type}" id="em-${id}" value="${val??''}" step="${step||'any'}" placeholder="${placeholder||''}"></div>`;
 }
 
-const TIPI=[{v:'',l:'— seleziona —'},{v:'ETF',l:'ETF'},{v:'Stock',l:'Stock'},{v:'Bond',l:'Bond / Obbligazione'},{v:'Fund',l:'Fondo'},{v:'Altro',l:'Altro'}];
+const TIPI=[{v:'',l:'— seleziona —'},{v:'ETF',l:'ETF'},{v:'Stock',l:'Stock'},{v:'Bond',l:'Bond / Obbligazione'},{v:'Commodity',l:'Commodity'}];
+// tipi tra cui scegliere, più quello già scritto se è un tipo vecchio (Fondo, Altro), per non perderlo modificando
+const tipiFor=val=>val&&!TIPI.some(o=>o.v===val)?[...TIPI,{v:val,l:val}]:TIPI;
 const SETTORI=[{v:'',l:'— seleziona —'},{v:'Energia',l:'Energia'},{v:'Tecnologia',l:'Tecnologia'},{v:'Finanza',l:'Finanza'},{v:'Salute',l:'Salute / Pharma'},{v:'Industria',l:'Industria'},{v:'Consumi',l:'Consumi'},{v:'Utility',l:'Utility'},{v:'Immobiliare',l:'Immobiliare'},{v:'Materie Prime',l:'Materie Prime'},{v:'Telecomunicazioni',l:'Telecomunicazioni'},{v:'Diversificato',l:'Diversificato'},{v:'Governativo',l:'Governativo'},{v:'Altro',l:'Altro'}];
 
 function openEdit(title,sub,bodyHtml,ctx){
@@ -2727,7 +2745,7 @@ function editAcq(id){
     ${fg('titolo','Titolo','text',a.titolo,'','Nome del titolo')}
     ${fg('isin','ISIN','text',a.isin,'','es. IT0003132476')}
     ${fg('ticker','Ticker','text',a.ticker,'','es. ENI.MI')}
-    ${fg('tipo','Tipologia','select',a.tipo,'','',TIPI)}
+    ${fg('tipo','Tipologia','select',a.tipo,'','',tipiFor(a.tipo))}
     ${fg('settore','Settore','select',a.settore,'','',SETTORI)}
     ${fg('prezzo','Prezzo acquisto (€)','number',a.prezzo,'0.0001','0,0000')}
     ${fg('qty','Quantità','number',a.qty,'1','0')}
@@ -3790,11 +3808,21 @@ function updDash(){
 }
 
 /* ── GRAFICO A TORTA ── */
-/* famiglie del portafoglio, nell'ordine della torta e del bilanciamento (dal basso), con colori fissi:
-   i primi tre della palette categorica di riferimento per fondo scuro (skill dataviz).
-   ETF, Stock, Fund e Altro → azionario; Bond → obbligazionario; la liquidità a sé. */
-const FAMS=[{k:'az',label:'Azionario',color:'#338ced'},{k:'obb',label:'Obbligazionario',color:'#e76624'},{k:'liq',label:'Liquidità',color:'#00a888'}];
-function assetFamily(tipo){ return tipo==='Liquidità'?'liq':tipo==='Bond'?'obb':'az'; }
+/* categorie del bilanciamento, nell'ordine della torta e del grafico (dal basso), con colori fissi:
+   i primi quattro della palette categorica di riferimento per fondo scuro (skill dataviz).
+   La categoria è separata dal tipo di strumento: si sceglie in Anagrafica (un ETF può essere azionario,
+   obbligazionario o commodity); vuota vale quella proposta dal tipo (catFromTipo). */
+const FAMS=[{k:'az',label:'Azionario',color:'#338ced'},{k:'obb',label:'Obbligazionario',color:'#e76624'},
+            {k:'liq',label:'Liquidità',color:'#00a888'},{k:'com',label:'Commodity',color:'#d28e05'}];   // in quest'ordine ogni fascia confina solo con colori vicini nella palette (verificati)
+const CATEGORIE=['Azionario','Obbligazionario','Commodity'];   // da scegliere in Anagrafica (la liquidità no)
+function catFromTipo(tipo){ return tipo==='Bond'?'Obbligazionario':tipo==='Commodity'?'Commodity':'Azionario'; }
+// famiglia di una posizione: liquidità dal tipo, altrimenti la categoria dell'anagrafica o quella del tipo
+function assetFamily(tipo,isin,titolo){
+  if(tipo==='Liquidità') return 'liq';
+  const a=ana.find(r=>isin?r.isin===isin:r.nome===titolo);
+  const cat=a?.categoria||catFromTipo(a?.tipo||tipo);
+  return cat==='Obbligazionario'?'obb':cat==='Commodity'?'com':'az';
+}
 
 function drawPie(){
   const canvas=document.getElementById('pie-chart');
@@ -3812,7 +3840,7 @@ function drawPie(){
     const pp=portPrices[key]&&typeof portPrices[key]==='object'?portPrices[key]:{};
     const prez=pp.prez===''||pp.prez==null?null:+pp.prez;
     const val=prez!=null?prez*p.qty:p.costo;
-    if(val>0){ const k=assetFamily(p.tipo); byFam[k]=(byFam[k]||0)+val; }
+    if(val>0){ const k=assetFamily(p.tipo,p.isin,p.titolo); byFam[k]=(byFam[k]||0)+val; }
   });
   const slices=FAMS.filter(f=>byFam[f.k]>0).map(f=>({label:f.label,val:byFam[f.k],color:f.color}));
   const cx=W/2, cy=H/2, r=W/2-3, ri=W/2-28;
@@ -5087,7 +5115,7 @@ function histSeries(from=null){
   const list=[...dates].sort();
   const noHist=new Set();
   const famOf={};   // famiglia di ogni titolo (azionario, obbligazionario, liquidità) dal tipo degli acquisti
-  myAcq.forEach(a=>{ const k=a.isin||a.titolo; if(!famOf[k]||a.tipo) famOf[k]=assetFamily(a.tipo); });
+  myAcq.forEach(a=>{ const k=a.isin||a.titolo; if(!famOf[k]||a.tipo) famOf[k]=assetFamily(a.tipo,a.isin,a.titolo); });
   const pts=list.map(d=>{
     // posizioni a quella data come getPort: prima gli acquisti fino a d, poi le vendite fino a d
     const t={};
@@ -5096,7 +5124,7 @@ function histSeries(from=null){
     myVen.forEach(v=>{ if(v.data>d) return; const p=t[v.isin||v.titolo]; if(!p) return;
       const pmc=p.costo/p.qty; p.qty-=+v.qty; p.costo-=pmc*+v.qty; if(p.qty<=0){p.qty=0;p.costo=0;} });
     let val=0,cap=0;
-    const mix={az:0,obb:0,liq:0};
+    const mix={az:0,obb:0,com:0,liq:0};
     for(const [k,p] of Object.entries(t)){
       if(p.qty<=0) continue;
       cap+=p.costo;
