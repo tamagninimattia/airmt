@@ -3885,6 +3885,7 @@ function drawPie(){
    rebTargets: {Azionario: %, Obbligazionario: %, Commodity: %, Liquidità: costi mensili in €}
    (tabella rebalance_targets: target per le tre categorie, importo per la liquidità). */
 const ALLOC_CATS=['Azionario','Obbligazionario','Commodity'];
+const LIQ_EXTRA='Liquidità extra';   // chiave di rebTargets per la liquidità extra in euro (colonna extra della riga Liquidità)
 function famValues(){
   const byFam={};
   Object.values(getPort()).filter(p=>p.qty>0&&filterKey(p.isin||p.titolo)).forEach(p=>{
@@ -3905,8 +3906,9 @@ const isSet=v=>v!=null&&v!==''&&!isNaN(v);
 function rebPlan(byFam,targets,months=monthsLeft()){
   const tot=FAMS.reduce((s,f)=>s+(byFam[f.k]||0),0);
   const cost=isSet(targets['Liquidità'])?+targets['Liquidità']:0;
-  const any=cost>0||ALLOC_CATS.some(c=>isSet(targets[c]));
-  const liqT=Math.round(cost*months*100)/100;
+  const extra=isSet(targets[LIQ_EXTRA])?+targets[LIQ_EXTRA]:0;   // spese previste entro l'anno oltre i costi mensili
+  const any=cost>0||extra>0||ALLOC_CATS.some(c=>isSet(targets[c]));
+  const liqT=Math.round((cost*months+extra)*100)/100;
   const resid=Math.max(tot-liqT,0);
   const rows=FAMS.map(f=>{
     const val=byFam[f.k]||0, pct=tot?val/tot*100:0;
@@ -3984,7 +3986,10 @@ function openRebalance(){
   const body=`<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--text2);margin-bottom:16px;">
       <label for="reb-cost" style="color:var(--text);">Costi mensili</label>
       <input type="text" inputmode="decimal" id="reb-cost" class="reb-in reb-eur" data-cat="Liquidità" value="${valIn(rebTargets['Liquidità'],0)}" oninput="rebModalCalc()">
-      <span title="Da ${mese} a dicembre, mese corrente compreso">× ${m} ${m===1?'mese':'mesi'} = liquidità target <strong id="reb-liqt" style="color:var(--text);font-weight:600;"></strong></span>
+      <span title="Da ${mese} a dicembre, mese corrente compreso">× ${m} ${m===1?'mese':'mesi'}</span>
+      <label for="reb-extra" style="color:var(--text);margin-left:6px;" title="Spese previste entro l'anno oltre i costi mensili">+ Liquidità extra</label>
+      <input type="text" inputmode="decimal" id="reb-extra" class="reb-in reb-eur" data-cat="${LIQ_EXTRA}" value="${valIn(rebTargets[LIQ_EXTRA],0)}" oninput="rebModalCalc()">
+      <span>= liquidità target <strong id="reb-liqt" style="color:var(--text);font-weight:600;"></strong></span>
       <span>· da allocare <strong id="reb-resid" style="color:var(--text);font-weight:600;"></strong></span>
     </div>
     ${rebTableHtml(true)}
@@ -4008,12 +4013,13 @@ function rebModalCalc(){
   }
   const btn=document.getElementById('em-save-btn'); if(btn) btn.disabled=!!err;
 }
-// errore (null = si può salvare): tutto vuoto, oppure costi ≥ 0 e allocazioni tra 0 e 100 con somma 100
+// errore (null = si può salvare): tutto vuoto, oppure costi ed extra ≥ 0 e allocazioni tra 0 e 100 con somma 100
 function rebCheck(t){
-  const cost=t['Liquidità'];
+  const cost=t['Liquidità'], extra=t[LIQ_EXTRA];
   if(cost!=null&&(isNaN(cost)||cost<0)) return 'I costi mensili devono essere un importo positivo o vuoti.';
+  if(extra!=null&&(isNaN(extra)||extra<0)) return 'La liquidità extra deve essere un importo positivo o vuota.';
   const vals=ALLOC_CATS.map(c=>[c,t[c]]).filter(([,v])=>v!=null);
-  if(!vals.length&&cost==null) return null;
+  if(!vals.length&&cost==null&&extra==null) return null;
   const bad=vals.find(([,v])=>isNaN(v)||v<0||v>100);
   if(bad) return `L'allocazione di ${bad[0]} deve essere un numero tra 0 e 100.`;
   const sum=vals.reduce((s,[,v])=>s+v,0);
@@ -4027,18 +4033,19 @@ async function saveRebalance(){
   const btn=document.getElementById('em-save-btn'); if(btn) btn.disabled=true;
   try{
     if(SB_TOKEN&&SB_UID){
-      // prima scrive i valori nuovi, poi toglie le categorie rimaste vuote
+      // prima scrive i valori nuovi, poi toglie le categorie rimaste vuote; la riga Liquidità ha i
+      // costi mensili (importo) e la liquidità extra (extra)
       const now=new Date().toISOString();
-      const rows=Object.entries(nuovi).map(([categoria,v])=>categoria==='Liquidità'
-        ?{user_id:SB_UID,categoria,target:null,importo:v,updated_at:now}
-        :{user_id:SB_UID,categoria,target:v,importo:null,updated_at:now});
+      const rows=ALLOC_CATS.filter(c=>c in nuovi).map(c=>({user_id:SB_UID,categoria:c,target:nuovi[c],importo:null,extra:null,updated_at:now}));
+      const liqSet=('Liquidità' in nuovi)||(LIQ_EXTRA in nuovi);
+      if(liqSet) rows.push({user_id:SB_UID,categoria:'Liquidità',target:null,importo:nuovi['Liquidità']??null,extra:nuovi[LIQ_EXTRA]??null,updated_at:now});
       if(rows.length) await sbQ('rebalance_targets?on_conflict=user_id,categoria',{method:'POST',body:JSON.stringify(rows),prefer:'resolution=merge-duplicates,return=minimal'});
-      const vuote=FAMS.map(f=>f.label).filter(c=>!(c in nuovi));
+      const vuote=FAMS.map(f=>f.label).filter(c=>c==='Liquidità'?!liqSet:!(c in nuovi));
       if(vuote.length) await sbQ(`rebalance_targets?user_id=eq.${SB_UID}&categoria=in.(${vuote.map(encodeURIComponent).join(',')})`,{method:'DELETE',prefer:'return=minimal'});
     }
   }catch(e){
     if(btn) btn.disabled=false;
-    toast('Target non salvati: '+(e.message||e).slice(0,160)+'. Hai eseguito l\'SQL della colonna importo su Supabase?',true);
+    toast('Target non salvati: '+(e.message||e).slice(0,160)+'. Hai eseguito l\'SQL della colonna extra su Supabase?',true);
     return;
   }
   rebTargets=nuovi; DB.set('rebTargets',rebTargets);
@@ -4453,7 +4460,9 @@ async function cloudPull(){
   try{
     const tg=await sbQ(`rebalance_targets?user_id=eq.${SB_UID}`);
     // liquidità: costi mensili (importo); le altre: allocazione in % (target)
-    rebTargets=Object.fromEntries(tg.map(r=>[r.categoria,r.categoria==='Liquidità'?(r.importo==null?null:+r.importo):(r.target==null?null:+r.target)]).filter(([,v])=>v!=null));
+    rebTargets=Object.fromEntries(tg.flatMap(r=>r.categoria==='Liquidità'
+      ?[['Liquidità',r.importo==null?null:+r.importo],[LIQ_EXTRA,r.extra==null?null:+r.extra]]
+      :[[r.categoria,r.target==null?null:+r.target]]).filter(([,v])=>v!=null));
     DB.set('rebTargets',rebTargets);
   }catch(e){ console.warn('Target di ribilanciamento non caricati:',e.message||e); }
   save();
