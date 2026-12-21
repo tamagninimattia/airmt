@@ -727,14 +727,14 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
           </div>
 
           <!-- 2. TIR reale — dinamico -->
-          <div id="cell-tir-reale" class="metric-card" style="padding:18px 16px;position:relative;overflow:hidden;background:rgba(52,201,126,0.06);border-color:rgba(52,201,126,0.2);transition:background 0.3s,border-color 0.3s;">
+          <div id="cell-tir-reale" class="metric-card" onclick="showTirInfo()" title="Clicca per vedere da quali categorie arriva il TIR" style="cursor:pointer;padding:18px 16px;position:relative;overflow:hidden;background:rgba(52,201,126,0.06);border-color:rgba(52,201,126,0.2);transition:background 0.3s,border-color 0.3s;">
             <div id="line-tir-reale" style="position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--green),transparent);transition:background 0.3s;"></div>
             <div id="label-tir-reale" style="font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:0.05em;font-weight:700;margin-bottom:10px;color:var(--green);transition:color 0.3s;">TIR reale</div>
             <div id="m-xirr-real" style="font-family:var(--serif);font-weight:600;font-size:19px;line-height:1;letter-spacing:-0.01em;color:var(--green);transition:color 0.3s;"></div>
           </div>
 
           <!-- 3. TIR nominale — dinamico -->
-          <div id="cell-tir-nom" class="metric-card" style="padding:18px 16px;position:relative;overflow:hidden;background:rgba(52,201,126,0.06);border-color:rgba(52,201,126,0.2);transition:background 0.3s,border-color 0.3s;">
+          <div id="cell-tir-nom" class="metric-card" onclick="showTirInfo()" title="Clicca per vedere da quali categorie arriva il TIR" style="cursor:pointer;padding:18px 16px;position:relative;overflow:hidden;background:rgba(52,201,126,0.06);border-color:rgba(52,201,126,0.2);transition:background 0.3s,border-color 0.3s;">
             <div id="line-tir-nom" style="position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--green),transparent);transition:background 0.3s;"></div>
             <div id="label-tir-nom" style="font-family:var(--sans);font-size:10px;text-transform:uppercase;letter-spacing:0.05em;font-weight:700;margin-bottom:10px;color:var(--green);transition:color 0.3s;">TIR nominale</div>
             <div id="m-xirr" style="font-family:var(--serif);font-weight:600;font-size:19px;line-height:1;letter-spacing:-0.01em;color:var(--green);transition:color 0.3s;"></div>
@@ -3259,6 +3259,7 @@ function updMetrics(){
   const inflDisp=document.getElementById('infl-display');
   if(inflDisp) inflDisp.textContent='—';
   window._inflInfo={flows,r:null,rReal:null};   // per la scheda del calcolo (showInflInfo)
+  window._tirCtx={fAcq,fVen,fCed,fCos,inclComm,inclTax,inclTaxLat,inclCommLat};   // per la scheda showTirInfo
   if(flows.length<2||!mktVal){
     if(mXirr){mXirr.textContent='—';}
     if(mXirrReal){mXirrReal.textContent='—';}
@@ -4755,6 +4756,121 @@ function copyInflExcel(){
   lines.push(`Inflazione subita\t\t=(1+C${last+2})/(1+C${last+3})-1`);
   const txt=lines.join('\n');
   (navigator.clipboard?.writeText(txt)||Promise.reject()).then(()=>toast('Tabella copiata: incollala in Excel nella cella A1'),()=>toast('Copia non riuscita',true));
+}
+
+/* Scheda "Da dove arriva il TIR" (TIR nominale e reale insieme). Il TIR non è una media ponderata
+   esatta: per ogni categoria si calcola il TIR sui soli suoi flussi (acquisti, vendite, cedole e valore
+   di oggi al netto delle sue imposte e commissioni latenti, con gli interruttori della Dashboard), lo si
+   pesa con il capitale medio investito nel tempo (costo delle posizioni aperte × tempo), si aggiunge
+   l'effetto dei costi di gestione (TIR con i costi − TIR senza) e la differenza che resta, dovuta ai
+   tempi dei flussi, fa tornare il TIR della card. */
+function keyFam(key){
+  const a=acq.find(x=>(x.isin||x.titolo)===key);
+  return assetFamily(a?.tipo,a?.isin,a?.titolo||key);
+}
+// capitale investito × anni per categoria: costo contabile delle posizioni aperte, integrato nel tempo fino a oggi
+function capitalTime(fAcq,fVen){
+  const out={}, now=Date.now();
+  const keys=new Set(fAcq.map(a=>a.isin||a.titolo));
+  keys.forEach(key=>{
+    const ev=[...fAcq.filter(a=>(a.isin||a.titolo)===key).map(a=>({t:new Date(a.data).getTime(),a})),
+              ...fVen.filter(v=>(v.isin||v.titolo)===key).map(v=>({t:new Date(v.data).getTime(),v}))].sort((x,y)=>x.t-y.t);
+    let qty=0,cost=0,last=null,kt=0;
+    ev.forEach(e=>{
+      if(last!=null) kt+=cost*(e.t-last)/MS_YEAR_TIR;
+      if(e.a){ qty+=+e.a.qty; cost+=+e.a.prezzo*+e.a.qty+(+e.a.tobin||0)+(+e.a.comm||0); }
+      else if(qty>0){ const q=Math.min(+e.v.qty,qty); cost-=cost/qty*q; qty-=q; if(qty<=1e-9){qty=0;cost=0;} }
+      last=e.t;
+    });
+    if(last!=null&&now>last) kt+=cost*(now-last)/MS_YEAR_TIR;
+    const k=keyFam(key); out[k]=(out[k]||0)+kt;
+  });
+  return out;
+}
+// valore di oggi, imposte e commissioni latenti per categoria (come updDashKPI, posizioni con prezzo)
+function latentByFam(){
+  const out={}, port=getPort();
+  Object.keys(port).filter(filterKey).forEach(key=>{
+    const p=port[key]; if(!p||p.qty<=0) return;
+    const pp=portPrices[key]&&typeof portPrices[key]==='object'?portPrices[key]:{};
+    const prez=pp.prez===''||pp.prez==null?null:+pp.prez; if(prez==null) return;
+    const comm=pp._cash?0:getGlobalComm(), ctv=prez*p.qty;
+    const tax=(ctv-p.costoFiscale-comm)*taxBaseOf(key)*TAX_STD;
+    const k=keyFam(key); const o=out[k]||(out[k]={ctv:0,tax:0,comm:0});
+    o.ctv+=ctv; o.tax+=tax; o.comm+=comm;
+  });
+  return out;
+}
+function tirBreakdown(){
+  const c=window._tirCtx, d=window._inflInfo;
+  if(!c||!d||d.r==null) return null;
+  const ct=capitalTime(c.fAcq,c.fVen), lat=latentByFam();
+  const real=fl=>{ const rf=realFlows(fl); return rf?xirr(rf):null; };
+  const totKt=FAMS.reduce((s,f)=>s+(ct[f.k]||0),0);
+  const rows=FAMS.map(f=>{
+    const inF=x=>keyFam(x.isin||x.titolo)===f.k;
+    const l=lat[f.k]||{ctv:0,tax:0,comm:0};
+    const fl=buildFlows(c.fAcq.filter(inF),c.fVen.filter(inF),c.fCed.filter(inF),[],c.inclComm,c.inclTax,
+                        l.ctv,c.inclTaxLat,c.inclTaxLat?l.tax:0,c.inclCommLat,c.inclCommLat?l.comm:0);
+    const has=fl.length>=2&&fl.some(x=>x.amount<0)&&fl.some(x=>x.amount>0);
+    return {f,kt:ct[f.k]||0,rN:has?xirr(fl):null,rR:has?real(fl):null};
+  }).filter(r=>r.kt>0||r.rN!=null);
+  // pesi sulle categorie con un TIR (nominale e reale separatamente)
+  const avg=key=>{ const ok=rows.filter(r=>r[key]!=null&&r.kt>0), k=ok.reduce((s,r)=>s+r.kt,0); return k?ok.reduce((s,r)=>s+r[key]*r.kt/k,0):null; };
+  // effetto dei costi di gestione: TIR con i costi − TIR senza
+  let costN=0,costR=0;
+  if(c.fCos.length){
+    const noCos=d.flows.filter(x=>!/^Costo /.test(x.desc||''));
+    const rN0=xirr(noCos), rR0=real(noCos);
+    if(rN0!=null) costN=d.r-rN0;
+    if(rR0!=null&&d.rReal!=null) costR=d.rReal-rR0;
+  }
+  const aN=avg('rN'), aR=avg('rR');
+  return {rows,totKt,years:(Date.now()-Math.min(...c.fAcq.map(a=>new Date(a.data).getTime())))/MS_YEAR_TIR,
+          aN,aR,costN,costR,nCos:c.fCos.length,r:d.r,rReal:d.rReal,
+          resN:aN==null?null:d.r-aN-costN,resR:aR==null||d.rReal==null?null:d.rReal-aR-costR};
+}
+function showTirInfo(){
+  const B=tirBreakdown();
+  const head=`<div style="margin-bottom:14px;padding:10px 12px;background:var(--bg3);border-radius:8px;font-size:11px;color:var(--text);">
+      <div style="opacity:0.7;margin-bottom:4px;">Filtri attivi sulla Dashboard</div>${buildFiltriDesc().join(' · ')}</div>`;
+  if(!B){ openInfoModal('TIR <em>— da dove arriva</em>','Contributo delle categorie con i filtri correnti',head+'<div style="color:var(--text2);">Il TIR non si può calcolare con i filtri correnti.</div>'); return; }
+  const p2=v=>v==null?'—':(v<0?'−':'')+N(Math.abs(v*100),2)+'%';
+  const pts=v=>v==null?'—':(v>0.000005?'+':v<-0.000005?'−':'')+N(Math.abs(v*100),2)+' pt';
+  const th='text-align:right;padding:4px 0 8px 12px;font-size:9.5px;text-transform:uppercase;letter-spacing:0.05em;color:var(--text3);font-weight:600;white-space:nowrap;';
+  const td='text-align:right;padding:6px 0 6px 12px;white-space:nowrap;font-variant-numeric:tabular-nums;';
+  const sep='border-left:1px solid var(--border);';
+  const K=B.rows.reduce((s,r)=>s+r.kt,0);
+  const body=B.rows.map(r=>{
+    const w=K?r.kt/K:0;
+    return `<tr style="border-top:1px solid var(--border);">
+      <td style="${td}text-align:left;padding-left:0;"><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${r.f.color};margin-right:8px;"></span>${r.f.label}</td>
+      <td style="${td}">${E(B.years>0?r.kt/B.years:0,0)}</td><td style="${td}padding-right:12px;">${N(w*100,1)}%</td>
+      <td style="${td}${sep}">${p2(r.rN)}</td><td style="${td}padding-right:12px;">${r.rN==null?'—':pts(r.rN*w)}</td>
+      <td style="${td}${sep}">${p2(r.rR)}</td><td style="${td}">${r.rR==null?'—':pts(r.rR*w)}</td></tr>`;
+  }).join('');
+  const line=(label,n,r,bold,title)=>`<tr style="border-top:1px solid var(--border);${bold?'font-weight:700;':''}">
+      <td style="${td}text-align:left;padding-left:0;" colspan="3"${title?` title="${title}"`:''}>${label}</td>
+      <td style="${td}${sep}"></td><td style="${td}padding-right:12px;">${n}</td><td style="${td}${sep}"></td><td style="${td}">${r}</td></tr>`;
+  const html=`${head}
+    <table style="width:100%;border-collapse:collapse;font-size:12px;">
+      <thead><tr><th style="${th}text-align:left;padding-left:0;">Categoria</th><th style="${th}" title="Costo delle posizioni aperte, in media sul periodo dal primo acquisto a oggi">Capitale medio</th><th style="${th}padding-right:12px;">Peso</th>
+        <th style="${th}${sep}">TIR nominale</th><th style="${th}padding-right:12px;">Contributo</th><th style="${th}${sep}">TIR reale</th><th style="${th}">Contributo</th></tr></thead>
+      <tbody>${body}
+        ${line('Media ponderata',pts(B.aN),pts(B.aR),false)}
+        ${line('Effetto dei costi di gestione'+(B.nCos?' ('+B.nCos+')':' (nessuno nel filtro)'),pts(B.costN),pts(B.costR),false,'TIR con i costi di gestione − TIR senza')}
+        ${line('Differenza dovuta ai tempi dei flussi',pts(B.resN),pts(B.resR),false,'Il TIR non è una media ponderata esatta: quello che resta dipende da quando entrano ed escono i soldi')}
+        <tr style="border-top:2px solid var(--border2);font-weight:700;">
+          <td style="${td}text-align:left;padding-left:0;" colspan="3">TIR della card</td>
+          <td style="${td}${sep}"></td><td style="${td}padding-right:12px;">${p2(B.r)}</td><td style="${td}${sep}"></td><td style="${td}">${p2(B.rReal)}</td></tr>
+      </tbody></table>
+    <div style="margin-top:14px;font-size:11px;color:var(--text2);line-height:1.6;">
+      TIR della categoria: sui soli suoi flussi (acquisti, vendite, cedole e valore di oggi al netto delle sue imposte e commissioni latenti), con gli interruttori della Dashboard; il reale con i flussi riportati in euro di oggi (HICP).
+      Peso: capitale medio investito nel tempo (euro × anni), che tiene conto di quanto a lungo i soldi sono rimasti in ogni categoria.
+      Contributo = TIR × peso, in punti percentuali.
+    </div>`;
+  openInfoModal('TIR <em>— da dove arriva</em>','Contributo delle categorie con i filtri correnti',html);
+  document.querySelector('#infomodal .emodal').style.width='min(880px,94vw)';
 }
 function hicpNote(){
   // per lasciare la barra dei filtri su una riga: il mese dell'indice sta nel suggerimento del valore,
