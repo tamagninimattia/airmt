@@ -450,13 +450,11 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
 #hist-chart .ax,#mix-chart .ax{fill:var(--text3);font-size:10px;font-family:var(--sans);}
 #hist-chart .end,#mix-chart .end{fill:var(--text);font-size:11px;font-weight:600;font-family:var(--sans);}
 #hist-note:empty,#infl-last-upd:empty{display:none;}
-/* cella da digitare come nel Budget di AirTM: gialla con testo scuro, grigia se vuota */
+/* cella da digitare come nel Budget di AirTM: gialla con testo scuro, anche se vuota (in Eureka niente grigio) */
 #comm-liq-global{width:76px;padding:4px 8px;font-size:11px;font-family:var(--sans);font-variant-numeric:tabular-nums;text-align:right;background:#FFFF99;color:#111;border:1px solid #d6d67a;border-radius:6px;}
-#comm-liq-global.empty{background:#BFBFBF;border-color:#a6a6a6;}
 #comm-liq-global:focus{outline:2px solid var(--green);outline-offset:1px;}
-/* target di ribilanciamento: celle da scrivere come nel Budget di AirTM (gialle, grigie se vuote) */
+/* target di ribilanciamento: celle da scrivere gialle come nel Budget di AirTM, anche se vuote */
 .reb-in{width:64px;padding:4px 8px;font-size:12px;font-family:var(--sans);font-variant-numeric:tabular-nums;text-align:right;background:#FFFF99;color:#111;border:1px solid #d6d67a;border-radius:6px;}
-.reb-in.empty{background:#BFBFBF;border-color:#a6a6a6;}
 .reb-in.reb-eur{width:90px;}
 .reb-in:focus{outline:2px solid var(--green);outline-offset:1px;}
 .pie-card{transition:border-color 0.15s;}
@@ -661,7 +659,7 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
           <div style="display:flex;align-items:center;gap:6px;">
             <label for="comm-liq-global" style="font-family:var(--mono);font-size:10px;color:var(--text2);white-space:nowrap;">Comm. liq.</label>
             <input type="text" inputmode="decimal" id="comm-liq-global" value="€ 19,00" title="Commissione di vendita per posizione, usata per le commissioni latenti"
-              onfocus="this.value=this.value.replace(/^€\s*/,'');this.select()" oninput="commLiqPaint();updDash()" onblur="commLiqFormat()">
+              onfocus="this.value=this.value.replace(/^€\s*/,'');this.select()" oninput="updDash()" onblur="commLiqFormat()">
           </div>
           <div class="filter-sep"></div>
           <div style="display:flex;align-items:center;gap:6px;">
@@ -3345,16 +3343,11 @@ function getGlobalComm(){
   const n=parseCommLiq(document.getElementById('comm-liq-global')?.value);
   return n===null?19:n;
 }
-function commLiqPaint(){
-  const el=document.getElementById('comm-liq-global');
-  if(el) el.classList.toggle('empty',parseCommLiq(el.value)===null);
-}
 function commLiqFormat(){
   const el=document.getElementById('comm-liq-global');
   if(!el) return;
   const n=parseCommLiq(el.value);
   el.value=n===null?'':'€ '+n.toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2});
-  commLiqPaint();
 }
 
 function recalcPortRow(key){
@@ -4038,7 +4031,7 @@ function openRebalance(){
 }
 // ricalcola la finestra mentre si scrive
 function rebModalCalc(){
-  document.querySelectorAll('#em-body .reb-in').forEach(i=>i.classList.toggle('empty',!i.value.trim()));
+
   const t=rebModalTargets(), P=rebPlan(famValues(),t), root=document.getElementById('em-body');
   rebFill(root,P);
   const lt=document.getElementById('reb-liqt'); if(lt) lt.textContent=E(P.liqT,0);
