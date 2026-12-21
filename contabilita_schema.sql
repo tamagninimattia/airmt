@@ -920,15 +920,21 @@ create policy "own rows" on public.cash_movements for all to authenticated
 grant select, insert, update, delete on public.cash_movements to authenticated;
 
 
--- Target di ribilanciamento di Eureka: quota obiettivo (%) per categoria del bilanciamento.
+-- Target di ribilanciamento di Eureka: per Azionario, Obbligazionario e Commodity l'allocazione in %
+-- (target) del patrimonio che resta dopo la liquidità target; per la Liquidità i costi mensili in euro
+-- (importo), che per i mesi alla fine dell'anno danno la liquidità target.
 -- Una riga per categoria; categoria senza riga = nessun target.
 create table if not exists public.rebalance_targets (
   user_id     uuid          not null default auth.uid() references auth.users(id) on delete cascade,
   categoria   text          not null check (categoria in ('Azionario','Obbligazionario','Commodity','Liquidità')),
-  target      numeric(5,2)  not null check (target >= 0 and target <= 100),
+  target      numeric(5,2)  check (target >= 0 and target <= 100),
+  importo     numeric(14,2) check (importo >= 0),
   updated_at  timestamptz   not null default now(),
   primary key (user_id, categoria)
 );
+-- tabella creata prima della liquidità in euro: target facoltativo e colonna importo
+alter table public.rebalance_targets alter column target drop not null;
+alter table public.rebalance_targets add column if not exists importo numeric(14,2) check (importo >= 0);
 
 alter table public.rebalance_targets enable row level security;
 drop policy if exists "own rows" on public.rebalance_targets;

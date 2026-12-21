@@ -457,6 +457,7 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
 /* target di ribilanciamento: celle da scrivere come nel Budget di AirTM (gialle, grigie se vuote) */
 .reb-in{width:64px;padding:4px 8px;font-size:12px;font-family:var(--sans);font-variant-numeric:tabular-nums;text-align:right;background:#FFFF99;color:#111;border:1px solid #d6d67a;border-radius:6px;}
 .reb-in.empty{background:#BFBFBF;border-color:#a6a6a6;}
+.reb-in.reb-eur{width:90px;}
 .reb-in:focus{outline:2px solid var(--green);outline-offset:1px;}
 .pie-card{transition:border-color 0.15s;}
 .pie-card:hover{border-color:var(--border2)!important;}
@@ -2738,6 +2739,7 @@ function openEdit(title,sub,bodyHtml,ctx){
   document.getElementById('em-title').innerHTML=title;
   document.getElementById('em-sub').textContent=sub;
   document.getElementById('em-body').innerHTML=bodyHtml;
+  document.querySelector('#emodal .emodal').style.width='';   // la finestra dei target la allarga
   _editCtx=ctx;
   const saveBtn=document.getElementById('em-save-btn');
   if(saveBtn) saveBtn.disabled=false;
@@ -3872,13 +3874,17 @@ function drawPie(){
   });
 
   // Legenda laterale: tutte le categorie (anche a 0%) con quota attuale, target e scostamenti
-  if(legend) legend.innerHTML=rebTableHtml(byFam,false);
+  if(legend){ legend.innerHTML=rebTableHtml(false); rebFill(legend,rebPlan(byFam,rebTargets)); }
 }
 
 /* ── TARGET DI RIBILANCIAMENTO ──
-   Quota obiettivo per categoria (tabella rebalance_targets). Scostamento = attuale − target:
-   in punti percentuali e in euro (valore − target × totale); positivo = sovrappeso. Si calcola sugli
-   stessi valori della torta (filtri della Dashboard compresi). */
+   Liquidità: target in euro = costi mensili (scritti a mano) × mesi che mancano alla fine dell'anno,
+   mese corrente compreso (a febbraio 11). Azionario, Obbligazionario e Commodity: allocazione in %
+   (somma 100) del patrimonio che resta dopo la liquidità target. Scostamento = attuale − target, in
+   punti e in euro; positivo = sovrappeso. Si calcola sugli stessi valori della torta (filtri compresi).
+   rebTargets: {Azionario: %, Obbligazionario: %, Commodity: %, Liquidità: costi mensili in €}
+   (tabella rebalance_targets: target per le tre categorie, importo per la liquidità). */
+const ALLOC_CATS=['Azionario','Obbligazionario','Commodity'];
 function famValues(){
   const byFam={};
   Object.values(getPort()).filter(p=>p.qty>0&&filterKey(p.isin||p.titolo)).forEach(p=>{
@@ -3890,86 +3896,128 @@ function famValues(){
   });
   return byFam;
 }
-const hasTargets=t=>Object.values(t).some(v=>v!=null&&v!=='');
-// righe per categoria: {f, val, pct, tgt (null = nessun target), dPct, dEur}
-function rebRows(byFam,targets){
+const MESI_IT=['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'];
+// mesi alla fine dell'anno, mese corrente compreso
+const monthsLeft=(d=new Date())=>12-d.getMonth();
+const isSet=v=>v!=null&&v!==''&&!isNaN(v);
+// piano: totale, liquidità target, quota da allocare e per categoria {f, val, pct, alloc, tEur, tPct, dPct, dEur}
+// (target null finché non c'è nessun dato)
+function rebPlan(byFam,targets,months=monthsLeft()){
   const tot=FAMS.reduce((s,f)=>s+(byFam[f.k]||0),0);
-  const any=hasTargets(targets);
-  return {tot,rows:FAMS.map(f=>{
+  const cost=isSet(targets['Liquidità'])?+targets['Liquidità']:0;
+  const any=cost>0||ALLOC_CATS.some(c=>isSet(targets[c]));
+  const liqT=Math.round(cost*months*100)/100;
+  const resid=Math.max(tot-liqT,0);
+  const rows=FAMS.map(f=>{
     const val=byFam[f.k]||0, pct=tot?val/tot*100:0;
-    const tgt=any?(+targets[f.label]||0):null;
-    return {f,val,pct,tgt,dPct:tgt==null||!tot?null:pct-tgt,dEur:tgt==null||!tot?null:val-tgt/100*tot};
-  })};
+    const isLiq=f.label==='Liquidità';
+    const alloc=isLiq?null:(isSet(targets[f.label])?+targets[f.label]:0);
+    const tEur=!any?null:isLiq?liqT:alloc/100*resid;
+    const tPct=tEur==null||!tot?null:tEur/tot*100;
+    return {f,val,pct,alloc,tEur,tPct,dPct:tPct==null?null:pct-tPct,dEur:tEur==null||!tot?null:val-tEur};
+  });
+  return {tot,cost,liqT,resid,months,any,rows,allocSum:ALLOC_CATS.reduce((s,c)=>s+(isSet(targets[c])?+targets[c]:0),0)};
 }
 const sgn=(n,txt)=>(n>0.004?'+':n<-0.004?'−':'')+txt;
 const fmtPct=n=>N(Math.abs(n),1)+'%';
 const fmtEur=n=>'€\u202f'+N(Math.abs(n),0);
-// tabella della card (sola lettura) o della finestra (con le celle del target da scrivere)
-function rebTableHtml(byFam,edit,targets=rebTargets){
-  const {tot,rows}=rebRows(byFam,targets);
-  const th='font-family:var(--sans);font-size:9.5px;text-transform:uppercase;letter-spacing:0.05em;color:var(--text3);font-weight:600;padding:0 0 6px 8px;text-align:right;white-space:nowrap;';
-  const td='font-size:12px;color:var(--text);padding:4px 0 4px 8px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;';
-  const body=rows.map(r=>{
-    const tgtCell=edit
-      ?`<input type="text" inputmode="decimal" class="reb-in" data-cat="${r.f.label}" value="${targets[r.f.label]!=null&&targets[r.f.label]!==''?N(+targets[r.f.label],1):''}" oninput="rebModalCalc()" aria-label="Target ${r.f.label} in percentuale">`
-      :(r.tgt==null?'—':fmtPct(r.tgt));
-    return `<tr>
-      <td style="${td}text-align:left;padding-left:0;"><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${r.f.color};margin-right:8px;vertical-align:0;"></span>${r.f.label}</td>
-      <td style="${td}" title="${E(r.val,0)}">${fmtPct(r.pct)}</td>
-      ${edit?`<td style="${td}">${E(r.val,0)}</td>`:''}
-      <td style="${td}">${tgtCell}</td>
-      <td style="${td}" data-dpct="${r.f.label}">${r.dPct==null?'—':sgn(r.dPct,fmtPct(r.dPct))}</td>
-      <td style="${td}" data-deur="${r.f.label}">${r.dEur==null?'—':sgn(r.dEur,fmtEur(r.dEur))}</td>
-    </tr>`;
+const REB_TH='font-family:var(--sans);font-size:9.5px;text-transform:uppercase;letter-spacing:0.05em;color:var(--text3);font-weight:600;padding:0 0 6px 8px;text-align:right;white-space:nowrap;';
+const REB_TD='font-size:12px;color:var(--text);padding:4px 0 4px 8px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;';
+const valIn=(v,d)=>isSet(v)?N(+v,d):'';
+// tabella della card (sola lettura) o della finestra (con le celle da scrivere); i numeri li mette rebFill
+function rebTableHtml(edit,targets=rebTargets){
+  const th=REB_TH, td=REB_TD;
+  const cells=(c,keys)=>keys.map(k=>`<td style="${td}" data-${k}="${c}"></td>`).join('');
+  const body=FAMS.map(f=>{
+    const c=f.label, isLiq=c==='Liquidità';
+    const name=`<td style="${td}text-align:left;padding-left:0;"><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${f.color};margin-right:8px;vertical-align:0;"></span>${c}</td>`;
+    if(!edit) return `<tr>${name}${cells(c,['pct','tpct','dpct','deur'])}</tr>`;
+    const alloc=isLiq?`<td style="${td}color:var(--text3);">—</td>`
+      :`<td style="${td}"><input type="text" inputmode="decimal" class="reb-in" data-cat="${c}" value="${valIn(targets[c],1)}" oninput="rebModalCalc()" aria-label="Allocazione ${c} in percentuale"></td>`;
+    return `<tr>${name}${cells(c,['pct','val'])}${alloc}${cells(c,['tpct','teur','dpct','deur'])}</tr>`;
   }).join('');
-  const sumT=FAMS.reduce((s,f)=>s+(+targets[f.label]||0),0);
   const foot=edit?`<tr style="border-top:1px solid var(--border);">
       <td style="${td}text-align:left;padding-left:0;padding-top:8px;color:var(--text2);">Totale</td>
-      <td style="${td}padding-top:8px;">${tot?'100,0%':'—'}</td>
-      <td style="${td}padding-top:8px;">${E(tot,0)}</td>
-      <td style="${td}padding-top:8px;" id="reb-sum">${N(sumT,1)}%</td><td></td><td></td></tr>`:'';
-  return `<table style="width:100%;border-collapse:collapse;">
-    <thead><tr><th style="${th}text-align:left;padding-left:0;">Categoria</th><th style="${th}">Attuale</th>${edit?`<th style="${th}">Valore</th>`:''}
-      <th style="${th}">Target</th><th style="${th}" title="Attuale − target, in punti percentuali (+ = sovrappeso)">Scost.</th><th style="${th}" title="Valore − target × totale (+ = sovrappeso)">Scost. €</th></tr></thead>
-    <tbody>${body}${foot}</tbody></table>`;
+      <td style="${td}padding-top:8px;" data-sum="pct"></td><td style="${td}padding-top:8px;" data-sum="val"></td>
+      <td style="${td}padding-top:8px;" data-sum="alloc"></td><td style="${td}padding-top:8px;" data-sum="tpct"></td>
+      <td style="${td}padding-top:8px;" data-sum="teur"></td><td></td><td></td></tr>`:'';
+  const head=edit
+    ?`<th style="${th}text-align:left;padding-left:0;">Categoria</th><th style="${th}">Attuale</th><th style="${th}">Valore</th>
+      <th style="${th}" title="Quota del patrimonio che resta dopo la liquidità target">Allocazione</th><th style="${th}">Target</th><th style="${th}">Target €</th>
+      <th style="${th}" title="Attuale − target, in punti percentuali (+ = sovrappeso)">Scost.</th><th style="${th}" title="Valore − target in euro (+ = sovrappeso)">Scost. €</th>`
+    :`<th style="${th}text-align:left;padding-left:0;">Categoria</th><th style="${th}">Attuale</th><th style="${th}">Target</th>
+      <th style="${th}" title="Attuale − target, in punti percentuali (+ = sovrappeso)">Scost.</th><th style="${th}" title="Valore − target in euro (+ = sovrappeso)">Scost. €</th>`;
+  return `<table style="width:100%;border-collapse:collapse;"><thead><tr>${head}</tr></thead><tbody>${body}${foot}</tbody></table>`;
 }
-// "30", "30,5", "30.5" o "30%" (con la virgola i punti sono separatori delle migliaia)
-function parsePctIn(v){ v=String(v).trim().replace('%','').trim(); if(v.includes(',')) v=v.replace(/\./g,'').replace(',','.'); return v===''?null:Number(v); }
+// scrive i numeri del piano nelle celle della tabella (card o finestra)
+function rebFill(root,P){
+  const set=(sel,txt,title)=>{ const el=root.querySelector(sel); if(el){ el.textContent=txt; if(title!=null) el.title=title; } };
+  P.rows.forEach(r=>{
+    const c=r.f.label;
+    set(`[data-pct="${c}"]`,fmtPct(r.pct),E(r.val,0));
+    set(`[data-val="${c}"]`,E(r.val,0));
+    set(`[data-tpct="${c}"]`,r.tPct==null?'—':fmtPct(r.tPct),r.tEur==null?'':E(r.tEur,0));
+    set(`[data-teur="${c}"]`,r.tEur==null?'—':E(r.tEur,0));
+    set(`[data-dpct="${c}"]`,r.dPct==null?'—':sgn(r.dPct,fmtPct(r.dPct)));
+    set(`[data-deur="${c}"]`,r.dEur==null?'—':sgn(r.dEur,fmtEur(r.dEur)));
+  });
+  set('[data-sum="pct"]',P.tot?'100,0%':'—');
+  set('[data-sum="val"]',E(P.tot,0));
+  set('[data-sum="alloc"]',N(P.allocSum,1)+'%');
+  const tSum=P.rows.reduce((s,r)=>s+(r.tEur||0),0);
+  set('[data-sum="tpct"]',P.any&&P.tot?fmtPct(tSum/P.tot*100):'—');
+  set('[data-sum="teur"]',P.any?E(tSum,0):'—');
+}
+// "30", "30,5", "30.5", "30%" o "€ 2.000" (con la virgola i punti sono separatori delle migliaia;
+// senza virgola un punto seguito da 3 cifre è delle migliaia: "2.000")
+function parsePctIn(v){
+  v=String(v).replace(/[%€\s\u202f]/g,'');
+  if(v.includes(',')) v=v.replace(/\./g,'').replace(',','.');
+  else if(/^\d{1,3}(\.\d{3})+$/.test(v)) v=v.replace(/\./g,'');
+  return v===''?null:Number(v);
+}
 function rebModalTargets(){
   const t={}; document.querySelectorAll('#em-body .reb-in').forEach(i=>{ t[i.dataset.cat]=parsePctIn(i.value); }); return t;
 }
 function openRebalance(){
-  const body=`${rebTableHtml(famValues(),true)}
+  const m=monthsLeft(), mese=MESI_IT[new Date().getMonth()];
+  const body=`<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--text2);margin-bottom:16px;">
+      <label for="reb-cost" style="color:var(--text);">Costi mensili</label>
+      <input type="text" inputmode="decimal" id="reb-cost" class="reb-in reb-eur" data-cat="Liquidità" value="${valIn(rebTargets['Liquidità'],0)}" oninput="rebModalCalc()">
+      <span title="Da ${mese} a dicembre, mese corrente compreso">× ${m} ${m===1?'mese':'mesi'} = liquidità target <strong id="reb-liqt" style="color:var(--text);font-weight:600;"></strong></span>
+      <span>· da allocare <strong id="reb-resid" style="color:var(--text);font-weight:600;"></strong></span>
+    </div>
+    ${rebTableHtml(true)}
     <div id="reb-msg" style="font-size:12px;margin-top:12px;min-height:16px;"></div>`;
-  openEdit('Target di <em>ribilanciamento</em>','// quote obiettivo per categoria',body,{type:'reb'});
+  openEdit('Target di <em>ribilanciamento</em>','// liquidità per i mesi che restano, il resto per allocazione',body,{type:'reb'});
+  document.querySelector('#emodal .emodal').style.width='min(880px,94vw)';
   rebModalCalc();
 }
-// ricalcola gli scostamenti della finestra mentre si scrivono i target
+// ricalcola la finestra mentre si scrive
 function rebModalCalc(){
   document.querySelectorAll('#em-body .reb-in').forEach(i=>i.classList.toggle('empty',!i.value.trim()));
-  const t=rebModalTargets(), clean={};
-  Object.entries(t).forEach(([k,v])=>{ if(v!=null&&!isNaN(v)) clean[k]=v; });
-  const {rows}=rebRows(famValues(),clean);
-  rows.forEach(r=>{
-    const p=document.querySelector(`#em-body [data-dpct="${r.f.label}"]`), e=document.querySelector(`#em-body [data-deur="${r.f.label}"]`);
-    if(p) p.textContent=r.dPct==null?'—':sgn(r.dPct,fmtPct(r.dPct));
-    if(e) e.textContent=r.dEur==null?'—':sgn(r.dEur,fmtEur(r.dEur));
-  });
-  const sum=Object.values(clean).reduce((s,v)=>s+v,0);
-  const sEl=document.getElementById('reb-sum'); if(sEl) sEl.textContent=N(sum,1)+'%';
-  const msg=document.getElementById('reb-msg'), err=rebCheck(t);
-  if(sEl) sEl.style.color=err&&hasTargets(clean)?'var(--red)':'var(--text)';
-  if(msg){ msg.textContent=err||''; msg.style.color='var(--red)'; }
+  const t=rebModalTargets(), P=rebPlan(famValues(),t), root=document.getElementById('em-body');
+  rebFill(root,P);
+  const lt=document.getElementById('reb-liqt'); if(lt) lt.textContent=E(P.liqT,0);
+  const rs=document.getElementById('reb-resid'); if(rs) rs.textContent=E(P.resid,0);
+  const err=rebCheck(t), msg=document.getElementById('reb-msg');
+  const sEl=root.querySelector('[data-sum="alloc"]'); if(sEl) sEl.style.color=err&&/somma/.test(err)?'var(--red)':'var(--text)';
+  if(msg){
+    const warn=!err&&P.any&&P.tot&&P.liqT>P.tot?'La liquidità target supera il patrimonio: non resta nulla da allocare.':'';
+    msg.textContent=err||warn; msg.style.color=err?'var(--red)':'var(--amber,#d28e05)';
+  }
   const btn=document.getElementById('em-save-btn'); if(btn) btn.disabled=!!err;
 }
-// errore dei target scritti (null = si possono salvare): tutti vuoti, oppure tra 0 e 100 con somma 100
+// errore (null = si può salvare): tutto vuoto, oppure costi ≥ 0 e allocazioni tra 0 e 100 con somma 100
 function rebCheck(t){
-  const vals=Object.entries(t).filter(([,v])=>v!=null);
-  if(!vals.length) return null;
+  const cost=t['Liquidità'];
+  if(cost!=null&&(isNaN(cost)||cost<0)) return 'I costi mensili devono essere un importo positivo o vuoti.';
+  const vals=ALLOC_CATS.map(c=>[c,t[c]]).filter(([,v])=>v!=null);
+  if(!vals.length&&cost==null) return null;
   const bad=vals.find(([,v])=>isNaN(v)||v<0||v>100);
-  if(bad) return `Il target di ${bad[0]} deve essere un numero tra 0 e 100.`;
+  if(bad) return `L'allocazione di ${bad[0]} deve essere un numero tra 0 e 100.`;
   const sum=vals.reduce((s,[,v])=>s+v,0);
-  if(Math.abs(sum-100)>0.001) return `La somma dei target fa ${N(sum,1)}%: deve fare 100%.`;
+  if(Math.abs(sum-100)>0.001) return `La somma delle allocazioni fa ${N(sum,1)}%: deve fare 100%.`;
   return null;
 }
 async function saveRebalance(){
@@ -3979,20 +4027,24 @@ async function saveRebalance(){
   const btn=document.getElementById('em-save-btn'); if(btn) btn.disabled=true;
   try{
     if(SB_TOKEN&&SB_UID){
-      // prima scrive i target nuovi, poi toglie le categorie rimaste vuote
-      const rows=Object.entries(nuovi).map(([categoria,target])=>({user_id:SB_UID,categoria,target,updated_at:new Date().toISOString()}));
+      // prima scrive i valori nuovi, poi toglie le categorie rimaste vuote
+      const now=new Date().toISOString();
+      const rows=Object.entries(nuovi).map(([categoria,v])=>categoria==='Liquidità'
+        ?{user_id:SB_UID,categoria,target:null,importo:v,updated_at:now}
+        :{user_id:SB_UID,categoria,target:v,importo:null,updated_at:now});
       if(rows.length) await sbQ('rebalance_targets?on_conflict=user_id,categoria',{method:'POST',body:JSON.stringify(rows),prefer:'resolution=merge-duplicates,return=minimal'});
       const vuote=FAMS.map(f=>f.label).filter(c=>!(c in nuovi));
       if(vuote.length) await sbQ(`rebalance_targets?user_id=eq.${SB_UID}&categoria=in.(${vuote.map(encodeURIComponent).join(',')})`,{method:'DELETE',prefer:'return=minimal'});
     }
   }catch(e){
     if(btn) btn.disabled=false;
-    toast('Target non salvati: '+(e.message||e).slice(0,160)+'. Esiste la tabella rebalance_targets su Supabase?',true);
+    toast('Target non salvati: '+(e.message||e).slice(0,160)+'. Hai eseguito l\'SQL della colonna importo su Supabase?',true);
     return;
   }
   rebTargets=nuovi; DB.set('rebTargets',rebTargets);
   closeEdit(); drawPie(); toast('Target salvati');
 }
+
 
 /* ── RAGGRUPPAMENTO PORTAFOGLIO ── */
 let portGrouped = true; // default: raggruppato
@@ -4400,7 +4452,8 @@ async function cloudPull(){
   // target di ribilanciamento (tabella facoltativa: se manca restano quelli nel browser)
   try{
     const tg=await sbQ(`rebalance_targets?user_id=eq.${SB_UID}`);
-    rebTargets=Object.fromEntries(tg.map(r=>[r.categoria,+r.target]));
+    // liquidità: costi mensili (importo); le altre: allocazione in % (target)
+    rebTargets=Object.fromEntries(tg.map(r=>[r.categoria,r.categoria==='Liquidità'?(r.importo==null?null:+r.importo):(r.target==null?null:+r.target)]).filter(([,v])=>v!=null));
     DB.set('rebTargets',rebTargets);
   }catch(e){ console.warn('Target di ribilanciamento non caricati:',e.message||e); }
   save();
