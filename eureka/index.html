@@ -4449,14 +4449,19 @@ const sbQ = async(path,opts={})=>{
     else { sbLogout(); throw new Error('Sessione scaduta: rientra in AirTM'); }
   }
   if(!res.ok){const e=await res.text();throw new Error(e);}
-  const t=await res.text();return t?JSON.parse(t):[];
+  const t=await res.text(), rows=t?JSON.parse(t):[];
+  if(opts.withCount){   // righe e totale (Prefer: count=exact → Content-Range "0-999/23456")
+    const tot=+((res.headers.get('content-range')||'').split('/')[1]);
+    return {rows,total:Number.isFinite(tot)?tot:null};
+  }
+  return rows;
 };
 
 /* ── AUTH: il login è quello di AirTM ── */
 async function tryRefresh(){ return airtmSession(); }
 function sbLogout(){ SB_TOKEN=null; SB_UID=null; showLoginScreen(); }
 
-/* ── CLOUD PULL ── */
+/* ── CLOUD PULL ── tutte le tabelle insieme (prima una dopo l'altra), ciascuna a pagine (sbAll) */
 async function cloudPull(){
   const tables={
     acquisti:  d=>{acq=d.map(r=>({...r,sb_id:r.id,id:r.id}));},
@@ -4465,12 +4470,15 @@ async function cloudPull(){
     costi:     d=>{cos=d.map(r=>({...r,sb_id:r.id,id:r.id}));},
     anagrafica:d=>{ana=d.map(r=>({...r,sb_id:r.id,id:r.id}));}
   };
-  for(const[table,setter]of Object.entries(tables)){
-    const rows=await sbQ(`${table}?user_id=eq.${SB_UID}&order=id.asc`);
-    setter(rows.map(({user_id,...r})=>r));
-  }
+  const [lists,dosRows,prices,tg]=await Promise.all([
+    Promise.all(Object.keys(tables).map(t=>sbAll(`${t}?user_id=eq.${SB_UID}&order=id.asc`))),
+    sbQ(`dossier?user_id=eq.${SB_UID}&order=id.asc`),
+    sbQ(`port_prices?user_id=eq.${SB_UID}`),
+    // target di ribilanciamento (tabella facoltativa: se manca restano quelli nel browser)
+    sbQ(`rebalance_targets?user_id=eq.${SB_UID}`).catch(e=>{ console.warn('Target di ribilanciamento non caricati:',e.message||e); return null; })
+  ]);
+  Object.values(tables).forEach((setter,i)=>setter(lists[i].map(({user_id,...r})=>r)));
   // Carica dossier
-  const dosRows=await sbQ(`dossier?user_id=eq.${SB_UID}&order=id.asc`);
   if(dosRows.length){
     dos=dosRows.map(({user_id,...r})=>r);
     DB.set('dossier',dos);
@@ -4484,19 +4492,16 @@ async function cloudPull(){
     DB.set('dossier',dos);
   }
   // prezzi
-  const prices=await sbQ(`port_prices?user_id=eq.${SB_UID}`);
   portPrices={};
   prices.forEach(p=>{portPrices[p.isin_key]={prez:p.prez,updatedAt:p.updated_at};});
   if(Array.isArray(portPrices)) portPrices={};
-  // target di ribilanciamento (tabella facoltativa: se manca restano quelli nel browser)
-  try{
-    const tg=await sbQ(`rebalance_targets?user_id=eq.${SB_UID}`);
+  if(tg){
     // liquidità: costi mensili (importo); le altre: allocazione in % (target)
     rebTargets=Object.fromEntries(tg.flatMap(r=>r.categoria==='Liquidità'
       ?[['Liquidità',r.importo==null?null:+r.importo],[LIQ_EXTRA,r.extra==null?null:+r.extra]]
       :[[r.categoria,r.target==null?null:+r.target]]).filter(([,v])=>v!=null));
     DB.set('rebTargets',rebTargets);
-  }catch(e){ console.warn('Target di ribilanciamento non caricati:',e.message||e); }
+  }
   save();
   DB.set('dossier',dos);
 }
@@ -5100,7 +5105,7 @@ async function cashLoad(){
   try{
     const acc=await sbQ(`cash_accounts?user_id=eq.${SB_UID}&order=created_at.asc&limit=1`);
     cashAcc=acc[0]||null;
-    cashFileMovs=cashAcc?await sbAll(`cash_movements?user_id=eq.${SB_UID}&cash_account_id=eq.${cashAcc.id}&select=id,data,tipo,importo,ritenuta,note&order=data.asc,created_at.asc`):[];
+    cashFileMovs=cashAcc?await sbAll(`cash_movements?user_id=eq.${SB_UID}&cash_account_id=eq.${cashAcc.id}&select=id,data,tipo,importo,ritenuta,note&order=data.asc,created_at.asc,id.asc`):[];
     cashFileMovs=cashFileMovs.map(m=>({...m,importo:+m.importo,ritenuta:+m.ritenuta||0}));
     const y=await sbQ(`years?user_id=eq.${SB_UID}&select=year&order=year.asc&limit=1`);
     cashFirstYear=y[0]?+y[0].year:null;
@@ -5375,17 +5380,26 @@ function cashRenderList(){
 let portHist={};            // chiave titolo (ISIN o nome) → [["AAAA-MM-GG", prezzo], …] in ordine di data
 const histTried=new Set();  // titoli già chiesti a Yahoo in questa sessione (niente richieste a ripetizione)
 let histStatus='';          // stato del recupero dello storico, mostrato nella nota sotto il grafico
+let histLoading=false;      // storico dei prezzi in arrivo da Supabase all'avvio: i grafici aspettano
 const isoToday=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
 const addDays=(iso,n)=>{const d=new Date(iso+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
 
-// tutte le righe di una tabella, a pagine (Supabase ne restituisce al massimo 1000 per richiesta)
+// tutte le righe di una tabella, a pagine (Supabase ne restituisce al massimo 1000 per richiesta):
+// la prima pagina dice il totale, le altre partono insieme (6 alla volta) invece che una dopo l'altra
 async function sbAll(path){
-  const out=[];
-  for(let off=0;;off+=1000){
-    const page=await sbQ(`${path}&limit=1000&offset=${off}`);
-    out.push(...page);
-    if(page.length<1000) return out;
+  const PAGE=1000, PAR=6;
+  const first=await sbQ(`${path}&limit=${PAGE}&offset=0`,{prefer:'count=exact',withCount:true});
+  const out=[...first.rows];
+  if(first.rows.length<PAGE) return out;
+  if(first.total==null){   // totale sconosciuto: una pagina dopo l'altra
+    for(let off=PAGE;;off+=PAGE){ const page=await sbQ(`${path}&limit=${PAGE}&offset=${off}`); out.push(...page); if(page.length<PAGE) return out; }
   }
+  const offs=[]; for(let off=PAGE;off<first.total;off+=PAGE) offs.push(off);
+  for(let i=0;i<offs.length;i+=PAR){
+    const pages=await Promise.all(offs.slice(i,i+PAR).map(off=>sbQ(`${path}&limit=${PAGE}&offset=${off}`)));
+    pages.forEach(p=>out.push(...p));
+  }
+  return out;
 }
 
 async function loadPortHist(){
@@ -5624,6 +5638,10 @@ function drawHistChart(){
   if(!box||!box.clientWidth) return;
   const rb=document.getElementById('hist-range');
   if(rb) rb.innerHTML=HIST_RANGES.map(([l,v])=>`<button type="button" class="${v===histRange?'on':''}" aria-pressed="${v===histRange}" onclick='setHistRange(${JSON.stringify(v)})'>${l}</button>`).join('');
+  if(histLoading){   // all'avvio lo storico arriva dopo il resto: niente valori al costo nel frattempo
+    box.innerHTML='<div style="color:var(--text3);font-size:12px;padding:20px 0;">Carico lo storico dei prezzi…</div>'; if(note) note.textContent='';
+    const mx=document.getElementById('mix-chart'); if(mx) mx.innerHTML=box.innerHTML; return;
+  }
   const S=histSeries(histFrom());
   try{ drawMixChart(S); }catch(e){ console.warn('grafico del bilanciamento',e); }
   if(!S||S.pts.length<2){ box.innerHTML='<div style="color:var(--text3);font-size:12px;padding:20px 0;">Nessun movimento da mostrare con i filtri correnti.</div>'; if(note) note.textContent=''; return; }
@@ -5748,10 +5766,14 @@ window.addEventListener('resize',()=>{clearTimeout(histResizeT);histResizeT=setT
 /* ── BOOT ── */
 document.addEventListener('DOMContentLoaded',async()=>{
   if(await airtmSession()){
+    // tutto insieme: dati, liquidità e storico dei prezzi; la pagina compare senza aspettare lo storico
+    histLoading=true;
+    const histP=loadPortHist().finally(()=>{ histLoading=false; });
+    const cashP=cashLoad();
     try{ await cloudPull(); }catch(e){ toast('Dati non caricati: '+(e.message||e), true); }
-    await loadPortHist();
-    if(await cashLoad()===true) cashSynth();
+    if(await cashP===true) cashSynth();
     initApp();showAppShell();startAutoRefresh();
+    await histP;
     drawHistChart();
     ensureHistory();   // in sottofondo: le settimane che mancano, poi ridisegna
   } else {
