@@ -444,18 +444,19 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
 .hist-range button{background:transparent;border:none;color:var(--text2);font-family:var(--sans);font-size:11px;font-weight:600;padding:4px 10px;border-radius:6px;cursor:pointer;transition:all .15s;}
 .hist-range button:hover{color:var(--text);}
 .hist-range button.on{background:var(--gdim);color:var(--gold2);}
-#hist-chart svg{display:block;width:100%;height:100%;overflow:visible;}
-#hist-chart .grid{stroke:var(--border);stroke-width:1;}
-#hist-chart .ax{fill:var(--text3);font-size:10px;font-family:var(--sans);}
-#hist-chart .end{fill:var(--text);font-size:11px;font-weight:600;font-family:var(--sans);}
+#hist-chart svg,#mix-chart svg{display:block;width:100%;height:100%;overflow:visible;}
+#hist-chart .grid,#mix-chart .grid{stroke:var(--border);stroke-width:1;}
+#hist-chart .ax,#mix-chart .ax{fill:var(--text3);font-size:10px;font-family:var(--sans);}
+#hist-chart .end,#mix-chart .end{fill:var(--text);font-size:11px;font-weight:600;font-family:var(--sans);}
 #hist-note:empty,#infl-last-upd:empty{display:none;}
 /* cella da digitare come nel Budget di AirTM: gialla con testo scuro, grigia se vuota */
 #comm-liq-global{width:76px;padding:4px 8px;font-size:11px;font-family:var(--sans);font-variant-numeric:tabular-nums;text-align:right;background:#FFFF99;color:#111;border:1px solid #d6d67a;border-radius:6px;}
 #comm-liq-global.empty{background:#BFBFBF;border-color:#a6a6a6;}
 #comm-liq-global:focus{outline:2px solid var(--green);outline-offset:1px;}
-#hist-tip{position:absolute;pointer-events:none;background:var(--bg3);border:1px solid var(--border2);border-radius:8px;padding:8px 10px;font-size:11px;color:var(--text);white-space:nowrap;display:none;z-index:5;box-shadow:0 6px 18px rgba(0,0,0,.35);}
-#hist-tip .r{display:flex;justify-content:space-between;gap:14px;}
-#hist-tip .r span{color:var(--text2);}
+#hist-tip,#mix-tip{position:absolute;pointer-events:none;background:var(--bg3);border:1px solid var(--border2);border-radius:8px;padding:8px 10px;font-size:11px;color:var(--text);white-space:nowrap;display:none;z-index:5;box-shadow:0 6px 18px rgba(0,0,0,.35);}
+#hist-tip .r,#mix-tip .r{display:flex;justify-content:space-between;gap:14px;}
+#hist-tip .r span,#mix-tip .r span{color:var(--text2);display:flex;align-items:center;gap:6px;}
+.mix-sw{display:inline-block;width:9px;height:9px;border-radius:2px;}
 
 @media(max-width:768px){
   #app-shell{display:none!important;}
@@ -815,6 +816,15 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
         </div>
         <div id="hist-chart" style="position:relative;height:380px;"></div>
         <div id="hist-note" style="font-size:11px;color:var(--text3);margin-top:8px;" title="Prezzi: chiusure giornaliere di Yahoo Finance; oggi l'ultimo prezzo aggiornato"></div>
+      </div>
+
+      <!-- 2c. BILANCIAMENTO tra le famiglie, stesso asse dei tempi del grafico sopra (solo desktop) -->
+      <div class="card" id="card-mix">
+        <div class="ch" style="margin-bottom:10px;">
+          <div class="ch-left"><div class="ch-ico">◔</div><div class="ch-title">Bilanciamento</div></div>
+          <div class="hist-legend" id="mix-legend" style="margin-left:auto;"></div>
+        </div>
+        <div id="mix-chart" style="position:relative;height:220px;"></div>
       </div>
 
       <!-- STORICI -->
@@ -3780,6 +3790,12 @@ function updDash(){
 }
 
 /* ── GRAFICO A TORTA ── */
+/* famiglie del portafoglio, nell'ordine della torta e del bilanciamento (dal basso), con colori fissi:
+   i primi tre della palette categorica di riferimento per fondo scuro (skill dataviz).
+   ETF, Stock, Fund e Altro → azionario; Bond → obbligazionario; la liquidità a sé. */
+const FAMS=[{k:'az',label:'Azionario',color:'#338ced'},{k:'obb',label:'Obbligazionario',color:'#e76624'},{k:'liq',label:'Liquidità',color:'#00a888'}];
+function assetFamily(tipo){ return tipo==='Liquidità'?'liq':tipo==='Bond'?'obb':'az'; }
+
 function drawPie(){
   const canvas=document.getElementById('pie-chart');
   const legend=document.getElementById('pie-legend');
@@ -3788,21 +3804,17 @@ function drawPie(){
   const W=canvas.width, H=canvas.height;
   ctx.clearRect(0,0,W,H);
 
+  // una fetta per famiglia (azionario, obbligazionario, liquidità), con il colore fisso della famiglia
   const port=getPort();
-  const slices=[];
+  const byFam={};
   Object.values(port).filter(p=>p.qty>0&&filterKey(p.isin||p.titolo)).forEach(p=>{
     const key=p.isin||p.titolo;
     const pp=portPrices[key]&&typeof portPrices[key]==='object'?portPrices[key]:{};
     const prez=pp.prez===''||pp.prez==null?null:+pp.prez;
     const val=prez!=null?prez*p.qty:p.costo;
-    if(val>0) slices.push({label:p.titolo,val});
+    if(val>0){ const k=assetFamily(p.tipo); byFam[k]=(byFam[k]||0)+val; }
   });
-
-  // palette categorica di riferimento per fondo scuro (skill dataviz), in quest'ordine: le fette
-  // vicine restano distinguibili anche per chi confonde rosso e verde. Oltre 8 titoli i più piccoli
-  // vanno in un'unica fetta grigia "Altri" (i colori non si ripetono)
-  const palette=['#338ced','#e76624','#00a888','#d28e05','#e24d8b','#0aac23','#9887ef','#eb6263'];
-  const OTHER='#6b6a65';
+  const slices=FAMS.filter(f=>byFam[f.k]>0).map(f=>({label:f.label,val:byFam[f.k],color:f.color}));
   const cx=W/2, cy=H/2, r=W/2-3, ri=W/2-28;
 
   if(!slices.length){
@@ -3813,20 +3825,10 @@ function drawPie(){
   }
 
   const tot=slices.reduce((s,x)=>s+x.val,0);
-  slices.sort((a,b)=>b.val-a.val); // ordine decrescente
   let angle=-Math.PI/2;
+  slices.forEach(s=>{ s.pct=(s.val/tot)*100; });
 
-  // colori: uno per fetta fino a 8 titoli; oltre, i primi 7 e il resto in "Altri"
-  const many=slices.length>palette.length;
-  slices.forEach((s,i)=>{
-    s.pct=(s.val/tot)*100;
-    s.color=many&&i>=palette.length-1?OTHER:palette[i];
-  });
-  const drawn=many
-    ? [...slices.slice(0,palette.length-1),{val:slices.slice(palette.length-1).reduce((t,s)=>t+s.val,0),color:OTHER}]
-    : slices;
-
-  drawn.forEach(s=>{
+  slices.forEach(s=>{
     const sweep=(s.val/tot)*Math.PI*2;
     ctx.beginPath();
     ctx.moveTo(cx,cy);
@@ -3847,7 +3849,7 @@ function drawPie(){
       <div style="display:flex;align-items:center;gap:8px;min-width:0;">
         <div style="width:9px;height:9px;border-radius:2px;background:${s.color};flex-shrink:0;"></div>
         <div style="font-family:var(--sans);font-size:12px;color:var(--text);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${s.label}">${s.label}</div>
-        <div style="font-family:var(--mono);font-size:12px;color:var(--text);flex-shrink:0;">${s.pct.toFixed(1)}%</div>
+        <div style="font-family:var(--mono);font-size:12px;color:var(--text);flex-shrink:0;" title="${E(s.val,0)}">${s.pct.toFixed(1)}%</div>
       </div>`).join('');
   }
 }
@@ -5084,6 +5086,8 @@ function histSeries(from=null){
   [...myAcq,...myVen].forEach(r=>{ const p=addDays(r.data,-1); if(p>start&&r.data<=today) dates.add(p); });
   const list=[...dates].sort();
   const noHist=new Set();
+  const famOf={};   // famiglia di ogni titolo (azionario, obbligazionario, liquidità) dal tipo degli acquisti
+  myAcq.forEach(a=>{ const k=a.isin||a.titolo; if(!famOf[k]||a.tipo) famOf[k]=assetFamily(a.tipo); });
   const pts=list.map(d=>{
     // posizioni a quella data come getPort: prima gli acquisti fino a d, poi le vendite fino a d
     const t={};
@@ -5092,6 +5096,7 @@ function histSeries(from=null){
     myVen.forEach(v=>{ if(v.data>d) return; const p=t[v.isin||v.titolo]; if(!p) return;
       const pmc=p.costo/p.qty; p.qty-=+v.qty; p.costo-=pmc*+v.qty; if(p.qty<=0){p.qty=0;p.costo=0;} });
     let val=0,cap=0;
+    const mix={az:0,obb:0,liq:0};
     for(const [k,p] of Object.entries(t)){
       if(p.qty<=0) continue;
       cap+=p.costo;
@@ -5101,10 +5106,81 @@ function histSeries(from=null){
       else{ const s=portHist[k]||[]; for(let i=s.length-1;i>=0;i--){ if(s[i][0]<=d){prez=s[i][1];break;} } }
       if(prez===null){ prez=p.costo/p.qty; noHist.add(k); }   // senza storico: al costo di carico
       val+=p.qty*prez;
+      mix[famOf[k]||'az']+=p.qty*prez;
     }
-    return {d,val,cap};
+    return {d,val,cap,mix};
   });
   return {pts,noHist:[...noHist]};
+}
+
+// etichette dell'asse x: giorni sui periodi brevi, poi mesi, trimestri, semestri o anni (al massimo ~8)
+function histXLabels(first,t0,t1){
+  const MES=['gen','feb','mar','apr','mag','giu','lug','ago','set','ott','nov','dic'];
+  const days=(t1-t0)/864e5, lab=[];
+  if(days<=100){
+    const every=days<=40?7:14, cur=new Date(first+'T12:00:00Z');
+    cur.setUTCDate(cur.getUTCDate()+Math.ceil(every/2));
+    while(cur.getTime()<t1-every*864e5/3){ const d=cur.toISOString().slice(0,10); lab.push([d,+d.slice(8,10)+' '+MES[+d.slice(5,7)-1]]); cur.setUTCDate(cur.getUTCDate()+every); }
+  } else {
+    const months=days/30.4, every=months>60?12:months>24?6:months>8?3:1;
+    const cur=new Date(first+'T12:00:00Z'); cur.setUTCDate(1); cur.setUTCMonth(cur.getUTCMonth()+1);
+    while(cur.getTime()<=t1){ if(cur.getUTCMonth()%every===0){ const d=cur.toISOString().slice(0,10), mo=+d.slice(5,7)-1; lab.push([d,mo===0?d.slice(0,4):MES[mo]+' '+d.slice(2,4)]); } cur.setUTCMonth(cur.getUTCMonth()+1); }
+  }
+  return lab;
+}
+
+/* ── BILANCIAMENTO tra azionario, obbligazionario e liquidità (sotto l'andamento del dossier) ──
+   stesse date, stesso periodo e stessi margini del grafico sopra, così gli assi dei tempi coincidono.
+   Aree impilate al 100% del valore di mercato del giorno; colori fissi per famiglia, come nella torta. */
+function drawMixChart(S){
+  const box=document.getElementById('mix-chart'), lg=document.getElementById('mix-legend');
+  if(lg) lg.innerHTML=FAMS.map(f=>`<span><b class="mix-sw" style="background:${f.color}"></b>${f.label}</span>`).join('');
+  if(!box||!box.clientWidth) return;
+  if(!S||S.pts.length<2){ box.innerHTML='<div style="color:var(--text3);font-size:12px;padding:20px 0;">Nessun movimento da mostrare con i filtri correnti.</div>'; return; }
+  const P=S.pts, W=box.clientWidth, H=box.clientHeight||220;
+  const m={l:64,r:96,t:8,b:26}, iw=W-m.l-m.r, ih=H-m.t-m.b;
+  const t0=Date.parse(P[0].d), t1=Date.parse(P.at(-1).d);
+  const x=d=>m.l+(t1===t0?0:(Date.parse(d)-t0)/(t1-t0)*iw);
+  const y=s=>m.t+ih-s*ih;
+  // quote di ogni famiglia e quote cumulate (dal basso: azionario, obbligazionario, liquidità)
+  const sh=P.map(p=>{ const tot=FAMS.reduce((s,f)=>s+(p.mix[f.k]||0),0); return FAMS.map(f=>tot>0?(p.mix[f.k]||0)/tot:0); });
+  const cum=sh.map(r=>{ let c=0; return r.map(v=>c+=v); });
+  let g='';
+  [0,.25,.5,.75,1].forEach(v=>{ g+=`<line class="grid" x1="${m.l}" x2="${m.l+iw}" y1="${y(v)}" y2="${y(v)}"/><text class="ax" x="${m.l-8}" y="${y(v)+3}" text-anchor="end">${v*100}%</text>`; });
+  histXLabels(P[0].d,t0,t1).forEach(([d,t])=>{ g+=`<text class="ax" x="${x(d)}" y="${H-8}" text-anchor="middle">${t}</text>`; });
+  let bands='', seams='';
+  FAMS.forEach((f,i)=>{
+    const up=P.map((p,j)=>(j?'L':'M')+x(p.d).toFixed(1)+' '+y(cum[j][i]).toFixed(1)).join('');
+    const down=P.map((p,j)=>'L'+x(p.d).toFixed(1)+' '+y(i?cum[j][i-1]:0).toFixed(1)).reverse().join('');
+    bands+=`<path d="${up}${down}Z" fill="${f.color}" fill-opacity=".85"/>`;
+    if(i<FAMS.length-1) seams+=`<path d="${up}" fill="none" stroke="var(--bg1)" stroke-width="2" stroke-linejoin="round"/>`;
+  });
+  // quote di oggi a fine grafico, a metà della propria fascia, distanziate se troppo vicine
+  const lastS=sh.at(-1), lastC=cum.at(-1);
+  const ends=FAMS.map((f,i)=>({f,s:lastS[i],y:y((i?lastC[i-1]:0)+lastS[i]/2)})).filter(e=>e.s>=0.005).sort((a,b)=>a.y-b.y);
+  for(let i=1;i<ends.length;i++) if(ends[i].y-ends[i-1].y<14) ends[i].y=ends[i-1].y+14;
+  const pctF=s=>N(s*100,1)+'%';
+  const endTxt=ends.map(e=>`<rect x="${m.l+iw+8}" y="${e.y-4}" width="8" height="8" rx="2" fill="${e.f.color}"/><text class="end" x="${m.l+iw+20}" y="${e.y+4}">${pctF(e.s)}</text>`).join('');
+  box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Bilanciamento del portafoglio tra azionario, obbligazionario e liquidità dal ${P[0].d} a oggi">
+    ${bands}${seams}${g.replace(/class="grid"/g,'class="grid" style="stroke-opacity:.35"')}${endTxt}
+    <line id="mix-vl" y1="${m.t}" y2="${m.t+ih}" stroke="var(--text)" stroke-width="1" style="display:none"/>
+    <rect x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent" id="mix-hit"/>
+  </svg><div id="mix-tip"></div>`;
+  const hit=box.querySelector('#mix-hit'), vl=box.querySelector('#mix-vl'), tip=box.querySelector('#mix-tip');
+  const df=d=>`${d.slice(8,10)}/${d.slice(5,7)}/${d.slice(0,4)}`;
+  hit.addEventListener('mousemove',ev=>{
+    const r=box.getBoundingClientRect(), mx=(ev.clientX-r.left)*(W/r.width);
+    let best=0; P.forEach((p,i)=>{ if(Math.abs(x(p.d)-mx)<Math.abs(x(P[best].d)-mx)) best=i; });
+    const p=P[best], px=x(p.d);
+    vl.style.display=''; vl.setAttribute('x1',px); vl.setAttribute('x2',px);
+    tip.innerHTML=`<div style="font-weight:600;margin-bottom:4px;">${df(p.d)}</div>`+
+      FAMS.slice().reverse().map(f=>{ const i=FAMS.indexOf(f); return `<div class="r"><span><b class="mix-sw" style="background:${f.color}"></b>${f.label}</span><b>${pctF(sh[best][i])} · ${E(p.mix[f.k]||0,0)}</b></div>`; }).join('');
+    tip.style.display='block';
+    const cw=box.clientWidth, tw=tip.offsetWidth, left=px*(cw/W);
+    tip.style.left=Math.max(0,left+12+tw>cw?left-12-tw:left+12)+'px';
+    tip.style.top='4px';
+  });
+  hit.addEventListener('mouseleave',()=>{vl.style.display='none';tip.style.display='none';});
 }
 
 function drawHistChart(){
@@ -5114,6 +5190,7 @@ function drawHistChart(){
   const rb=document.getElementById('hist-range');
   if(rb) rb.innerHTML=HIST_RANGES.map(([l,v])=>`<button type="button" class="${v===histRange?'on':''}" aria-pressed="${v===histRange}" onclick='setHistRange(${JSON.stringify(v)})'>${l}</button>`).join('');
   const S=histSeries(histFrom());
+  try{ drawMixChart(S); }catch(e){ console.warn('grafico del bilanciamento',e); }
   if(!S||S.pts.length<2){ box.innerHTML='<div style="color:var(--text3);font-size:12px;padding:20px 0;">Nessun movimento da mostrare con i filtri correnti.</div>'; if(note) note.textContent=''; return; }
   const P=S.pts, W=box.clientWidth, H=box.clientHeight||380;
   // due pannelli con lo stesso asse dei tempi: sopra valore e capitale, sotto la differenza con la sua scala
@@ -5134,19 +5211,7 @@ function drawHistChart(){
   const k=v=>step>=1000?'€ '+N(v/1000,dec)+'k':'€ '+N(v,0);
   let g='';
   for(let v=Math.ceil(lo/step)*step;v<=hi;v+=step) g+=`<line class="grid" x1="${m.l}" x2="${m.l+iw}" y1="${y(v)}" y2="${y(v)}"/><text class="ax" x="${m.l-8}" y="${y(v)+3}" text-anchor="end">${k(v)}</text>`;
-  // etichette dell'asse x: giorni sui periodi brevi, poi mesi, trimestri, semestri o anni (al massimo ~8)
-  const MES=['gen','feb','mar','apr','mag','giu','lug','ago','set','ott','nov','dic'];
-  const days=(t1-t0)/864e5, lab=[];
-  if(days<=100){
-    const every=days<=40?7:14, cur=new Date(P[0].d+'T12:00:00Z');
-    cur.setUTCDate(cur.getUTCDate()+Math.ceil(every/2));
-    while(cur.getTime()<t1-every*864e5/3){ const d=cur.toISOString().slice(0,10); lab.push([d,+d.slice(8,10)+' '+MES[+d.slice(5,7)-1]]); cur.setUTCDate(cur.getUTCDate()+every); }
-  } else {
-    const months=days/30.4, every=months>60?12:months>24?6:months>8?3:1;
-    const cur=new Date(P[0].d+'T12:00:00Z'); cur.setUTCDate(1); cur.setUTCMonth(cur.getUTCMonth()+1);
-    while(cur.getTime()<=t1){ if(cur.getUTCMonth()%every===0){ const d=cur.toISOString().slice(0,10), mo=+d.slice(5,7)-1; lab.push([d,mo===0?d.slice(0,4):MES[mo]+' '+d.slice(2,4)]); } cur.setUTCMonth(cur.getUTCMonth()+1); }
-  }
-  lab.forEach(([d,t])=>{ g+=`<text class="ax" x="${x(d)}" y="${H-8}" text-anchor="middle">${t}</text>`; });
+  histXLabels(P[0].d,t0,t1).forEach(([d,t])=>{ g+=`<text class="ax" x="${x(d)}" y="${H-8}" text-anchor="middle">${t}</text>`; });
   const line=P.map((p,i)=>(i?'L':'M')+x(p.d).toFixed(1)+' '+y(p.val).toFixed(1)).join('');
   const area=line+`L${x(P.at(-1).d).toFixed(1)} ${m.t+ih}L${x(P[0].d).toFixed(1)} ${m.t+ih}Z`;
   const capPath=P.map((p,i)=>i?`H${x(p.d).toFixed(1)}V${y(p.cap).toFixed(1)}`:`M${x(p.d).toFixed(1)} ${y(p.cap).toFixed(1)}`).join('');
