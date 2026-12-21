@@ -720,6 +720,10 @@ create table if not exists public.anagrafica (
 -- un ETF può essere azionario, obbligazionario o commodity. Vuota = quella proposta dal tipo.
 alter table public.anagrafica add column if not exists categoria text
   check (categoria is null or categoria in ('Azionario','Obbligazionario','Commodity'));
+-- aliquota delle imposte: vuota = 26%; 12,5 per titoli di stato e assimilati (cedole al 12,5%,
+-- plus e minusvalenze computate al 48,08%)
+alter table public.anagrafica add column if not exists aliquota numeric(4,2)
+  check (aliquota is null or aliquota in (26, 12.5));
 
 -- Acquisti
 create table if not exists public.acquisti (

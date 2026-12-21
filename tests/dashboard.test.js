@@ -67,3 +67,14 @@ test('plusvalore latente dei titoli: NLV − capitale investito, come in Eureka'
   eq(p.updatedAt, '2026-12-17T10:00:00Z', 'data dei prezzi');
   eq(portfolioLatent({}).open, 0, 'senza titoli niente card');
 });
+
+test('plusvalore latente: titoli di stato al 12,5% (plusvalenza al 48,08%)', () => {
+  const base = { acquisti: [{ isin: 'IT1', titolo: 'BTP', prezzo: 100, qty: 10, tobin: 0, comm: 0 }],
+                 prices: [{ isin_key: 'IT1', prez: 110 }] };
+  // plusvalenza 1100 − 1000 − 19 = 81
+  eq(portfolioLatent(base).nlv, round2(1100 - 81 * 0.26 - 19), '26% senza anagrafica');
+  eq(portfolioLatent({ ...base, anagrafica: [{ isin: 'IT1', nome: 'BTP', aliquota: 12.5 }] }).nlv,
+     round2(1100 - 81 * 0.4808 * 0.26 - 19), '12,5%: 26% sul 48,08%');
+  eq(portfolioLatent({ ...base, anagrafica: [{ isin: 'IT1', nome: 'BTP', aliquota: null }] }).nlv,
+     round2(1100 - 81 * 0.26 - 19), 'aliquota vuota = 26%');
+});

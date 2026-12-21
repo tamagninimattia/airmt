@@ -25,11 +25,12 @@ export async function render(root, { params }) {
 // (tabelle mancanti, rete) la card del plusvalore latente non compare: la Dashboard resta utilizzabile.
 async function loadPortfolio() {
   try {
-    const [acquisti, vendite, prices] = await Promise.all([
+    const [acquisti, vendite, prices, anagrafica] = await Promise.all([
       rowsAll(() => sb.from('acquisti').select('isin,titolo,prezzo,qty,tobin,comm').order('id')),
       rowsAll(() => sb.from('vendite').select('isin,titolo,qty').order('id')),
-      rowsAll(() => sb.from('port_prices').select('isin_key,prez,updated_at').order('id'))]);
-    return portfolioLatent({ acquisti, vendite, prices });
+      rowsAll(() => sb.from('port_prices').select('isin_key,prez,updated_at').order('id')),
+      rowsAll(() => sb.from('anagrafica').select('isin,nome,aliquota').order('id'))]);   // aliquota: titoli di stato al 12,5%
+    return portfolioLatent({ acquisti, vendite, prices, anagrafica });
   } catch (e) {
     console.warn('portafoglio di Eureka non disponibile', e);
     return null;

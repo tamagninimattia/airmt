@@ -50,9 +50,15 @@ export function sectionBudgets(data, { budget }) {
  *   fiscale senza Tobin), poi le vendite al prezzo medio del momento; chiave ISIN o nome del titolo;
  * - Capitale investito: costo contabile delle posizioni aperte;
  * - NLV: per le posizioni aperte con prezzo, controvalore − 26% × (controvalore − costo fiscale −
- *   commissione) − commissione. Le posizioni senza prezzo non entrano nel NLV (come in Eureka).
+ *   commissione) − commissione; per i titoli al 12,5% in anagrafica (titoli di stato) la plusvalenza
+ *   conta per il 48,08% (26% × 48,08% = 12,5%). Le posizioni senza prezzo non entrano nel NLV (come in Eureka).
  */
-export function portfolioLatent({ acquisti = [], vendite = [], prices = [] }, { commission = 19, taxRate = 0.26 } = {}) {
+export function portfolioLatent({ acquisti = [], vendite = [], prices = [], anagrafica = [] }, { commission = 19, taxRate = 0.26 } = {}) {
+  // titolo al 12,5%: si cerca per ISIN, poi per nome (come anaByKey di Eureka)
+  const govBase = (k) => {
+    const a = anagrafica.find((r) => r.isin && r.isin === k) ?? anagrafica.find((r) => r.nome === k);
+    return Number(a?.aliquota) === 12.5 ? 0.4808 : 1;
+  };
   const pos = new Map();
   const keyOf = (r) => r.isin || r.titolo;
   for (const a of acquisti) {
@@ -85,7 +91,7 @@ export function portfolioLatent({ acquisti = [], vendite = [], prices = [] }, { 
     if (!pr) { missing.push(p.titolo || k); continue; }
     priced++;
     const ctv = Number(pr.prez) * p.qty;
-    nlv += ctv - (ctv - p.fiscale - commission) * taxRate - commission;
+    nlv += ctv - (ctv - p.fiscale - commission) * govBase(k) * taxRate - commission;
     if (pr.updated_at && (!updatedAt || pr.updated_at > updatedAt)) updatedAt = pr.updated_at;
   }
   return { nlv: round2(nlv), capitale: round2(capitale), plus: round2(nlv - capitale),
