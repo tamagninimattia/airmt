@@ -33,7 +33,9 @@ export const BACKUP_TABLES = [
   { name: 'port_history',        order: ['id'], label: 'prezzi storici dei titoli', eureka: true },
   // liquidità di Eureka: id uuid che restano uguali al ripristino (i movimenti puntano al loro conto)
   { name: 'cash_accounts',       order: ['id'], label: 'conti di liquidità di Eureka', eureka: true, keepId: true },
-  { name: 'cash_movements',      order: ['id'], label: 'movimenti di liquidità',       eureka: true, keepId: true }
+  { name: 'cash_movements',      order: ['id'], label: 'movimenti di liquidità',       eureka: true, keepId: true },
+  // target di ribilanciamento di Eureka: una riga per categoria, senza id
+  { name: 'rebalance_targets',   order: ['categoria'], label: 'target di ribilanciamento', eureka: true }
 ];
 export const isEureka = (name) => Boolean(BACKUP_TABLES.find((t) => t.name === name)?.eureka);
 

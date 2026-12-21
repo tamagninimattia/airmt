@@ -919,3 +919,19 @@ create policy "own rows" on public.cash_movements for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 grant select, insert, update, delete on public.cash_movements to authenticated;
 
+
+-- Target di ribilanciamento di Eureka: quota obiettivo (%) per categoria del bilanciamento.
+-- Una riga per categoria; categoria senza riga = nessun target.
+create table if not exists public.rebalance_targets (
+  user_id     uuid          not null default auth.uid() references auth.users(id) on delete cascade,
+  categoria   text          not null check (categoria in ('Azionario','Obbligazionario','Commodity','Liquidità')),
+  target      numeric(5,2)  not null check (target >= 0 and target <= 100),
+  updated_at  timestamptz   not null default now(),
+  primary key (user_id, categoria)
+);
+
+alter table public.rebalance_targets enable row level security;
+drop policy if exists "own rows" on public.rebalance_targets;
+create policy "own rows" on public.rebalance_targets for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+grant select, insert, update, delete on public.rebalance_targets to authenticated;
