@@ -98,3 +98,14 @@ test('interessi: dicembre va nel budget di gennaio dell\'anno dopo, se esiste', 
   eq(paid.months[11].paid, 30, 'dicembre: liquidato il 1° gennaio dell\'anno dopo');
   eq(paid.months[11].rounding, Math.round((30 - paid.months[11].net) * 100) / 100);
 });
+
+test('liquidazione da registrare: provvisoria, netta, il 1° del mese dopo, solo se arrivata e non registrata', () => {
+  const m = { month: 3, net: 12.34, paid: null, liquidation: '2026-04-01' };
+  const r = I.liquidationEntry({ month: m, account, income, causali, today: '2026-04-02', label: 'di marzo' });
+  eq(r.entry, { entry_date: '2026-04-01', causale_id: 'ricint', debit_account_id: 'cc', credit_account_id: 'int',
+                amount: 12.34, provisional: true, note: 'Interessi di marzo (stima)' });
+  eq(I.liquidationEntry({ month: m, account, income, causali, today: '2026-03-31' }), null, 'non ancora arrivata');
+  eq(I.liquidationEntry({ month: { ...m, paid: 12 }, account, income, causali, today: '2026-04-02' }), null, 'già registrata');
+  eq(I.liquidationEntry({ month: { ...m, net: 0 }, account, income, causali, today: '2026-04-02' }), null, 'niente da liquidare');
+  ok(/Manca una causale di ricavo/.test(I.liquidationEntry({ month: m, account, income, causali: [], today: '2026-04-02' }).error));
+});

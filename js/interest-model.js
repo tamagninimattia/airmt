@@ -213,3 +213,20 @@ export function interestBudgetChanges(plan, current, closedMonths = new Set()) {
   }
   return out;
 }
+
+/**
+ * Liquidazione di un mese da registrare nel Giornale (pulsante «Registra» della pagina Interessi, deciso
+ * con Mattia): movimento provvisorio alla data della liquidazione (il 1° del mese dopo) con la stima
+ * netta, sulla voce degli interessi, con la causale di ricavo del conto (prima il canale standard della
+ * voce). Si propone solo se la liquidazione è arrivata (data ≤ oggi), non è ancora registrata e la stima
+ * è positiva. month: un mese di interestPlan. Restituisce { entry } oppure { error } oppure null.
+ */
+export function liquidationEntry({ month, account, income, causali, today, label = '' }) {
+  if (!income || !month || month.paid != null || !(month.net > 0) || month.liquidation > today) return null;
+  const list = causali.filter((c) => c.kind === 'ricavo' && c.active !== false && c.debit_account_id === account.id);
+  const causale = list.find((c) => c.id === income.standard_causale_id) ?? list[0];
+  if (!causale) return { error: `Manca una causale di ricavo su «${account.name}»: creala in Impostazioni → Causali.` };
+  return { entry: { entry_date: month.liquidation, causale_id: causale.id, debit_account_id: account.id,
+                    credit_account_id: income.id, amount: round2(month.net), provisional: true,
+                    note: `Interessi ${label} (stima)`.replace(/\s+/g, ' ') } };
+}

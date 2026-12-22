@@ -6,7 +6,7 @@ import { h, say, busy, confirmBox, noYear, alertsMark } from '../ui.js';
 import { loadYear, yearList, pickYear, loadProvisional } from '../data.js';
 import { computeBudget } from '../engine/year.js';
 import { GROUPS, sortByOrder } from '../settings-model.js';
-import { interestPlan, interestBudgetChanges, validateRates, TAX_RATE } from '../interest-model.js';
+import { interestPlan, interestBudgetChanges, validateRates, liquidationEntry, TAX_RATE } from '../interest-model.js';
 import { MONTHS, fmtAmount, fmtDay, parseAmount, isoDate, round2 } from '../format.js';
 
 let S = null;
@@ -281,7 +281,7 @@ function monthsCard() {
       num(x.avgBalance), num(x.budgetIn || null), num(x.budgetOut ? -x.budgetOut : null),
       num(x.gross), num(x.tax ? -x.tax : 0), num(x.net, 'strong'),
       h('td', null, fmtDay(x.liquidation)),
-      num(x.paid), num(x.rounding, x.rounding ? 'warn' : ''),
+      registerCell(x), num(x.rounding, x.rounding ? 'warn' : ''),
       h('td', { class: 'num' + (differs ? ' warn' : ''), title: differs ? 'Diverso dalla stima: «Scrivi nel budget» lo allinea' : null },
         budgetNext == null ? '–' : fmtAmount(budgetNext))));
     if (open) body.push(h('tr', { class: 'detail' }, h('td', { colspan: cols }, dayList(m))));
@@ -320,4 +320,25 @@ function dayList(m) {
       h('td', { class: 'num' + (f.amount < 0 ? ' neg' : '') }, fmtAmount(f.amount)),
       h('td', { class: 'num' }, i === d.flows.length - 1 ? fmtAmount(d.balance) : ''),
       h('td', { class: 'num' }, i === d.flows.length - 1 && d.rate != null ? fmtRate(d.rate) + '%' : ''))))));
+}
+
+// Colonna «Liquidati»: l'importo registrato oppure, se la liquidazione è arrivata e manca, «Registra»,
+// che crea nel Giornale il movimento provvisorio con la stima netta (da confermare o correggere quando
+// arriva l'accredito vero). Dicembre si liquida a gennaio dell'anno dopo: solo se quell'anno esiste.
+function registerCell(x) {
+  if (x.paid != null) return num(x.paid);
+  if (x.month === 12 && !S.next) return num(null);
+  const r = liquidationEntry({ month: x, account: S.account, income: S.income, causali: S.data.causali,
+                               today: isoDate(), label: 'di ' + MONTHS[x.month - 1] });
+  if (!r) return num(null);
+  if (r.error) return h('td', { class: 'num warn', title: r.error }, '!');
+  const b = h('button', { type: 'button', class: 'link-plain',
+                          title: `Registra nel Giornale la liquidazione del ${fmtDay(r.entry.entry_date)} come provvisoria: ${fmtAmount(r.entry.amount)}` },
+    'Registra');
+  b.addEventListener('click', () => busy(b, 'Registrazione', async () => {
+    await rows(sb.from('entries').insert({ ...r.entry, user_id: S.session.user.id }).select('id'));
+    say(`Liquidazione di ${MONTHS[x.month - 1]} registrata come provvisoria: confermala nel Giornale quando arriva l'accredito.`);
+    await render(S.root, { session: S.session, params: [String(S.data.year), S.account.id] });
+  }));
+  return h('td', { class: 'num' }, b);
 }
