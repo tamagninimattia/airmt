@@ -88,3 +88,14 @@ test('plusvalore latente: oro fisico con lo sconto di realizzo al posto della co
   eq(portfolioLatent(oro(null)).nlv, round2(1200 - 200 * 0.26), 'sconto vuoto = 0');
   eq(portfolioLatent(base).nlv, round2(1200 - 181 * 0.26 - 19), 'senza metallo: commissione 19');
 });
+
+test('plusvalore latente: costo in ordine di data (un acquisto dopo una vendita non cambia il costo venduto)', () => {
+  const p = portfolioLatent({
+    acquisti: [{ id: 1, data: '2026-01-10', isin: 'A', titolo: 'A', prezzo: 100, qty: 10, tobin: 0, comm: 0 },
+               { id: 3, data: '2026-03-10', isin: 'A', titolo: 'A', prezzo: 200, qty: 10, tobin: 0, comm: 0 }],
+    vendite: [{ id: 2, data: '2026-02-10', isin: 'A', qty: 5 }],
+    prices: [{ isin_key: 'A', prez: 200 }] });
+  eq(p.capitale, 2500, '500 rimasti + 2000');
+  // NLV = 3000 − (3000 − 2500 − 19) × 26% − 19
+  eq(p.nlv, round2(3000 - 481 * 0.26 - 19));
+});

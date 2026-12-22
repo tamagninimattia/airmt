@@ -1312,6 +1312,7 @@ if(Array.isArray(portPrices)) portPrices={}; // migrazione da vecchio formato
 let portOrder=DB.get('portOrder',[]);
 // righe vere: senza i movimenti sintetici della liquidità (_cash), che vivono solo in memoria
 function realRows(a){ return a.filter(r=>!r._cash); }
+const syncCreate=new WeakSet();   // movimenti già esistenti per cui creare la registrazione in AirTM (cedole confermate)
 function realPrices(){ return Object.fromEntries(Object.entries(portPrices).filter(([k,v])=>!v?._cash)); }
 function save(){DB.set('acquisti',realRows(acq));DB.set('cedole',realRows(ced));DB.set('vendite',realRows(ven));DB.set('costi',cos);DB.set('anagrafica',ana);DB.set('portPrices',realPrices());}
 
@@ -1516,11 +1517,42 @@ function delDossier(id){
   toast('Dossier eliminato ✓');
 }
 
-function editDossier(id){
+async function editDossier(id){
   const d=dos.find(x=>x.id===id);if(!d)return;
-  // Usa il modal generico di modifica
+  // collegamento ad AirTM: piano dei conti e causali di AirTM (se non rispondono, solo nome e colore)
+  let ctx=null, M=null, value=null;
+  try{ [ctx,M]=await Promise.all([airtmContext(true),linkModel()]); value=await dossierStampBase(id); }
+  catch(e){ console.warn('collegamento AirTM',e); }
+  const accOpts=(filter,val)=>{
+    const list=(ctx?.accounts||[]).filter(a=>filter(a)&&(a.active!==false||a.id===val));
+    return `<option value="">— nessuno —</option>`+list.map(a=>`<option value="${a.id}"${a.id===val?' selected':''}>${escH(a.name)}</option>`).join('');
+  };
+  const pat=a=>a.type==='patrimoniale', ric=a=>a.type==='economico'&&a.kind==='ricavo', cst=a=>a.type==='economico'&&a.kind==='costo';
+  const sel=(field,label,filter,hint='')=>`<div class="fgroup"><label class="fl">${label}${hint?` <span class="fl-b">${hint}</span>`:''}</label><select id="em-dos-${field}">${accOpts(filter,d[field]||'')}</select></div>`;
+  const period=d.stamp_period==='annuale'?'annuale':'trimestrale';
+  const stampBox=value?`<div style="font-size:12px;color:var(--text2);line-height:1.6;">
+      Valore del dossier ${E(value.value)}${value.noPrice?` (${value.noPrice} titoli senza prezzo al costo)`:''} ·
+      bollo annuo 0,20% ${E(value.value*0.002)}</div>
+      <button class="btn-ghost" style="font-size:11px;margin-top:8px;" onclick="writeStampBudget(${id})">Scrivi il bollo nel budget di AirTM</button>`:'';
+  const link=ctx?`
+    <div class="fgroup full" style="margin-top:8px;border-top:1px solid var(--border);padding-top:14px;">
+      <label class="fl">Collegamento ad AirTM</label>
+      <div style="font-size:12px;color:var(--text2);line-height:1.5;">Con conto titoli e conto di regolamento, gli acquisti, le vendite, le cedole e i costi nuovi ${ctx.firstYear?`(dal 1° gennaio ${ctx.firstYear})`:''} creano in AirTM una registrazione provvisoria da confermare nel Giornale. Le vendite vanno al costo, con la plusvalenza o la minusvalenza a parte.</div>
+    </div>
+    ${sel('airtm_account_id','Conto titoli',pat,'AL COSTO')}
+    ${sel('settle_account_id','Conto di regolamento',pat)}
+    ${sel('income_account_id','Cedole e dividendi',ric)}
+    ${sel('cost_account_id','Commissioni e altri costi',cst)}
+    ${sel('gain_account_id','Plusvalenze',ric)}
+    ${sel('loss_account_id','Minusvalenze',cst)}
+    ${sel('stamp_account_id','Imposta di bollo',cst,'E IMPOSTE')}
+    <div class="fgroup"><label class="fl">Addebito del bollo</label><select id="em-dos-stamp_period">
+      <option value="trimestrale"${period==='trimestrale'?' selected':''} title="marzo, giugno, settembre e dicembre">trimestrale</option>
+      <option value="annuale"${period==='annuale'?' selected':''}>annuale (dicembre)</option></select></div>
+    <div class="fgroup full">${stampBox}</div>`
+    :`<div class="fgroup full" style="font-size:12px;color:var(--text3);">Collegamento ad AirTM non disponibile: piano dei conti di AirTM non raggiungibile.</div>`;
   const body=`<div class="fg">
-    <div class="fgroup full"><label class="fl">Nome dossier</label><input type="text" id="em-dos-nome" value="${d.nome}"></div>
+    <div class="fgroup full"><label class="fl">Nome dossier</label><input type="text" id="em-dos-nome" value="${escH(d.nome)}"></div>
     <div class="fgroup">
       <label class="fl">Colore</label>
       <div style="display:flex;align-items:center;gap:10px;">
@@ -1528,8 +1560,10 @@ function editDossier(id){
         <div id="em-dos-preview" style="font-family:var(--mono);font-size:12px;color:var(--text2);">${d.colore}</div>
       </div>
     </div>
+    ${link}
   </div>`;
   openEdit('Modifica <em>Dossier</em>','// '+d.nome,body,{type:'dossier',id});
+  if(ctx) document.querySelector('#emodal .emodal').style.width='min(880px,96vw)';
   setTimeout(()=>{
     const col=document.getElementById('em-dos-colore');
     const prev=document.getElementById('em-dos-preview');
@@ -1537,25 +1571,87 @@ function editDossier(id){
   },50);
 }
 
-function saveEditDossier(id){
+// valore di mercato del dossier per il bollo: quantità × ultimo prezzo (senza prezzo: al costo),
+// esclusi liquidità e metalli fisici (non sono strumenti finanziari in deposito)
+async function dossierStampBase(id){
+  const M=await linkModel();
+  let value=0, noPrice=0;
+  for(const p of M.costLedger(realRows(acq),realRows(ven)).pos.values()){
+    if(String(p.dossier_id)!==String(id)||p.qty<=0||metalOf(p.key)) continue;
+    const pr=portPrices[p.key]?.prez;
+    if(pr===''||pr==null){ value+=p.cost; noPrice++; } else value+=+pr*p.qty;
+  }
+  return {value,noPrice};
+}
+
+// bollo stimato nel budget della voce del bollo in AirTM: anno in corso dal mese corrente e, se c'è
+// già, l'anno dopo; mesi chiusi esclusi (stampBudgetChanges)
+async function writeStampBudget(id){
+  const voce=document.getElementById('em-dos-stamp_account_id')?.value;
+  const period=document.getElementById('em-dos-stamp_period')?.value||'trimestrale';
+  if(!voce){toast('Scegli prima la voce dell\'imposta di bollo',true);return;}
+  try{
+    const [M,ctx,base]=await Promise.all([linkModel(),airtmContext(),dossierStampBase(id)]);
+    const now=new Date(), y=now.getFullYear();
+    const years=[y,y+1].filter(x=>ctx.years.includes(x));
+    if(!years.length){toast(`In AirTM non c'è ancora il ${y}`,true);return;}
+    const plan=[];
+    for(const year of years){
+      const [months,budget]=await Promise.all([
+        sbQ(`months?user_id=eq.${SB_UID}&year=eq.${year}&select=month,closed`),
+        sbQ(`budget_accounts?user_id=eq.${SB_UID}&year=eq.${year}&account_id=eq.${voce}&select=month,amount`)]);
+      const current=Array(12).fill(0); budget.forEach(b=>current[b.month-1]=+b.amount);
+      M.stampBudgetChanges({value:base.value,period,fromMonth:year===y?now.getMonth()+1:1,
+        closed:new Set(months.filter(m=>m.closed).map(m=>m.month)),current}).forEach(c=>plan.push({...c,year}));
+    }
+    if(!plan.length){toast('Il budget del bollo è già allineato ✓');return;}
+    const mesi=['gen','feb','mar','apr','mag','giu','lug','ago','set','ott','nov','dic'];
+    const voceNome=ctx.accounts.find(a=>a.id===voce)?.name||'bollo';
+    if(!confirm(`Scrivere nel budget di «${voceNome}» il bollo stimato (0,20% annuo di ${E(base.value)})?\n\n`+
+      plan.map(c=>`${mesi[c.month-1]} ${c.year}: ${E(c.from)} → ${E(c.to)}`).join('\n')+
+      '\n\nMesi chiusi esclusi. Gli imprevisti dei mesi aperti si ricalcolano.')) return;
+    await sbQ('budget_accounts?on_conflict=user_id,year,month,account_id',{method:'POST',
+      body:JSON.stringify(plan.map(c=>({user_id:SB_UID,year:c.year,month:c.month,account_id:voce,amount:c.to}))),
+      prefer:'resolution=merge-duplicates,return=minimal'});
+    toast(`Bollo scritto nel budget di AirTM (${plan.length} ${plan.length===1?'mese':'mesi'}) ✓`);
+  }catch(e){ console.warn('bollo',e); toast('Bollo non scritto: '+String(e.message||e).slice(0,120),true); }
+}
+
+async function saveEditDossier(id){
   const d=dos.find(x=>x.id===id);if(!d)return;
   const nome=document.getElementById('em-dos-nome')?.value.trim();
   const colore=document.getElementById('em-dos-colore')?.value||d.colore;
   if(!nome){toast('Il nome è obbligatorio',true);return;}
+  // collegamento ad AirTM (solo se la finestra lo mostrava)
+  const hasLink=!!document.getElementById('em-dos-airtm_account_id');
+  const link={};
+  if(hasLink){
+    LINK_FIELDS.forEach(k=>link[k]=document.getElementById('em-dos-'+k).value||null);
+    link.stamp_period=document.getElementById('em-dos-stamp_period').value||'trimestrale';
+    if(link.airtm_account_id&&link.airtm_account_id===link.settle_account_id){toast('Conto titoli e conto di regolamento devono essere diversi',true);return;}
+    if(!!link.airtm_account_id!==!!link.settle_account_id){toast('Per collegare il dossier servono sia il conto titoli sia il conto di regolamento',true);return;}
+  }
   d.nome=nome; d.colore=colore;
   saveDos();
   rendDossier();
   fillDossierSelects();
   buildFilterChips();
-  // Sync cloud con PATCH diretto per id cloud
-  if(SB_TOKEN&&SB_UID){
-    sbQ(`dossier?user_id=eq.${SB_UID}&id=eq.${d.id}`,{
-      method:'PATCH',
-      body:JSON.stringify({nome:d.nome,colore:d.colore})
-    }).catch(e=>console.warn('patch dossier',e));
-  }
   closeEdit();
-  toast('Dossier aggiornato ✓');
+  if(SB_TOKEN&&SB_UID){
+    try{
+      await sbQ(`dossier?user_id=eq.${SB_UID}&id=eq.${d.id}`,{method:'PATCH',body:JSON.stringify({nome:d.nome,colore:d.colore})});
+      if(hasLink){
+        await sbQ(`dossier?user_id=eq.${SB_UID}&id=eq.${d.id}`,{method:'PATCH',body:JSON.stringify(link)});
+        Object.assign(d,link); saveDos();
+      }
+      toast('Dossier aggiornato ✓');
+    }catch(e){
+      console.warn('patch dossier',e);
+      toast(/column|colonna|airtm_account_id/i.test(String(e.message))
+        ?'Collegamento ad AirTM non salvato: esegui prima su Supabase l\'SQL del collegamento (contabilita_schema.sql)'
+        :'Dossier non salvato su Supabase: '+String(e.message||e).slice(0,120),true);
+    }
+  }
 }
 
 /* ── SPOSTA MOVIMENTI TRA DOSSIER ── */
@@ -1705,28 +1801,39 @@ async function cUpsertDossier(d){
   }catch(e){console.warn('cUpsertDossier',e);}
 }
 
-function getPort(){
+/* Posizioni per titolo con il costo contabile (con Tobin e commissioni) e fiscale (senza Tobin), in
+   ordine di data (deciso con Mattia, come la regola fiscale del costo medio ponderato): nello stesso
+   giorno prima gli acquisti, poi le vendite; una vendita toglie il costo medio del momento, che non
+   cambia se dopo arrivano altri acquisti. Stesso calcolo di costLedger in js/eureka-link-model.js
+   (quadratura del Dossier titoli in AirTM e costo delle vendite registrate in AirTM). */
+const cmpRowId=(a,b)=>(typeof a==='number'&&typeof b==='number')?a-b:String(a).localeCompare(String(b));
+function posEvents(acqList,venList){
+  return [...acqList.map(r=>({buy:true,r})),...venList.map(r=>({buy:false,r}))]
+    .sort((x,y)=>String(x.r.data).localeCompare(String(y.r.data))||(x.buy===y.buy?cmpRowId(x.r.id,y.r.id):x.buy?-1:1));
+}
+// eventi già in ordine (posEvents); until: solo fino a quella data compresa; onSale(r, costo, pmc) per ogni vendita
+function posFromEvents(ev,until=null,onSale=null){
   const t={};
-  acq.forEach(a=>{
-    const k=a.isin||a.titolo;
-    if(!t[k])t[k]={titolo:a.titolo,isin:a.isin,ticker:a.ticker,tipo:a.tipo,settore:a.settore,qty:0,costo:0,costoFiscale:0};
-    t[k].qty        += +a.qty;
-    t[k].costo      += +a.prezzo*+a.qty + (+a.tobin||0) + (+a.comm||0); // PMC contabile (incl. Tobin)
-    t[k].costoFiscale += +a.prezzo*+a.qty + (+a.comm||0);               // PMC fiscale (escl. Tobin)
-  });
-  ven.forEach(v=>{
-    const k=v.isin||v.titolo;
-    if(t[k]){
-      const pmc      = t[k].costo / t[k].qty;
-      const pmcFisc  = t[k].costoFiscale / t[k].qty;
-      t[k].qty          -= +v.qty;
-      t[k].costo        -= pmc     * +v.qty;
-      t[k].costoFiscale -= pmcFisc * +v.qty;
-      if(t[k].qty<=0){t[k].qty=0;t[k].costo=0;t[k].costoFiscale=0;}
+  for(const {buy,r} of ev){
+    if(until&&String(r.data)>until) break;
+    const k=r.isin||r.titolo;
+    if(!t[k]) t[k]={titolo:r.titolo,isin:r.isin,ticker:r.ticker,tipo:r.tipo,settore:r.settore,qty:0,costo:0,costoFiscale:0};
+    const p=t[k];
+    if(buy){
+      if(!p.ticker&&r.ticker) p.ticker=r.ticker;
+      p.qty+=+r.qty;
+      p.costo+=+r.prezzo*+r.qty+(+r.tobin||0)+(+r.comm||0);   // PMC contabile (incl. Tobin)
+      p.costoFiscale+=+r.prezzo*+r.qty+(+r.comm||0);           // PMC fiscale (escl. Tobin)
+    } else {
+      const q=+r.qty, pmc=p.qty>0?p.costo/p.qty:0, pmcFisc=p.qty>0?p.costoFiscale/p.qty:0;
+      onSale?.(r,pmc*q,pmc);
+      p.qty-=q; p.costo-=pmc*q; p.costoFiscale-=pmcFisc*q;
+      if(p.qty<=1e-9){p.qty=0;p.costo=0;p.costoFiscale=0;}
     }
-  });
+  }
   return t;
 }
+function getPort(){ return posFromEvents(posEvents(acq,ven)); }
 function qtyAtDate(isin,ds){
   let q=0;
   acq.filter(a=>(a.isin||a.titolo)===isin&&a.data<=ds).forEach(a=>q+=+a.qty);
@@ -2122,7 +2229,7 @@ function rendAcq(){
     <td></td>`;
   tb.appendChild(totRow);
 }
-function delAcq(id){if(!confirm('Eliminare questo acquisto?'))return;const r=acq.find(a=>a.id===id);acq=acq.filter(a=>a.id!==id);save();rendAcq();rendCed();toast('Eliminato');if(r)cDelete('acquisti',id,r.sb_id);}
+function delAcq(id){const r=acq.find(a=>a.id===id);if(!confirm('Eliminare questo acquisto?'+airtmDelNote(r)))return;acq=acq.filter(a=>a.id!==id);save();rendAcq();rendCed();toast('Eliminato');if(r)cDelete('acquisti',id,r.sb_id);}
 
 /* ══ CEDOLE ══ */
 function updCedQty(){
@@ -2217,6 +2324,7 @@ function verificaProvvisorie(){
     c.netto=+(c.lordo-c.comm-c.tax).toFixed(4);
     c.provvisoria=false;
     aggiornate++;
+    syncCreate.add(c);   // confermata: ora si registra in AirTM
     if(SB_TOKEN) cUpsert('cedole',c);
   });
   if(aggiornate>0){
@@ -2295,11 +2403,12 @@ function confermaProvvisoria(id){
   c.netto=c.lordo-c.comm-c.tax;
   c.provvisoria=false;
   save();rendCed();updDash();
+  syncCreate.add(c);   // confermata: ora si registra in AirTM
   if(SB_TOKEN) cUpsert('cedole',c);
   toast('Cedola confermata con '+N(qtyReale,0)+' quote ✓');
 }
 
-function delCed(id){if(!confirm('Eliminare?'))return;const r=ced.find(c=>c.id===id);ced=ced.filter(c=>c.id!==id);save();rendCed();toast('Eliminata');if(r)cDelete('cedole',id,r.sb_id);}
+function delCed(id){const r=ced.find(c=>c.id===id);if(!confirm('Eliminare?'+airtmDelNote(r)))return;ced=ced.filter(c=>c.id!==id);save();rendCed();toast('Eliminata');if(r)cDelete('cedole',id,r.sb_id);}
 
 /* ══ VENDITE ══ */
 function updMinus(){const el=document.getElementById('minus-res');if(el)el.textContent=E(getMinus());}
@@ -2449,7 +2558,7 @@ function rendVen(){
     <td></td>`;
   tb.appendChild(totRow);
 }
-function delVen(id){if(!confirm("Eliminare?"))return;const r=ven.find(v=>v.id===id);ven=ven.filter(v=>v.id!==id);save();rendVen();rendCed();updMinus();updDash();toast("Eliminata");if(r)cDelete("vendite",id,r.sb_id);}
+function delVen(id){const r=ven.find(v=>v.id===id);if(!confirm("Eliminare?"+airtmDelNote(r)))return;ven=ven.filter(v=>v.id!==id);save();rendVen();rendCed();updMinus();updDash();toast("Eliminata");if(r)cDelete("vendite",id,r.sb_id);}
 
 /* ══ MODIFICA RECORD ══ */
 let _editCtx=null; // {type:'acq'|'ced'|'ven', id}
@@ -2867,6 +2976,7 @@ function saveEditAcq(id){
     comm:parseFloat(document.getElementById('em-comm').value)||0,
   };
   save();rendAcq();closeEdit();toast('Acquisto aggiornato ✓');
+  cUpsert('acquisti',acq[idx]);   // anche su Supabase (prima restava solo nel browser)
 }
 
 /* -- CEDOLA -- */
@@ -2929,6 +3039,7 @@ function saveEditCed(id){
     unit,qty,comm,tax,lordo,netto
   };
   save();rendCed();closeEdit();toast('Cedola aggiornata ✓');
+  cUpsert('cedole',ced[idx]);
 }
 
 /* -- VENDITA -- */
@@ -3024,6 +3135,7 @@ function saveEditVen(id){
   const bi=plT-mc, tax=bi>0?bi*TAX_STD:0, net=ric-tax;
   ven[idx]={...ven[idx],data:document.getElementById('em-data').value,qty,prez,comm,pmc,pl,mc,tax,net};
   save();rendVen();updMinus();updDash();closeEdit();toast('Vendita aggiornata ✓');
+  cUpsert('vendite',ven[idx]);
 }
 
 /* dispatcher */
@@ -3129,7 +3241,7 @@ function saveEditCos(id){
   closeEdit();
   toast('Costo aggiornato ✓');
 }
-function delCos(id){if(!confirm("Eliminare?"))return;const r=cos.find(k=>k.id===id);cos=cos.filter(k=>k.id!==id);save();rendCos();toast("Eliminato");if(r)cDelete("costi",id,r.sb_id);}
+function delCos(id){const r=cos.find(k=>k.id===id);if(!confirm("Eliminare?"+airtmDelNote(r)))return;cos=cos.filter(k=>k.id!==id);save();rendCos();toast("Eliminato");if(r)cDelete("costi",id,r.sb_id);}
 
 /* ══ METRICHE AVANZATE ══ */
 
@@ -3536,19 +3648,15 @@ function updDashKPI(){
   window._capInfo={
     tot: totInvAperto,
     pos: filteredISIN.filter(k=>port[k]&&port[k].qty>0).map(k=>{
-      const mov=[]; let qty=0, costo=0;
-      acq.filter(a=>(a.isin||a.titolo)===k).forEach(a=>{
+      // movimenti del titolo in ordine di data, con il costo medio del momento sulle vendite (come getPort)
+      const mov=[];
+      const ev=posEvents(acq.filter(a=>(a.isin||a.titolo)===k),ven.filter(v=>(v.isin||v.titolo)===k));
+      ev.filter(e=>e.buy).forEach(({r:a})=>{
         const imp=+a.prezzo*+a.qty, tobin=+a.tobin||0, comm=+a.comm||0;
-        qty+=+a.qty; costo+=imp+tobin+comm;
         mov.push({tipo:'acq', data:a.data, qty:+a.qty, prezzo:+a.prezzo, imp, tobin, comm, importo:imp+tobin+comm});
       });
-      ven.filter(v=>(v.isin||v.titolo)===k).forEach(v=>{
-        const pmc=qty?costo/qty:0;
-        qty-=+v.qty; costo-=pmc*+v.qty;
-        mov.push({tipo:'ven', data:v.data, qty:+v.qty, pmc, importo:-pmc*+v.qty});
-        if(qty<=0){qty=0;costo=0;}
-      });
-      mov.sort((x,y)=>String(x.data).localeCompare(String(y.data)));
+      posFromEvents(ev,null,(v,co,pmc)=>mov.push({tipo:'ven', data:v.data, qty:+v.qty, pmc, importo:-co}));
+      mov.sort((x,y)=>String(x.data).localeCompare(String(y.data))||(x.tipo===y.tipo?0:x.tipo==='acq'?-1:1));
       return {titolo:port[k].titolo||k, isin:port[k].isin, qty:port[k].qty, costo:port[k].costo, pmc:port[k].costo/port[k].qty, mov};
     }).sort((a,b)=>b.costo-a.costo)
   };
@@ -4568,14 +4676,15 @@ async function cUpsert(table, record){
   try{
     // Se il record ha già un sb_id (id cloud) usa PATCH, altrimenti POST
     if(record.sb_id){
-      const {sb_id,id,...rest}=record;
+      const {sb_id,id,entry_id,result_entry_id,...rest}=record;   // i collegamenti ad AirTM li scrive solo airtmSync
       await sbQ(`${table}?id=eq.${sb_id}&user_id=eq.${SB_UID}`,{
         method:'PATCH',
         body:JSON.stringify({...rest,user_id:SB_UID})
       });
+      airtmSync(table,record,false);
     } else {
       // Nuovo record: non inviare l'id locale, lascia che Supabase generi il suo
-      const {id,...rest}=record;
+      const {id,entry_id,result_entry_id,...rest}=record;
       const res=await sbQ(table,{
         method:'POST',
         body:JSON.stringify({...rest,user_id:SB_UID}),
@@ -4585,15 +4694,119 @@ async function cUpsert(table, record){
       const created=Array.isArray(res)?res[0]:res;
       if(created?.id) record.sb_id=created.id;
       save();
+      airtmSync(table,record,true);
     }
   }catch(e){console.warn('cUpsert',table,e.message||e);}
 }
 async function cDelete(table,id,sb_id){
   if(!SB_TOKEN)return;
   const dbId=sb_id||id;
+  await airtmUnsync(table,dbId);   // prima le registrazioni collegate in AirTM
   try{await sbQ(`${table}?id=eq.${dbId}&user_id=eq.${SB_UID}`,{method:'DELETE'});}
   catch(e){console.warn('delete',table,e);}
+  if(table==='acquisti'||table==='vendite') scheduleSalesResync();
 }
+
+/* ══ COLLEGAMENTO AD AIRTM (deciso con Mattia) ══
+   Un dossier collegato (conto titoli e conto di regolamento di AirTM, voci di cedole, costi, plus e
+   minusvalenze, bollo: finestra "Modifica" del dossier) crea in AirTM una registrazione provvisoria per
+   ogni movimento nuovo dal primo anno di AirTM: acquisto → INV, vendita → DIS al costo più plus o
+   minusvalenza, cedola → ricavo netto, costo → costo. Le regole stanno in js/eureka-link-model.js
+   (lo stesso calcolo del costo della quadratura nel Patrimonio di AirTM). Modificando o eliminando il
+   movimento si aggiorna o si elimina la registrazione; i movimenti di prima non si toccano. */
+const LINK_TABLES=['acquisti','vendite','cedole','costi'];
+const LINK_FIELDS=['airtm_account_id','settle_account_id','income_account_id','cost_account_id','gain_account_id','loss_account_id','stamp_account_id'];
+let linkModP=null, airtmCtxP=null;
+function linkModel(){ return linkModP??=import('../js/eureka-link-model.js?v=202612221800'); }
+// piano dei conti e causali di AirTM, e primo anno (letti una volta; force: di nuovo)
+function airtmContext(force=false){
+  if(force||!airtmCtxP) airtmCtxP=Promise.all([
+    sbQ(`accounts?user_id=eq.${SB_UID}&select=id,name,type,side,grp,kind,standard_causale_id,active,sort_order&order=sort_order.asc,name.asc`),
+    sbQ(`causali?user_id=eq.${SB_UID}&select=id,code,description,kind,debit_account_id,credit_account_id,active`),
+    sbQ(`years?user_id=eq.${SB_UID}&select=year&order=year.asc`)
+  ]).then(([accounts,causali,years])=>({accounts,causali,years:years.map(y=>+y.year),firstYear:years[0]?+years[0].year:null}))
+    .catch(e=>{ airtmCtxP=null; throw e; });
+  return airtmCtxP;
+}
+const dosOf=r=>dos.find(d=>String(d.id)===String(r.dossier_id));
+const ENTRY_COLS='id,entry_date,causale_id,debit_account_id,credit_account_id,amount,note,provisional';
+// porta la registrazione collegata (campo field della riga) a quella voluta: crea, aggiorna o elimina
+async function applyEntry(rec,field,want,saved){
+  const id=rec[field];
+  if(!want){
+    if(!id) return false;
+    await sbQ(`entries?id=eq.${id}&user_id=eq.${SB_UID}`,{method:'DELETE'});
+    rec[field]=null; return true;
+  }
+  if(id){
+    const M=await linkModel();
+    if(saved!==undefined&&saved&&!M.entryDiffers(saved,want)) return false;   // già giusta
+    const {provisional,...fields}=want;   // la conferma fatta in AirTM resta
+    const upd=await sbQ(`entries?id=eq.${id}&user_id=eq.${SB_UID}`,{method:'PATCH',body:JSON.stringify(fields),prefer:'return=representation'});
+    if(upd.length) return false;
+  }
+  // nuova (o eliminata nel frattempo in AirTM)
+  const res=await sbQ('entries',{method:'POST',body:JSON.stringify({...want,user_id:SB_UID}),prefer:'return=representation'});
+  rec[field]=(Array.isArray(res)?res[0]:res)?.id||null;
+  return true;
+}
+async function saveEntryIds(table,rec){
+  const body={entry_id:rec.entry_id??null};
+  if(table==='vendite') body.result_entry_id=rec.result_entry_id??null;
+  await sbQ(`${table}?id=eq.${rec.sb_id||rec.id}&user_id=eq.${SB_UID}`,{method:'PATCH',body:JSON.stringify(body)});
+  save();
+}
+// dopo il salvataggio di un movimento di Eureka (cUpsert): registrazioni di AirTM collegate
+async function airtmSync(table,rec,isNew){
+  if(!LINK_TABLES.includes(table)||rec._cash||!SB_TOKEN) return;
+  try{
+    const M=await linkModel();
+    const link=M.linkOf(dosOf(rec));
+    const linked=rec.entry_id||rec.result_entry_id;
+    if(!link||(!linked&&!isNew&&!syncCreate.has(rec))) return;
+    syncCreate.delete(rec);
+    const ctx=await airtmContext();
+    if(!linked&&(!ctx.firstYear||String(rec.data)<`${ctx.firstYear}-01-01`)) return;   // prima di AirTM: niente
+    const saleCost=table==='vendite'?M.costLedger(realRows(acq),realRows(ven)).saleCost:null;
+    const want=M.airtmEntries(table,rec,{link,accounts:ctx.accounts,causali:ctx.causali,saleCost});
+    if(want.error){ toast('AirTM: '+want.error,true); return; }
+    let changed=await applyEntry(rec,'entry_id',want.main);
+    if(table==='vendite') changed=(await applyEntry(rec,'result_entry_id',want.result))||changed;
+    if(changed) await saveEntryIds(table,rec);
+    if(isNew&&(want.main||want.result)) toast('Registrazione provvisoria creata in AirTM ✓');
+  }catch(e){ console.warn('collegamento AirTM',table,e); toast('AirTM: registrazione non aggiornata ('+String(e.message||e).slice(0,120)+')',true); }
+  finally{ if(table==='acquisti'||table==='vendite') scheduleSalesResync(); }
+}
+// il costo di una vendita dipende dagli acquisti e dalle vendite di prima: dopo ogni modifica si
+// riallineano le registrazioni delle vendite collegate (una lettura sola, scritture solo dove cambiano)
+let resyncTimer=null;
+function scheduleSalesResync(){ clearTimeout(resyncTimer); resyncTimer=setTimeout(()=>airtmResyncSales().catch(e=>console.warn('vendite AirTM',e)),400); }
+async function airtmResyncSales(){
+  const list=realRows(ven).filter(v=>v.entry_id||v.result_entry_id);
+  if(!list.length) return;
+  const M=await linkModel(), ctx=await airtmContext();
+  const ids=list.flatMap(v=>[v.entry_id,v.result_entry_id]).filter(Boolean);
+  const saved=new Map((await sbQ(`entries?user_id=eq.${SB_UID}&id=in.(${ids.join(',')})&select=${ENTRY_COLS}`)).map(e=>[e.id,e]));
+  const saleCost=M.costLedger(realRows(acq),realRows(ven)).saleCost;
+  for(const v of list){
+    const link=M.linkOf(dosOf(v)); if(!link) continue;
+    const want=M.airtmEntries('vendite',v,{link,accounts:ctx.accounts,causali:ctx.causali,saleCost});
+    if(want.error) continue;
+    let changed=await applyEntry(v,'entry_id',want.main,v.entry_id?saved.get(v.entry_id)??null:undefined);
+    changed=(await applyEntry(v,'result_entry_id',want.result,v.result_entry_id?saved.get(v.result_entry_id)??null:undefined))||changed;
+    if(changed) await saveEntryIds('vendite',v);
+  }
+}
+// prima di eliminare un movimento: le sue registrazioni collegate (lette dal database)
+async function airtmUnsync(table,dbId){
+  if(!LINK_TABLES.includes(table)) return;
+  try{
+    const r=(await sbQ(`${table}?id=eq.${dbId}&user_id=eq.${SB_UID}&select=*`))[0];
+    const ids=[r?.entry_id,r?.result_entry_id].filter(Boolean);
+    if(ids.length) await sbQ(`entries?user_id=eq.${SB_UID}&id=in.(${ids.join(',')})`,{method:'DELETE'});
+  }catch(e){ console.warn('collegamento AirTM',e); toast('AirTM: registrazione collegata non eliminata',true); }
+}
+const airtmDelNote=r=>r&&(r.entry_id||r.result_entry_id)?'\nVerrà eliminata anche la registrazione collegata in AirTM.':'';
 async function cSavePrice(key,prez){
   if(!SB_TOKEN)return;
   try{
@@ -5625,13 +5838,10 @@ function histSeries(from=null){
   const noHist=new Set();
   const famOf={};   // famiglia di ogni titolo (azionario, obbligazionario, liquidità) dal tipo degli acquisti
   myAcq.forEach(a=>{ const k=a.isin||a.titolo; if(!famOf[k]||a.tipo) famOf[k]=assetFamily(a.tipo,a.isin,a.titolo); });
+  const evAll=posEvents(myAcq,myVen);
   const pts=list.map(d=>{
-    // posizioni a quella data come getPort: prima gli acquisti fino a d, poi le vendite fino a d
-    const t={};
-    myAcq.forEach(a=>{ if(a.data>d) return; const k=a.isin||a.titolo;
-      const p=(t[k]??={qty:0,costo:0}); p.qty+=+a.qty; p.costo+=+a.prezzo*+a.qty+(+a.tobin||0)+(+a.comm||0); });
-    myVen.forEach(v=>{ if(v.data>d) return; const p=t[v.isin||v.titolo]; if(!p) return;
-      const pmc=p.costo/p.qty; p.qty-=+v.qty; p.costo-=pmc*+v.qty; if(p.qty<=0){p.qty=0;p.costo=0;} });
+    // posizioni a quella data come getPort, in ordine di data (eventi ordinati una volta sola)
+    const t=posFromEvents(evAll,d);
     let val=0,cap=0;
     const mix={az:0,obb:0,com:0,liq:0};
     for(const [k,p] of Object.entries(t)){

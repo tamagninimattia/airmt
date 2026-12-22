@@ -26,8 +26,8 @@ export async function render(root, { params }) {
 async function loadPortfolio() {
   try {
     const [acquisti, vendite, prices, anagrafica] = await Promise.all([
-      rowsAll(() => sb.from('acquisti').select('isin,titolo,prezzo,qty,tobin,comm').order('id')),
-      rowsAll(() => sb.from('vendite').select('isin,titolo,qty').order('id')),
+      rowsAll(() => sb.from('acquisti').select('id,data,isin,titolo,prezzo,qty,tobin,comm').order('id')),
+      rowsAll(() => sb.from('vendite').select('id,data,isin,titolo,qty').order('id')),
       rowsAll(() => sb.from('port_prices').select('isin_key,prez,updated_at').order('id')),
       rowsAll(() => sb.from('anagrafica').select('isin,nome,aliquota,metallo,sconto_realizzo').order('id'))]);   // aliquota: titoli di stato al 12,5%; metallo e sconto: oro e argento fisici
     return portfolioLatent({ acquisti, vendite, prices, anagrafica });

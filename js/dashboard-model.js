@@ -1,5 +1,6 @@
 // Dashboard: numeri di fine anno, budget dei costi per sezione e serie del patrimonio. Funzioni pure.
 import { round2 } from './format.js';
+import { costLedger } from './eureka-link-model.js';
 import { currentMonth } from './budget-model.js';
 import { sortByOrder, groupBy } from './settings-model.js';
 
@@ -46,8 +47,8 @@ export function sectionBudgets(data, { budget }) {
  * Plusvalore latente del portafoglio titoli di Eureka = Net Liquidation Value − Capitale investito,
  * con lo stesso calcolo della Dashboard di Eureka e i suoi valori di base (nessun filtro, imposte e
  * commissioni latenti incluse, commissione di vendita stimata per posizione):
- * - posizioni come getPort: prima tutti gli acquisti (costo contabile con Tobin e commissioni, costo
- *   fiscale senza Tobin), poi le vendite al prezzo medio del momento; chiave ISIN o nome del titolo;
+ * - posizioni come getPort, in ordine di data (costLedger: costo contabile con Tobin e commissioni, costo
+ *   fiscale senza Tobin; le vendite al costo medio del momento); chiave ISIN o nome del titolo;
  * - Capitale investito: costo contabile delle posizioni aperte;
  * - NLV: per le posizioni aperte con prezzo, controvalore − 26% × (controvalore − costo fiscale −
  *   commissione) − commissione; per i titoli al 12,5% in anagrafica (titoli di stato) la plusvalenza
@@ -65,40 +66,21 @@ export function portfolioLatent({ acquisti = [], vendite = [], prices = [], anag
     const a = anaOf(k);
     return a?.metallo ? ctv * (Number(a.sconto_realizzo) || 0) / 100 : commission;
   };
-  const pos = new Map();
-  const keyOf = (r) => r.isin || r.titolo;
-  for (const a of acquisti) {
-    const k = keyOf(a);
-    const p = pos.get(k) ?? { titolo: a.titolo, qty: 0, costo: 0, fiscale: 0 };
-    const imp = Number(a.prezzo) * Number(a.qty);
-    p.qty += Number(a.qty);
-    p.costo += imp + (Number(a.tobin) || 0) + (Number(a.comm) || 0);
-    p.fiscale += imp + (Number(a.comm) || 0);
-    pos.set(k, p);
-  }
-  for (const v of vendite) {
-    const p = pos.get(keyOf(v));
-    if (!p) continue;
-    const pmc = p.costo / p.qty;
-    const pmcFisc = p.fiscale / p.qty;
-    p.qty -= Number(v.qty);
-    p.costo -= pmc * Number(v.qty);
-    p.fiscale -= pmcFisc * Number(v.qty);
-    if (p.qty <= 0) { p.qty = 0; p.costo = 0; p.fiscale = 0; }
-  }
+  // posizioni in ordine di data, per titolo, come getPort di Eureka (costLedger)
+  const { pos } = costLedger(acquisti, vendite, null, { byKey: true });
   const price = new Map(prices.filter((r) => r.prez !== null && r.prez !== '' && r.prez !== undefined)
     .map((r) => [r.isin_key, r]));
   let capitale = 0, nlv = 0, priced = 0, updatedAt = null;
   const missing = [];
   for (const [k, p] of pos) {
     if (p.qty <= 0) continue;
-    capitale += p.costo;
+    capitale += p.cost;
     const pr = price.get(k);
     if (!pr) { missing.push(p.titolo || k); continue; }
     priced++;
     const ctv = Number(pr.prez) * p.qty;
     const exit = exitCost(k, ctv);
-    nlv += ctv - (ctv - p.fiscale - exit) * govBase(k) * taxRate - exit;
+    nlv += ctv - (ctv - p.fiscal - exit) * govBase(k) * taxRate - exit;
     if (pr.updated_at && (!updatedAt || pr.updated_at > updatedAt)) updatedAt = pr.updated_at;
   }
   return { nlv: round2(nlv), capitale: round2(capitale), plus: round2(nlv - capitale),

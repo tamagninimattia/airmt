@@ -854,6 +854,25 @@ create table if not exists public.cash_movements (
   constraint cash_movements_ritenuta_max check (ritenuta <= importo)
 );
 
+-- Collegamento dei dossier ad AirTM (deciso con Mattia; regole in js/eureka-link-model.js): conto
+-- "Dossier titoli" (si muove al costo), conto di regolamento e voci di cedole, costi, plusvalenze,
+-- minusvalenze e bollo. I movimenti nuovi di Eureka creano registrazioni provvisorie in AirTM, collegate
+-- con entry_id (per le vendite anche result_entry_id: plus o minusvalenza).
+alter table public.dossier add column if not exists airtm_account_id  uuid references public.accounts(id) on delete set null;
+alter table public.dossier add column if not exists settle_account_id uuid references public.accounts(id) on delete set null;
+alter table public.dossier add column if not exists income_account_id uuid references public.accounts(id) on delete set null;
+alter table public.dossier add column if not exists cost_account_id   uuid references public.accounts(id) on delete set null;
+alter table public.dossier add column if not exists gain_account_id   uuid references public.accounts(id) on delete set null;
+alter table public.dossier add column if not exists loss_account_id   uuid references public.accounts(id) on delete set null;
+alter table public.dossier add column if not exists stamp_account_id  uuid references public.accounts(id) on delete set null;
+alter table public.dossier add column if not exists stamp_period text not null default 'trimestrale'
+  check (stamp_period in ('trimestrale', 'annuale'));
+alter table public.acquisti add column if not exists entry_id uuid references public.entries(id) on delete set null;
+alter table public.vendite  add column if not exists entry_id uuid references public.entries(id) on delete set null;
+alter table public.vendite  add column if not exists result_entry_id uuid references public.entries(id) on delete set null;
+alter table public.cedole   add column if not exists entry_id uuid references public.entries(id) on delete set null;
+alter table public.costi    add column if not exists entry_id uuid references public.entries(id) on delete set null;
+
 create index if not exists idx_cash_accounts_user on public.cash_accounts (user_id);
 create index if not exists idx_cash_movements_acc on public.cash_movements (cash_account_id, data);
 create index if not exists idx_dossier_user      on public.dossier     (user_id);
