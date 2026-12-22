@@ -220,3 +220,83 @@ export function stampBudgetChanges({ value, period = 'trimestrale', fromMonth, c
     .map((m) => ({ month: m, from: round2(num(current[m - 1])), to: amount }))
     .filter((c) => c.from !== c.to);
 }
+
+const dayNum = (iso) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 86400000;
+const MATCH_DAYS = 10;   // stesso importo con date diverse: si abbina se a non più di 10 giorni
+
+/**
+ * Incrocio dei movimenti tra Eureka e il conto "Dossier titoli" di AirTM (deciso con Mattia), per
+ * spiegare la differenza della quadratura. Nell'anno, fino a until compreso:
+ *   Eureka: acquisti (+ prezzo × quantità + Tobin + commissioni) e vendite (− costo contabile) dei
+ *           dossier collegati al conto;
+ *   AirTM:  registrazioni sul conto (Dare +, Avere −), confermate e provvisorie.
+ * Abbinamento, in quest'ordine: registrazione collegata (entry_id), stessa data e importo, stesso
+ * importo entro 10 giorni, stessa data e stesso segno; il resto resta da solo.
+ * effect di ogni riga = AirTM confermato − Eureka: la somma, più l'effetto del saldo iniziale
+ * (saldo iniziale dell'anno in AirTM − capitale investito di Eureka al 31/12 dell'anno prima), è la
+ * differenza della quadratura (a meno di arrotondamenti di centesimi).
+ * entries: registrazioni dell'anno, con provisional. opening: saldo iniziale del conto nell'anno.
+ * status: ok | provvisorio | importo | solo-eureka | solo-airtm.
+ */
+export function dossierMatch({ accountId, dossiers, acquisti, vendite, entries, year, until, opening = 0 }) {
+  const ids = new Set(dossiers.filter((d) => d.airtm_account_id === accountId).map((d) => String(d.id)));
+  const start = `${year}-01-01`;
+  const inRange = (d) => ISO.test(String(d)) && d >= start && d <= until;
+  const mine = (r) => !r._cash && ids.has(String(r.dossier_id));
+  const { saleCost } = costLedger(acquisti.filter(mine), vendite.filter(mine));
+  const capStart = capitalByAccount(dossiers.filter((d) => d.airtm_account_id === accountId),
+    acquisti, vendite, `${year - 1}-12-31`).get(accountId) ?? 0;
+
+  const eu = [
+    ...acquisti.filter((r) => mine(r) && inRange(r.data)).map((r) => ({ table: 'acquisti', row: r, date: r.data,
+      amount: round2(num(r.prezzo) * num(r.qty) + num(r.tobin) + num(r.comm)),
+      label: `Acquisto ${fmtQty(r.qty)} ${r.titolo || keyOf(r) || ''}` })),
+    ...vendite.filter((r) => mine(r) && inRange(r.data)).map((r) => ({ table: 'vendite', row: r, date: r.data,
+      amount: -round2(saleCost.get(r.id) ?? 0),
+      label: `Vendita ${fmtQty(r.qty)} ${r.titolo || keyOf(r) || ''} (al costo)` }))
+  ].filter((m) => m.amount !== 0)
+    .sort((a, b) => a.date.localeCompare(b.date) || cmpId(a.row.id, b.row.id));
+  const air = entries
+    .filter((e) => e.debit_account_id !== e.credit_account_id
+      && (e.debit_account_id === accountId || e.credit_account_id === accountId) && inRange(e.entry_date))
+    .map((e) => ({ entry: e, date: e.entry_date, provisional: !!e.provisional,
+      amount: round2(e.debit_account_id === accountId ? num(e.amount) : -num(e.amount)) }))
+    .sort((a, b) => a.date.localeCompare(b.date) || cmpId(a.entry.id, b.entry.id));
+
+  const pairs = [];
+  const freeE = new Set(eu), freeA = new Set(air);
+  const pair = (m, a, how) => { freeE.delete(m); freeA.delete(a); pairs.push({ eureka: m, airtm: a, how }); };
+  const pass = (how, test, score = () => 0) => {
+    for (const m of [...freeE]) {
+      let best = null;
+      for (const a of freeA) if (test(m, a) && (!best || score(m, a) < score(m, best))) best = a;
+      if (best) pair(m, best, how);
+    }
+  };
+  const same = (x, y) => Math.abs(x - y) < 0.005;
+  const gap = (m, a) => Math.abs(dayNum(m.date) - dayNum(a.date));
+  pass('collegata', (m, a) => m.row.entry_id != null && m.row.entry_id === a.entry.id);
+  pass('data e importo', (m, a) => m.date === a.date && same(m.amount, a.amount));
+  pass('importo', (m, a) => same(m.amount, a.amount) && gap(m, a) <= MATCH_DAYS, gap);
+  pass('data', (m, a) => m.date === a.date && Math.sign(m.amount) === Math.sign(a.amount),
+    (m, a) => Math.abs(m.amount - a.amount));
+
+  const rows = [
+    ...pairs,
+    ...[...freeE].map((m) => ({ eureka: m, airtm: null, how: null })),
+    ...[...freeA].map((a) => ({ eureka: null, airtm: a, how: null }))
+  ].map((r) => {
+    const eAmt = r.eureka?.amount ?? 0;
+    const aAmt = r.airtm && !r.airtm.provisional ? r.airtm.amount : 0;
+    const status = !r.airtm ? 'solo-eureka' : !r.eureka ? 'solo-airtm'
+      : !same(r.eureka.amount, r.airtm.amount) ? 'importo' : r.airtm.provisional ? 'provvisorio' : 'ok';
+    return { ...r, date: r.eureka?.date ?? r.airtm.date, status, effect: round2(aAmt - eAmt) };
+  }).sort((a, b) => b.date.localeCompare(a.date));
+
+  const openEffect = round2(num(opening) - capStart);
+  return {
+    opening: { airtm: round2(num(opening)), eureka: round2(capStart), effect: openEffect },
+    rows,
+    total: round2(openEffect + rows.reduce((s, r) => s + r.effect, 0))
+  };
+}

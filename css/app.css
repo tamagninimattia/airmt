@@ -838,3 +838,12 @@ body.in-eureka #msg { position: relative; z-index: 2; }
 .app-switch a { text-align: center; padding: .4rem .5rem; border-radius: 7px; color: var(--muted); text-decoration: none; font-weight: 600; font-size: .9rem; }
 .app-switch a:hover { color: var(--ink); }
 .app-switch a[aria-current] { background: var(--surface-muted); color: var(--accent-text); }
+
+/* Patrimonio: incrocio dei movimenti tra Eureka e il conto in AirTM */
+dialog.sheet.xwide { width: min(68rem, calc(100vw - 2rem)); }
+.match-wrap { max-height: 60vh; overflow: auto; margin: .5rem 0; }
+table.list.match td, table.list.match th { padding: .35rem .5rem; font-size: .9rem; }
+table.list.match td.num { width: auto; white-space: nowrap; }
+table.list.match tr.prov td:not(.act):not(.warn) { color: var(--prov); }
+.match-body .head-checks { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+.match-act { display: inline-flex; gap: .6rem; align-items: center; }

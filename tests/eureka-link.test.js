@@ -1,7 +1,7 @@
 // Collegamento Eureka → AirTM: costo in ordine di data, registrazioni generate, quadratura, bollo
 import { test, eq, ok } from './runner.js';
 import { costLedger, capitalByAccount, dossierMismatches, airtmEntries, entryDiffers, linkOf,
-         stampBudgetChanges } from '../js/eureka-link-model.js';
+         stampBudgetChanges, dossierMatch } from '../js/eureka-link-model.js';
 
 // piano dei conti e causali di prova (importi inventati)
 const accounts = [
@@ -130,4 +130,40 @@ test('registrazioni: conto di regolamento scelto sul movimento al posto di quell
   eq(v.main.credit_account_id, 'tit', 'senza scelta vale il dossier');
   const v2 = airtmEntries('vendite', { ...sell(3, '2026-02-10', 5, 600), settle_account_id: 'tr' }, { link, accounts: acc2, causali: cau2, saleCost: new Map([[3, 500]]) });
   ok(/da «Dossier titoli» a «Trade Republic»/.test(v2.error), v2.error);
+});
+
+test('incrocio dei movimenti: abbinamenti, provvisori, mancanti e saldo iniziale', () => {
+  // 2025: 10 a 100 (capitale 1000 a inizio 2026); 2026: acquisto 5 a 110, vendita 5, acquisto 2 a 50
+  const acq = [buy(1, '2025-06-10', 10, 100), buy(2, '2026-02-10', 5, 110, { entry_id: 'e1' }),
+               buy(4, '2026-04-01', 2, 50), buy(5, '2026-05-02', 1, 30)];
+  const ven = [sell(3, '2026-03-15', 5, 700)];
+  const entry = (id, date, amount, inv = true, provisional = false) => ({ id, entry_date: date, amount, provisional,
+    debit_account_id: inv ? 'tit' : 'cc', credit_account_id: inv ? 'cc' : 'tit' });
+  const entries = [
+    entry('e1', '2026-02-11', 550),                    // collegata, data diversa
+    entry('e2', '2026-03-18', 516.67, false),          // vendita al costo: stesso importo, 3 giorni dopo
+    entry('e3', '2026-04-01', 100, true, true),        // provvisoria, da confermare
+    entry('e4', '2026-04-20', 80),                     // solo in AirTM
+    entry('e5', '2026-06-01', 999)                     // dopo la data del controllo: fuori
+  ];
+  const r = dossierMatch({ accountId: 'tit', dossiers: [dossier], acquisti: acq, vendite: ven, entries,
+                           year: 2026, until: '2026-05-31', opening: 990 });
+  eq(r.opening, { airtm: 990, eureka: 1000, effect: -10 });
+  const by = (st) => r.rows.filter((x) => x.status === st);
+  eq(by('ok').map((x) => [x.how, x.airtm.entry.id]), [['importo', 'e2'], ['collegata', 'e1']]);
+  eq(by('provvisorio').map((x) => [x.eureka.row.id, x.effect]), [[4, -100]]);
+  eq(by('solo-airtm').map((x) => [x.airtm.entry.id, x.effect]), [['e4', 80]]);
+  eq(by('solo-eureka').map((x) => [x.eureka.row.id, x.effect]), [[5, -30]]);
+  // il totale è la differenza della quadratura: saldo AirTM − capitale di Eureka a fine maggio
+  const balance = 990 + 550 - 516.67 + 80;
+  const capital = 1000 + 550 - 516.67 + 100 + 30;   // costo medio 1550/15 × 5 = 516,67
+  ok(Math.abs(r.total - (balance - capital)) < 0.02, `totale ${r.total} invece di ${balance - capital}`);
+  eq(r.rows[0].date, '2026-05-02', 'dal più recente');
+});
+
+test('incrocio: stessa data e importo diverso', () => {
+  const r = dossierMatch({ accountId: 'tit', dossiers: [dossier], acquisti: [buy(1, '2026-01-10', 1, 100)], vendite: [],
+    entries: [{ id: 'a', entry_date: '2026-01-10', amount: 101, debit_account_id: 'tit', credit_account_id: 'cc' }],
+    year: 2026, until: '2026-12-31' });
+  eq(r.rows.map((x) => [x.status, x.how, x.effect]), [['importo', 'data', 1]]);
 });

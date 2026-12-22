@@ -4799,7 +4799,7 @@ async function cDelete(table,id,sb_id){
    movimento si aggiorna o si elimina la registrazione; i movimenti di prima non si toccano. */
 const LINK_TABLES=['acquisti','vendite','cedole','costi'];
 const LINK_FIELDS=['airtm_account_id','settle_account_id','income_account_id','cost_account_id','gain_account_id','loss_account_id','stamp_account_id'];
-function linkModel(){ return linkModP??=import('../js/eureka-link-model.js?v=202612221900'); }
+function linkModel(){ return linkModP??=import('../js/eureka-link-model.js?v=202612221930'); }
 // piano dei conti e causali di AirTM, e primo anno (letti una volta; force: di nuovo)
 function airtmContext(force=false){
   if(force||!airtmCtxP) airtmCtxP=Promise.all([
