@@ -731,6 +731,8 @@ alter table public.anagrafica add column if not exists metallo text
   check (metallo is null or metallo in ('oro_g', 'oro_oz', 'argento_g', 'argento_oz'));
 alter table public.anagrafica add column if not exists sconto_realizzo numeric(5,2)
   check (sconto_realizzo is null or (sconto_realizzo >= 0 and sconto_realizzo <= 100));
+-- imposta di bollo del dossier: true = esente, false = dovuta, vuota = di base (esenti oro e argento fisici)
+alter table public.anagrafica add column if not exists bollo_esente boolean;
 
 -- Acquisti
 create table if not exists public.acquisti (
@@ -872,6 +874,11 @@ alter table public.vendite  add column if not exists entry_id uuid references pu
 alter table public.vendite  add column if not exists result_entry_id uuid references public.entries(id) on delete set null;
 alter table public.cedole   add column if not exists entry_id uuid references public.entries(id) on delete set null;
 alter table public.costi    add column if not exists entry_id uuid references public.entries(id) on delete set null;
+-- conto di regolamento del singolo movimento (es. oro pagato da conti diversi): vuoto = quello del dossier
+alter table public.acquisti add column if not exists settle_account_id uuid references public.accounts(id) on delete set null;
+alter table public.vendite  add column if not exists settle_account_id uuid references public.accounts(id) on delete set null;
+alter table public.cedole   add column if not exists settle_account_id uuid references public.accounts(id) on delete set null;
+alter table public.costi    add column if not exists settle_account_id uuid references public.accounts(id) on delete set null;
 
 create index if not exists idx_cash_accounts_user on public.cash_accounts (user_id);
 create index if not exists idx_cash_movements_acc on public.cash_movements (cash_account_id, data);

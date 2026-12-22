@@ -4,7 +4,8 @@
 //
 // Collegamento di un dossier di Eureka (colonne della tabella dossier, decise con Mattia):
 //   airtm_account_id  conto patrimoniale "Dossier titoli" di AirTM (si muove al costo)
-//   settle_account_id conto di regolamento (il conto corrente da cui escono e in cui entrano i soldi)
+//   settle_account_id conto di regolamento (il conto corrente da cui escono e in cui entrano i soldi);
+//                     un movimento può averne uno suo (colonna settle_account_id di acquisti, vendite, cedole, costi)
 //   income_account_id voce di ricavo di cedole e dividendi
 //   cost_account_id   voce di costo di commissioni e altri costi del dossier
 //   gain_account_id   voce di ricavo delle plusvalenze
@@ -122,12 +123,15 @@ const fmtQty = (q) => Number(q).toLocaleString('it-IT', { maximumFractionDigits:
 /**
  * Registrazioni di AirTM per un movimento di Eureka. table: 'acquisti' | 'vendite' | 'cedole' | 'costi'.
  * ctx: { link (da linkOf), accounts, causali, saleCost (Map da costLedger, solo per le vendite) }.
+ * row.settle_account_id (facoltativo) sostituisce il conto di regolamento del dossier per quel movimento.
  * Restituisce { main, result, error }: main e result sono registrazioni (o null), result solo per le
  * vendite (plus o minusvalenza). error: testo da mostrare se manca qualcosa in AirTM.
  */
 export function airtmEntries(table, row, { link, accounts, causali, saleCost } = {}) {
   const out = { main: null, result: null, error: null };
   if (!link) return out;
+  // conto di regolamento: quello scelto sul movimento (es. oro pagato da un altro conto), altrimenti del dossier
+  const settle = row.settle_account_id || link.settle;
   const name = (id) => accounts.find((a) => a.id === id)?.name ?? 'conto sconosciuto';
   const entry = (causale, debit, credit, amount, date, note) => ({
     entry_date: date, causale_id: causale.id, debit_account_id: debit, credit_account_id: credit,
@@ -135,7 +139,7 @@ export function airtmEntries(table, row, { link, accounts, causali, saleCost } =
   const fail = (msg) => ({ main: null, result: null, error: msg });
   const finMissing = (d, c) => `manca in AirTM una causale finanziaria da «${name(c)}» a «${name(d)}»: ` +
     'creala in Impostazioni → Causali (o con il pulsante «Causali» del conto)';
-  const chanMissing = (kind, voce) => `manca in AirTM una causale di ${kind} su «${name(link.settle)}» per «${name(voce)}»: ` +
+  const chanMissing = (kind, voce) => `manca in AirTM una causale di ${kind} su «${name(settle)}» per «${name(voce)}»: ` +
     'creala in Impostazioni → Causali';
   const voceMissing = (what) => `nel collegamento del dossier ad AirTM manca la voce ${what}`;
   const titolo = row.titolo || keyOf(row) || '';
@@ -143,9 +147,9 @@ export function airtmEntries(table, row, { link, accounts, causali, saleCost } =
   if (table === 'acquisti') {
     const amount = num(row.prezzo) * num(row.qty) + num(row.tobin) + num(row.comm);
     if (round2(amount) <= 0) return out;
-    const c = finCausale(causali, link.titoli, link.settle);
-    if (!c) return fail(finMissing(link.titoli, link.settle));
-    out.main = entry(c, link.titoli, link.settle, amount, row.data, `Eureka · acquisto ${fmtQty(row.qty)} ${titolo}`);
+    const c = finCausale(causali, link.titoli, settle);
+    if (!c) return fail(finMissing(link.titoli, settle));
+    out.main = entry(c, link.titoli, settle, amount, row.data, `Eureka · acquisto ${fmtQty(row.qty)} ${titolo}`);
     return out;
   }
   if (table === 'vendite') {
@@ -153,21 +157,21 @@ export function airtmEntries(table, row, { link, accounts, causali, saleCost } =
     const net = row.net != null && row.net !== '' ? num(row.net)
       : num(row.prez) * num(row.qty) - num(row.comm) - num(row.tax);
     if (cost > 0) {
-      const c = finCausale(causali, link.settle, link.titoli);
-      if (!c) return fail(finMissing(link.settle, link.titoli));
-      out.main = entry(c, link.settle, link.titoli, cost, row.data, `Eureka · vendita ${fmtQty(row.qty)} ${titolo} (al costo)`);
+      const c = finCausale(causali, settle, link.titoli);
+      if (!c) return fail(finMissing(settle, link.titoli));
+      out.main = entry(c, settle, link.titoli, cost, row.data, `Eureka · vendita ${fmtQty(row.qty)} ${titolo} (al costo)`);
     }
     const diff = round2(net - cost);
     if (diff > 0) {
       if (!link.gain) return fail(voceMissing('delle plusvalenze'));
-      const c = channelCausale(causali, accounts, 'ricavo', link.settle, link.gain);
+      const c = channelCausale(causali, accounts, 'ricavo', settle, link.gain);
       if (!c) return fail(chanMissing('ricavo', link.gain));
-      out.result = entry(c, link.settle, link.gain, diff, row.data, `Eureka · plusvalenza netta ${titolo}`);
+      out.result = entry(c, settle, link.gain, diff, row.data, `Eureka · plusvalenza netta ${titolo}`);
     } else if (diff < 0) {
       if (!link.loss) return fail(voceMissing('delle minusvalenze'));
-      const c = channelCausale(causali, accounts, 'costo', link.settle, link.loss);
+      const c = channelCausale(causali, accounts, 'costo', settle, link.loss);
       if (!c) return fail(chanMissing('costo', link.loss));
-      out.result = entry(c, link.loss, link.settle, -diff, row.data, `Eureka · minusvalenza ${titolo}`);
+      out.result = entry(c, link.loss, settle, -diff, row.data, `Eureka · minusvalenza ${titolo}`);
     }
     return out;
   }
@@ -176,10 +180,10 @@ export function airtmEntries(table, row, { link, accounts, causali, saleCost } =
     const amount = row.netto != null && row.netto !== '' ? num(row.netto) : num(row.lordo) - num(row.comm) - num(row.tax);
     if (round2(amount) <= 0) return out;
     if (!link.income) return fail(voceMissing('di cedole e dividendi'));
-    const c = channelCausale(causali, accounts, 'ricavo', link.settle, link.income);
+    const c = channelCausale(causali, accounts, 'ricavo', settle, link.income);
     if (!c) return fail(chanMissing('ricavo', link.income));
     const date = ISO.test(String(row.dpag || '')) ? row.dpag : row.data;
-    out.main = entry(c, link.settle, link.income, amount, date, `Eureka · cedola ${titolo}`);
+    out.main = entry(c, settle, link.income, amount, date, `Eureka · cedola ${titolo}`);
     return out;
   }
   if (table === 'costi') {
@@ -187,9 +191,9 @@ export function airtmEntries(table, row, { link, accounts, causali, saleCost } =
     if (round2(amount) <= 0) return out;
     const voce = row.tipo === 'imposta' && link.stamp ? link.stamp : link.costs;
     if (!voce) return fail(voceMissing('dei costi'));
-    const c = channelCausale(causali, accounts, 'costo', link.settle, voce);
+    const c = channelCausale(causali, accounts, 'costo', settle, voce);
     if (!c) return fail(chanMissing('costo', voce));
-    out.main = entry(c, voce, link.settle, amount, row.data, `Eureka · ${row.descrizione || row.tipo || 'costo'}`);
+    out.main = entry(c, voce, settle, amount, row.data, `Eureka · ${row.descrizione || row.tipo || 'costo'}`);
     return out;
   }
   return out;

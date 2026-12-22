@@ -119,3 +119,15 @@ test('bollo nel budget: 0,20% annuo diviso per gli addebiti, mesi aperti dal cor
   eq(stampBudgetChanges({ value: 100000, fromMonth: 6, current }), [{ month: 9, from: 0, to: 50 }, { month: 12, from: 0, to: 50 }],
      'giugno è già giusto');
 });
+
+test('registrazioni: conto di regolamento scelto sul movimento al posto di quello del dossier', () => {
+  const acc2 = [...accounts, { id: 'tr', name: 'Trade Republic', type: 'patrimoniale' }];
+  const cau2 = [...causali, { id: 'invtr', kind: 'finanziaria', debit_account_id: 'tit', credit_account_id: 'tr' }];
+  const r = airtmEntries('acquisti', buy(1, '2026-01-10', 10, 100, { settle_account_id: 'tr' }), { link, accounts: acc2, causali: cau2 });
+  eq([r.main.causale_id, r.main.debit_account_id, r.main.credit_account_id], ['invtr', 'tit', 'tr']);
+  // vendita sullo stesso conto: manca la causale DIS da Trade Republic → avviso con il nome del conto
+  const v = airtmEntries('vendite', sell(2, '2026-02-10', 5, 600), { link, accounts: acc2, causali: cau2, saleCost: new Map([[2, 500]]) });
+  eq(v.main.credit_account_id, 'tit', 'senza scelta vale il dossier');
+  const v2 = airtmEntries('vendite', { ...sell(3, '2026-02-10', 5, 600), settle_account_id: 'tr' }, { link, accounts: acc2, causali: cau2, saleCost: new Map([[3, 500]]) });
+  ok(/da «Dossier titoli» a «Trade Republic»/.test(v2.error), v2.error);
+});

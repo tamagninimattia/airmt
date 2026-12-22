@@ -961,6 +961,14 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
             <input type="text" inputmode="decimal" id="an-sconto" placeholder="es. 3" disabled title="Quanto trattiene chi ricompra il metallo, in % del valore: usato al posto della commissione di vendita">
           </div>
           <div class="fgroup">
+            <label class="fl">Imposta di bollo <span class="fl-b">DOSSIER</span></label>
+            <select id="an-bollo" title="Nel valore su cui si stima il bollo del dossier (0,20% annuo). Di base: esente per oro e argento fisici, dovuta per il resto">
+              <option value="">di base</option>
+              <option value="dovuta">dovuta</option>
+              <option value="esente">esente</option>
+            </select>
+          </div>
+          <div class="fgroup">
             <label class="fl">Settore</label>
             <select id="an-settore">
               <option value="">— seleziona —</option>
@@ -1029,7 +1037,8 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
 
         <div class="fg">
           <div class="fgroup"><label class="fl">Data acquisto</label><input type="date" id="a-data"></div>
-          <div class="fgroup"><label class="fl">Dossier <span class="fl-b">OBBLIGATORIO</span></label><select id="a-dossier"><option value="">— seleziona dossier —</option></select></div>
+          <div class="fgroup"><label class="fl">Dossier <span class="fl-b">OBBLIGATORIO</span></label><select id="a-dossier" onchange="fillSettle('a')"><option value="">— seleziona dossier —</option></select></div>
+          <div class="fgroup" id="a-settle-g" style="display:none"><label class="fl">Conto di regolamento <span class="fl-b">AIRTM</span></label><select id="a-settle" title="Conto di AirTM da cui escono o in cui entrano i soldi di questo movimento"></select></div>
           <div class="fgroup"><label class="fl">Titolo</label><input type="text" id="a-titolo" placeholder="Nome del titolo"></div>
           <div class="fgroup"><label class="fl">ISIN</label><input type="text" id="a-isin" placeholder="es. IT0003132476"></div>
           <div class="fgroup"><label class="fl">Ticker</label><input type="text" id="a-ticker" placeholder="es. ENI.MI"></div>
@@ -1101,7 +1110,8 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
         <div class="ch"><div class="ch-left"><div class="ch-ico">◎</div><div class="ch-title">Nuovo stacco</div></div></div>
         <div class="fg">
           <div class="fgroup"><label class="fl">Data stacco</label><input type="date" id="c-data" oninput="updCedQty();checkCedProvvisoria()"></div>
-          <div class="fgroup"><label class="fl">Dossier</label><select id="c-dossier"><option value="">— seleziona dossier —</option></select></div>
+          <div class="fgroup"><label class="fl">Dossier</label><select id="c-dossier" onchange="fillSettle('c')"><option value="">— seleziona dossier —</option></select></div>
+          <div class="fgroup" id="c-settle-g" style="display:none"><label class="fl">Conto di regolamento <span class="fl-b">AIRTM</span></label><select id="c-settle" title="Conto di AirTM da cui escono o in cui entrano i soldi di questo movimento"></select></div>
           <div class="fgroup"><label class="fl">Data pagamento</label><input type="date" id="c-dpag"></div>
           <div class="fgroup"><label class="fl">Titolo</label><select id="c-tit" onchange="updCedQty();checkCedProvvisoria()"><option value="">— seleziona —</option></select></div>
           <div class="fgroup full" style="align-items:center;gap:14px;display:flex;">
@@ -1146,7 +1156,8 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
         <div class="ch"><div class="ch-left"><div class="ch-ico">↑</div><div class="ch-title">Nuova vendita</div></div></div>
         <div class="fg dense">
           <div class="fgroup"><label class="fl">Data vendita</label><input type="date" id="v-data"></div>
-          <div class="fgroup"><label class="fl">Dossier</label><select id="v-dossier"><option value="">— seleziona dossier —</option></select></div>
+          <div class="fgroup"><label class="fl">Dossier</label><select id="v-dossier" onchange="fillSettle('v')"><option value="">— seleziona dossier —</option></select></div>
+          <div class="fgroup" id="v-settle-g" style="display:none"><label class="fl">Conto di regolamento <span class="fl-b">AIRTM</span></label><select id="v-settle" title="Conto di AirTM da cui escono o in cui entrano i soldi di questo movimento"></select></div>
           <div class="fgroup"><label class="fl">Titolo</label><select id="v-tit" onchange="updPMC()"><option value="">— seleziona —</option></select></div>
           <div class="fgroup"><label class="fl">Quantità venduta</label><input type="number" id="v-qty" step="1" placeholder="0" oninput="calcVen()"></div>
           <div class="fgroup"><label class="fl">Prezzo vendita (€)</label><input type="number" id="v-prez" step="0.0001" placeholder="0,0000" oninput="calcVen()"></div>
@@ -1204,7 +1215,8 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
         <div class="ch"><div class="ch-left"><div class="ch-ico">−</div><div class="ch-title">Nuovo costo</div></div></div>
         <div class="fg">
           <div class="fgroup"><label class="fl">Data</label><input type="date" id="k-data"></div>
-          <div class="fgroup"><label class="fl">Dossier</label><select id="k-dossier"><option value="">— seleziona dossier —</option></select></div>
+          <div class="fgroup"><label class="fl">Dossier</label><select id="k-dossier" onchange="fillSettle('k')"><option value="">— seleziona dossier —</option></select></div>
+          <div class="fgroup" id="k-settle-g" style="display:none"><label class="fl">Conto di regolamento <span class="fl-b">AIRTM</span></label><select id="k-settle" title="Conto di AirTM da cui escono o in cui entrano i soldi di questo movimento"></select></div>
           <div class="fgroup"><label class="fl">Tipo</label>
             <select id="k-tipo">
               <option value="commissione">Commissione (tenuta conto…)</option>
@@ -1313,6 +1325,7 @@ let portOrder=DB.get('portOrder',[]);
 // righe vere: senza i movimenti sintetici della liquidità (_cash), che vivono solo in memoria
 function realRows(a){ return a.filter(r=>!r._cash); }
 const syncCreate=new WeakSet();   // movimenti già esistenti per cui creare la registrazione in AirTM (cedole confermate)
+let linkModP=null, airtmCtxP=null, airtmCtxCache=null;   // collegamento ad AirTM: modulo delle regole e piano dei conti
 function realPrices(){ return Object.fromEntries(Object.entries(portPrices).filter(([k,v])=>!v?._cash)); }
 function save(){DB.set('acquisti',realRows(acq));DB.set('cedole',realRows(ced));DB.set('vendite',realRows(ven));DB.set('costi',cos);DB.set('anagrafica',ana);DB.set('portPrices',realPrices());}
 
@@ -1460,6 +1473,43 @@ function fillDossierSelects(){
     sel.innerHTML=dos.map(d=>`<option value="${d.id}"${d.id==cur?' selected':''}>${d.nome}</option>`).join('');
     if(!sel.value&&defaultId) sel.value=defaultId;
   });
+  ['a','c','v','k'].forEach(p=>fillSettle(p));
+}
+
+/* Conto di regolamento del singolo movimento (deciso con Mattia: es. oro pagato da conti diversi):
+   di base quello del dossier; si vede solo se il dossier è collegato ad AirTM. Vuoto = del dossier. */
+function settleOpts(ctx,d,val){
+  const def=ctx.accounts.find(a=>a.id===d.settle_account_id)?.name||'';
+  return `<option value="">${escH(def)} (del dossier)</option>`+ctx.accounts
+    .filter(a=>a.type==='patrimoniale'&&a.id!==d.airtm_account_id&&a.id!==d.settle_account_id&&(a.active!==false||a.id===val))
+    .map(a=>`<option value="${a.id}"${a.id===val?' selected':''}>${escH(a.name)}</option>`).join('');
+}
+const dosLinked=d=>!!(d&&d.airtm_account_id&&d.settle_account_id);
+async function fillSettle(p){
+  const g=document.getElementById(p+'-settle-g'), sel=document.getElementById(p+'-settle');
+  if(!g||!sel) return;
+  const d=dos.find(x=>String(x.id)===String(document.getElementById(p+'-dossier')?.value));
+  if(!dosLinked(d)||!SB_TOKEN){ g.style.display='none'; sel.innerHTML=''; return; }
+  let ctx; try{ ctx=await airtmContext(); }catch(e){ g.style.display='none'; return; }
+  sel.innerHTML=settleOpts(ctx,d,sel.value);
+  g.style.display='';
+}
+// nel movimento nuovo: solo se scelto un conto diverso da quello del dossier
+function setSettle(rec,p){
+  const s=document.getElementById(p+'-settle');
+  if(s&&document.getElementById(p+'-settle-g')?.style.display!=='none'&&s.value) rec.settle_account_id=s.value;
+}
+// nella finestra di modifica
+function settleField(rec){
+  const d=dosOf(rec);
+  if(!dosLinked(d)||!airtmCtxCache) return '';
+  return `<div class="fgroup"><label class="fl">Conto di regolamento <span class="fl-b">AIRTM</span></label><select id="em-settle">${settleOpts(airtmCtxCache,d,rec.settle_account_id||'')}</select></div>`;
+}
+function readSettle(rec){
+  const s=document.getElementById('em-settle');
+  if(!s) return;
+  if(s.value) rec.settle_account_id=s.value;
+  else if('settle_account_id' in rec) rec.settle_account_id=null;   // la colonna c'è: si torna al dossier
 }
 
 // Render lista dossier nella tab
@@ -1537,6 +1587,7 @@ async function editDossier(id){
   const link=ctx?`
     <div class="fgroup full" style="margin-top:8px;border-top:1px solid var(--border);padding-top:14px;">
       <label class="fl">Collegamento ad AirTM</label>
+      ${cashAcc&&String(cashAcc.dossier_id)===String(id)?`<div class="abox" style="margin:6px 0 8px;">Questo dossier contiene la liquidità «${escH(cashAcc.nome)}», che Eureka legge da AirTM (stipendio, interessi, giroconti): per la liquidità non serve nessun collegamento. Collegalo solo se qui compri anche titoli, con un conto titoli diverso dal conto della liquidità.</div>`:''}
       <div style="font-size:12px;color:var(--text2);line-height:1.5;">Con conto titoli e conto di regolamento, gli acquisti, le vendite, le cedole e i costi nuovi ${ctx.firstYear?`(dal 1° gennaio ${ctx.firstYear})`:''} creano in AirTM una registrazione provvisoria da confermare nel Giornale. Le vendite vanno al costo, con la plusvalenza o la minusvalenza a parte.</div>
     </div>
     ${sel('airtm_account_id','Conto titoli',pat,'AL COSTO')}
@@ -1572,12 +1623,12 @@ async function editDossier(id){
 }
 
 // valore di mercato del dossier per il bollo: quantità × ultimo prezzo (senza prezzo: al costo),
-// esclusi liquidità e metalli fisici (non sono strumenti finanziari in deposito)
+// esclusi la liquidità e i titoli esenti (stampExempt: di base oro e argento fisici)
 async function dossierStampBase(id){
   const M=await linkModel();
   let value=0, noPrice=0;
   for(const p of M.costLedger(realRows(acq),realRows(ven)).pos.values()){
-    if(String(p.dossier_id)!==String(id)||p.qty<=0||metalOf(p.key)) continue;
+    if(String(p.dossier_id)!==String(id)||p.qty<=0||stampExempt(p.key)) continue;
     const pr=portPrices[p.key]?.prez;
     if(pr===''||pr==null){ value+=p.cost; noPrice++; } else value+=+pr*p.qty;
   }
@@ -1630,6 +1681,7 @@ async function saveEditDossier(id){
     link.stamp_period=document.getElementById('em-dos-stamp_period').value||'trimestrale';
     if(link.airtm_account_id&&link.airtm_account_id===link.settle_account_id){toast('Conto titoli e conto di regolamento devono essere diversi',true);return;}
     if(!!link.airtm_account_id!==!!link.settle_account_id){toast('Per collegare il dossier servono sia il conto titoli sia il conto di regolamento',true);return;}
+    if(cashAcc&&link.airtm_account_id===cashAcc.account_id){toast('Il conto titoli non può essere il conto della liquidità: la liquidità si legge già da AirTM',true);return;}
   }
   d.nome=nome; d.colore=colore;
   saveDos();
@@ -1867,7 +1919,15 @@ function metalOf(key){
   const [met,u]=m.split('_'); if(!METAL_SYM[met]) return null;
   return {sym:METAL_SYM[met], perUnit:u==='g'?1/OZ_G:1, unit:u==='g'?'g':'oz', label:met==='oro'?'Oro':'Argento'};
 }
-const metalPrice=(fut,fx,mt)=>fut/fx*mt.perUnit;   // dollari per oncia → euro per unità
+const metalPrice=(fut,fx,mt)=>fut/fx*mt.perUnit;
+// imposta di bollo del dossier: esente se scelto in anagrafica, di base esenti solo oro e argento fisici
+function stampExempt(key){ const a=anaByKey(key); return a?.bollo_esente===true||(a?.bollo_esente==null&&!!metalOf(key)); }
+// campo bollo_esente della finestra di modifica: inviato solo se scelto o se la colonna c'è già
+function bolloField(vecchio){
+  const v=document.getElementById('em-bollo')?.value;
+  if(v) return {bollo_esente:v==='esente'};
+  return 'bollo_esente' in vecchio?{bollo_esente:null}:{};
+}   // dollari per oncia → euro per unità
 // costo di uscita stimato di una posizione: liquidità 0, metalli lo sconto di realizzo, altri la commissione
 function exitCost(key,ctv,pp){
   if(pp?._cash) return 0;
@@ -2020,12 +2080,14 @@ function addAnagrafica(){
   if(sconto_realizzo!=null&&(isNaN(sconto_realizzo)||sconto_realizzo<0||sconto_realizzo>100)){toast('Lo sconto di realizzo deve essere una percentuale tra 0 e 100',true);return;}
   const note=document.getElementById('an-note').value.trim();
   const rec={id:Date.now(),nome,isin,ticker,mercato,tipo,categoria,aliquota,metallo,sconto_realizzo,settore,valuta,note};
+  const bollo=document.getElementById('an-bollo')?.value;   // vuoto = di base (colonna non inviata)
+  if(bollo) rec.bollo_esente=bollo==='esente';
   ana.push(rec);
   save();rendAna();fillAnaSelect();
   cUpsert('anagrafica',rec);
   toast('Titolo aggiunto all\'anagrafica ✓');
   ['an-nome','an-isin','an-ticker','an-mercato','an-note'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
-  document.getElementById('an-tipo').value='';document.getElementById('an-categoria').value='';anCatSuggest();const al=document.getElementById('an-aliquota');if(al)al.value='';const mtl=document.getElementById('an-metallo');if(mtl){mtl.value='';anMetalChange();}const sc=document.getElementById('an-sconto');if(sc)sc.value='';document.getElementById('an-settore').value='';document.getElementById('an-valuta').value='EUR';
+  document.getElementById('an-tipo').value='';document.getElementById('an-categoria').value='';anCatSuggest();const al=document.getElementById('an-aliquota');if(al)al.value='';const mtl=document.getElementById('an-metallo');if(mtl){mtl.value='';anMetalChange();}const sc=document.getElementById('an-sconto');if(sc)sc.value='';const bo=document.getElementById('an-bollo');if(bo)bo.value='';document.getElementById('an-settore').value='';document.getElementById('an-valuta').value='EUR';
 }
 
 function rendAna(){
@@ -2038,7 +2100,7 @@ function rendAna(){
     <td class="muted">${a.mercato||'—'}</td>
     <td>${tipoBadge(a.tipo)}</td>
     <td class="muted" style="font-size:11px" title="${a.categoria?'scelta in anagrafica':'proposta dal tipo'}">${a.categoria||catFromTipo(a.tipo)}${a.categoria?'':' <span style="opacity:.6">(tipo)</span>'}</td>
-    <td class="muted" style="font-size:11px">${+a.aliquota===12.5?'12,5%':'26%'}</td>
+    <td class="muted" style="font-size:11px">${+a.aliquota===12.5?'12,5%':'26%'}${stampExempt(a.isin||a.nome)?'<br><span title="Esclusa dal valore su cui si stima il bollo del dossier">esente bollo</span>':''}</td>
     <td class="muted" style="font-size:11px">${a.settore||'—'}</td>
     <td class="muted">${a.valuta||'—'}</td>
     <td class="muted" style="font-size:11px;max-width:160px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${a.note||'—'}</td>
@@ -2079,6 +2141,7 @@ function editAna(id){
     <div class="fgroup"><label class="fl">Categoria <span class="fl-b">BILANCIAMENTO</span></label><select id="em-categoria">${selOpts(CATS,a.categoria||'')}</select></div>
     <div class="fgroup"><label class="fl">Aliquota <span class="fl-b">IMPOSTE</span></label><select id="em-aliquota">${selOpts(ALIQUOTE,+a.aliquota===12.5?'12.5':'')}</select></div>
     <div class="fgroup"><label class="fl">Metallo fisico <span class="fl-b">SENZA TICKER</span></label><select id="em-metallo" onchange="emMetalChange()">${selOpts(METALLI,a.metallo||'')}</select></div>
+    <div class="fgroup"><label class="fl">Imposta di bollo <span class="fl-b">DOSSIER</span></label><select id="em-bollo">${selOpts([{v:'',l:'di base ('+(a.metallo?'esente':'dovuta')+')'},{v:'dovuta',l:'dovuta'},{v:'esente',l:'esente'}],a.bollo_esente==null?'':a.bollo_esente?'esente':'dovuta')}</select></div>
     <div class="fgroup"><label class="fl">Sconto di realizzo % <span class="fl-b">METALLI</span></label><input type="text" inputmode="decimal" id="em-sconto" value="${a.sconto_realizzo!=null?N(+a.sconto_realizzo,2):''}"${a.metallo?'':' disabled'} placeholder="es. 3"></div>
     <div class="fgroup"><label class="fl">Settore</label><select id="em-settore">${selOpts(SETTORI,a.settore||'')}</select></div>
     <div class="fgroup"><label class="fl">Valuta</label><select id="em-valuta">${selOpts(VALUTE,a.valuta||'EUR')}</select></div>
@@ -2109,6 +2172,7 @@ function saveEditAna(id){
     settore:document.getElementById('em-settore').value,
     valuta:document.getElementById('em-valuta').value,
     note:document.getElementById('em-note').value.trim(),
+    ...bolloField(vecchio),
   };
   ana[idx]=nuovo;
 
@@ -2175,6 +2239,7 @@ function addAcq(){
   if(!titolo||isNaN(prezzo)||isNaN(qty)||qty<=0){toast('Compila i campi obbligatori (titolo, prezzo, qtà)',true);return;}
   const rec={id:Date.now(),data,titolo,isin,ticker,tipo,settore,prezzo,qty,tobin,comm,dossier_id};
   acq.push(rec);save();rendAcq();rendCed();buildFilterChips();updDash();
+  setSettle(rec,'a');
   cUpsert('acquisti',rec);
   toast('Acquisto registrato ✓');
   ['a-titolo','a-isin','a-ticker','a-prezzo','a-qty','a-tobin','a-comm'].forEach(id=>document.getElementById(id).value='');
@@ -2298,6 +2363,7 @@ function addCed(){
   const rec={id:Date.now(),data,dpag,isin,titolo,tipo,unit,qty,lordo,comm,tax,netto,dossier_id,provvisoria,qty_prevista:qty};
   ced.push(rec);
   save();rendCed();
+  setSettle(rec,'c');
   if(SB_TOKEN) cUpsert('cedole',rec);
   toast(provvisoria?'Stacco atteso aggiunto ✓':'Cedola registrata ✓');
   ['c-unit','c-qty','c-comm','c-tax','c-lordo','c-netto'].forEach(id=>document.getElementById(id).value='');
@@ -2499,6 +2565,7 @@ function addVen(){
   const bi=plT-mc,tax=bi>0?bi*TAX_STD:0,net=ric-tax;
   ven.push({id:Date.now(),data,isin,titolo,tipo,qty,prez,comm,pmc,pl,mc,tax,net,dossier_id});
   save();rendVen();rendCed();updMinus();updDash();
+  setSettle(ven[ven.length-1],'v');
   cUpsert('vendite',ven[ven.length-1]);
   toast('Vendita registrata ✓');
   ['v-qty','v-prez','v-comm','v-pmc','v-mc'].forEach(id=>document.getElementById(id).value='');
@@ -2953,6 +3020,7 @@ function editAcq(id){
     ${fg('qty','Quantità','number',a.qty,'1','0')}
     ${fg('tobin','Tobin Tax (€)','number',a.tobin,'0.01','0,00')}
     ${fg('comm','Commissioni (€)','number',a.comm,'0.01','0,00')}
+    ${settleField(a)}
   </div>`;
   openEdit('Modifica <em>Acquisto</em>','// id: '+id,body,{type:'acq',id});
 }
@@ -2975,6 +3043,7 @@ function saveEditAcq(id){
     tobin:parseFloat(document.getElementById('em-tobin').value)||0,
     comm:parseFloat(document.getElementById('em-comm').value)||0,
   };
+  readSettle(acq[idx]);
   save();rendAcq();closeEdit();toast('Acquisto aggiornato ✓');
   cUpsert('acquisti',acq[idx]);   // anche su Supabase (prima restava solo nel browser)
 }
@@ -2995,6 +3064,7 @@ function editCed(id){
     <div class="ec-item"><div class="ec-l">Totale lordo</div><div class="ec-v" id="ecp-lordo">—</div></div>
     <div class="ec-item"><div class="ec-l" id="ecp-tax-l">Tasse (26% lordo)</div><div class="ec-v neg" id="ecp-tax">—</div></div>
     <div class="ec-item"><div class="ec-l">Importo netto</div><div class="ec-v pos" id="ecp-netto">—</div></div>
+    ${settleField(c)}
   </div>`;
   openEdit('Modifica <em>Cedola</em>','// id: '+id,body,{type:'ced',id});
   ['em-unit','em-qty','em-comm','em-isin'].forEach(eid=>{
@@ -3038,6 +3108,7 @@ function saveEditCed(id){
     isin,titolo:tit?.titolo||isin,tipo:tit?.tipo||ced[idx].tipo,
     unit,qty,comm,tax,lordo,netto
   };
+  readSettle(ced[idx]);
   save();rendCed();closeEdit();toast('Cedola aggiornata ✓');
   cUpsert('cedole',ced[idx]);
 }
@@ -3052,6 +3123,7 @@ function editVen(id){
     ${fg('comm','Commissioni (€)','number',v.comm,'0.01','0,00')}
     ${fg('pmc','PMC (€/unit)','number',v.pmc,'0.0001','0,0000')}
     ${fg('mc','Minus compensate (€)','number',v.mc,'0.01','0,00')}
+    ${settleField(v)}
   </div>
   <div class="emodal-computed" id="em-ven-preview">
     <div class="ec-item"><div class="ec-l">Ricavo netto</div><div class="ec-v" id="epv-ric">—</div></div>
@@ -3134,6 +3206,7 @@ function saveEditVen(id){
 
   const bi=plT-mc, tax=bi>0?bi*TAX_STD:0, net=ric-tax;
   ven[idx]={...ven[idx],data:document.getElementById('em-data').value,qty,prez,comm,pmc,pl,mc,tax,net};
+  readSettle(ven[idx]);
   save();rendVen();updMinus();updDash();closeEdit();toast('Vendita aggiornata ✓');
   cUpsert('vendite',ven[idx]);
 }
@@ -3161,6 +3234,7 @@ function addCos(){
   if(!descrizione||isNaN(imp)){toast('Compila tutti i campi',true);return;}
   const recK={id:Date.now(),data,tipo,descrizione,imp,dossier_id};
   cos.push(recK);save();rendCos();
+  setSettle(recK,'k');
   cUpsert('costi',recK);
   toast('Costo registrato ✓');
   ['k-desc','k-imp'].forEach(id=>document.getElementById(id).value='');
@@ -3222,6 +3296,7 @@ function editCos(id){
     </div>
     <div class="fgroup full"><label class="fl">Descrizione</label><input type="text" id="em-cos-desc" value="${k.descrizione||k.desc||''}"></div>
     <div class="fgroup"><label class="fl">Importo (€)</label><input type="number" id="em-cos-imp" step="0.01" value="${k.imp||''}"></div>
+    ${settleField(k)}
   </div>`;
   openEdit('Modifica <em>Costo</em>','// '+( k.descrizione||k.desc||k.tipo),body,{type:'cos',id});
 }
@@ -3236,6 +3311,7 @@ function saveEditCos(id){
   const dossier_id=dossierVal?parseInt(dossierVal):null;
   if(!descrizione||isNaN(imp)){toast('Compila tutti i campi',true);return;}
   cos[idx]={...cos[idx],data,tipo,descrizione,imp,dossier_id};
+  readSettle(cos[idx]);
   save();rendCos();updDash();
   if(SB_TOKEN) cUpsert('costi',cos[idx]);
   closeEdit();
@@ -4696,7 +4772,13 @@ async function cUpsert(table, record){
       save();
       airtmSync(table,record,true);
     }
-  }catch(e){console.warn('cUpsert',table,e.message||e);}
+  }catch(e){
+    console.warn('cUpsert',table,e.message||e);
+    // prima era silenzioso: la riga restava solo nel browser e spariva al caricamento successivo
+    toast(/column|settle_account_id|bollo_esente/i.test(String(e.message))
+      ?'Non salvato su Supabase: manca una colonna, esegui l\'SQL più recente di contabilita_schema.sql'
+      :'Non salvato su Supabase ('+table+'): '+String(e.message||e).slice(0,120),true);
+  }
 }
 async function cDelete(table,id,sb_id){
   if(!SB_TOKEN)return;
@@ -4716,15 +4798,14 @@ async function cDelete(table,id,sb_id){
    movimento si aggiorna o si elimina la registrazione; i movimenti di prima non si toccano. */
 const LINK_TABLES=['acquisti','vendite','cedole','costi'];
 const LINK_FIELDS=['airtm_account_id','settle_account_id','income_account_id','cost_account_id','gain_account_id','loss_account_id','stamp_account_id'];
-let linkModP=null, airtmCtxP=null;
-function linkModel(){ return linkModP??=import('../js/eureka-link-model.js?v=202612221800'); }
+function linkModel(){ return linkModP??=import('../js/eureka-link-model.js?v=202612221900'); }
 // piano dei conti e causali di AirTM, e primo anno (letti una volta; force: di nuovo)
 function airtmContext(force=false){
   if(force||!airtmCtxP) airtmCtxP=Promise.all([
     sbQ(`accounts?user_id=eq.${SB_UID}&select=id,name,type,side,grp,kind,standard_causale_id,active,sort_order&order=sort_order.asc,name.asc`),
     sbQ(`causali?user_id=eq.${SB_UID}&select=id,code,description,kind,debit_account_id,credit_account_id,active`),
     sbQ(`years?user_id=eq.${SB_UID}&select=year&order=year.asc`)
-  ]).then(([accounts,causali,years])=>({accounts,causali,years:years.map(y=>+y.year),firstYear:years[0]?+years[0].year:null}))
+  ]).then(([accounts,causali,years])=>(airtmCtxCache={accounts,causali,years:years.map(y=>+y.year),firstYear:years[0]?+years[0].year:null}))
     .catch(e=>{ airtmCtxP=null; throw e; });
   return airtmCtxP;
 }
