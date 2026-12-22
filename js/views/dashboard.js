@@ -29,7 +29,7 @@ async function loadPortfolio() {
       rowsAll(() => sb.from('acquisti').select('isin,titolo,prezzo,qty,tobin,comm').order('id')),
       rowsAll(() => sb.from('vendite').select('isin,titolo,qty').order('id')),
       rowsAll(() => sb.from('port_prices').select('isin_key,prez,updated_at').order('id')),
-      rowsAll(() => sb.from('anagrafica').select('isin,nome,aliquota').order('id'))]);   // aliquota: titoli di stato al 12,5%
+      rowsAll(() => sb.from('anagrafica').select('isin,nome,aliquota,metallo,sconto_realizzo').order('id'))]);   // aliquota: titoli di stato al 12,5%; metallo e sconto: oro e argento fisici
     return portfolioLatent({ acquisti, vendite, prices, anagrafica });
   } catch (e) {
     console.warn('portafoglio di Eureka non disponibile', e);

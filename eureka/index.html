@@ -947,6 +947,20 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
             </select>
           </div>
           <div class="fgroup">
+            <label class="fl">Metallo fisico <span class="fl-b">SENZA TICKER</span></label>
+            <select id="an-metallo" onchange="anMetalChange()" title="Oro o argento fisici: prezzo dal future di Yahoo e dal cambio euro/dollaro, per grammo o per oncia">
+              <option value="">— no —</option>
+              <option value="oro_g">Oro (grammi)</option>
+              <option value="oro_oz">Oro (once)</option>
+              <option value="argento_g">Argento (grammi)</option>
+              <option value="argento_oz">Argento (once)</option>
+            </select>
+          </div>
+          <div class="fgroup">
+            <label class="fl">Sconto di realizzo % <span class="fl-b">METALLI</span></label>
+            <input type="text" inputmode="decimal" id="an-sconto" placeholder="es. 3" disabled title="Quanto trattiene chi ricompra il metallo, in % del valore: usato al posto della commissione di vendita">
+          </div>
+          <div class="fgroup">
             <label class="fl">Settore</label>
             <select id="an-settore">
               <option value="">— seleziona —</option>
@@ -1732,6 +1746,28 @@ function taxRateOf(key){ return +anaByKey(key)?.aliquota===12.5?TAX_GOV:TAX_STD;
 function taxBaseOf(key){ return taxRateOf(key)===TAX_GOV?GOV_BASE:1; }
 const pctLbl=r=>r===TAX_GOV?'12,5%':'26%';
 
+/* ── METALLI FISICI ──
+   Oro e argento fisici non hanno un ticker: il prezzo per unità in euro si ricava dal future di Yahoo
+   (dollari per oncia troy) e dal cambio euro/dollaro: future / EURUSD, diviso 31,1035 se in grammi.
+   Si sceglie in Anagrafica (colonna metallo). All'uscita niente commissione di vendita: lo sconto di
+   realizzo (colonna sconto_realizzo, in %, vuoto = 0) del valore, quello che trattiene chi ricompra. */
+const OZ_G=31.1034768, FX_SYM='EURUSD=X';
+const METAL_SYM={oro:'GC=F',argento:'SI=F'};
+const METALLI=[{v:'',l:'— no —'},{v:'oro_g',l:'Oro (grammi)'},{v:'oro_oz',l:'Oro (once)'},{v:'argento_g',l:'Argento (grammi)'},{v:'argento_oz',l:'Argento (once)'}];
+// {sym, perUnit, label, unit} del titolo, null se non è un metallo fisico
+function metalOf(key){
+  const m=anaByKey(key)?.metallo; if(!m) return null;
+  const [met,u]=m.split('_'); if(!METAL_SYM[met]) return null;
+  return {sym:METAL_SYM[met], perUnit:u==='g'?1/OZ_G:1, unit:u==='g'?'g':'oz', label:met==='oro'?'Oro':'Argento'};
+}
+const metalPrice=(fut,fx,mt)=>fut/fx*mt.perUnit;   // dollari per oncia → euro per unità
+// costo di uscita stimato di una posizione: liquidità 0, metalli lo sconto di realizzo, altri la commissione
+function exitCost(key,ctv,pp){
+  if(pp?._cash) return 0;
+  if(metalOf(key)) return ctv*(+anaByKey(key)?.sconto_realizzo||0)/100;
+  return getGlobalComm();
+}
+
 function getMinus(){
   let m=0;ven.forEach(v=>{if(v.pl<0)m+=Math.abs(v.pl)*taxBaseOf(v.isin||v.titolo);else m-=v.mc||0;});return Math.max(0,m);
 }
@@ -1872,14 +1908,17 @@ function addAnagrafica(){
   const valuta=document.getElementById('an-valuta').value;
   const categoria=document.getElementById('an-categoria')?.value||null;
   const aliquota=document.getElementById('an-aliquota')?.value==='12.5'?12.5:null;   // vuota = 26%
+  const metallo=document.getElementById('an-metallo')?.value||null;   // oro o argento fisici
+  const sconto_realizzo=metallo?parsePctIn(document.getElementById('an-sconto')?.value||''):null;
+  if(sconto_realizzo!=null&&(isNaN(sconto_realizzo)||sconto_realizzo<0||sconto_realizzo>100)){toast('Lo sconto di realizzo deve essere una percentuale tra 0 e 100',true);return;}
   const note=document.getElementById('an-note').value.trim();
-  const rec={id:Date.now(),nome,isin,ticker,mercato,tipo,categoria,aliquota,settore,valuta,note};
+  const rec={id:Date.now(),nome,isin,ticker,mercato,tipo,categoria,aliquota,metallo,sconto_realizzo,settore,valuta,note};
   ana.push(rec);
   save();rendAna();fillAnaSelect();
   cUpsert('anagrafica',rec);
   toast('Titolo aggiunto all\'anagrafica ✓');
   ['an-nome','an-isin','an-ticker','an-mercato','an-note'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
-  document.getElementById('an-tipo').value='';document.getElementById('an-categoria').value='';anCatSuggest();const al=document.getElementById('an-aliquota');if(al)al.value='';document.getElementById('an-settore').value='';document.getElementById('an-valuta').value='EUR';
+  document.getElementById('an-tipo').value='';document.getElementById('an-categoria').value='';anCatSuggest();const al=document.getElementById('an-aliquota');if(al)al.value='';const mtl=document.getElementById('an-metallo');if(mtl){mtl.value='';anMetalChange();}const sc=document.getElementById('an-sconto');if(sc)sc.value='';document.getElementById('an-settore').value='';document.getElementById('an-valuta').value='EUR';
 }
 
 function rendAna(){
@@ -1888,7 +1927,7 @@ function rendAna(){
   tb.innerHTML=ana.map(a=>`<tr>
     <td class="td-n">${a.nome}</td>
     <td style="font-size:11px;color:var(--text2)">${a.isin||'—'}</td>
-    <td class="gold">${a.ticker||'—'}</td>
+    <td class="gold"${a.metallo?' title="Prezzo dal future di Yahoo e dal cambio euro/dollaro"':''}>${a.metallo?metalLbl(a):(a.ticker||'—')}</td>
     <td class="muted">${a.mercato||'—'}</td>
     <td>${tipoBadge(a.tipo)}</td>
     <td class="muted" style="font-size:11px" title="${a.categoria?'scelta in anagrafica':'proposta dal tipo'}">${a.categoria||catFromTipo(a.tipo)}${a.categoria?'':' <span style="opacity:.6">(tipo)</span>'}</td>
@@ -1905,6 +1944,17 @@ function rendAna(){
 // categoria: l'opzione vuota dice quella proposta dal tipo scelto
 function catHint(tipoId,catId){ const t=document.getElementById(tipoId)?.value, o=document.getElementById(catId)?.options[0]; if(o) o.textContent='dal tipo ('+catFromTipo(t)+')'; }
 function anCatSuggest(){ catHint('an-tipo','an-categoria'); }
+// metallo fisico: abilita lo sconto di realizzo e propone il tipo Commodity
+function metalFields(metId,scId,tipoId,after){
+  const m=document.getElementById(metId)?.value, sc=document.getElementById(scId), t=document.getElementById(tipoId);
+  if(sc){ sc.disabled=!m; if(!m) sc.value=''; }
+  if(m&&t&&!t.value){ t.value='Commodity'; after?.(); }
+}
+function anMetalChange(){ metalFields('an-metallo','an-sconto','an-tipo',anCatSuggest); }
+function emMetalChange(){ metalFields('em-metallo','em-sconto','em-tipo',emCatHint); }
+// "Oro €/g · sconto 3%" per la tabella dell'anagrafica
+function metalLbl(a){ const o=METALLI.find(x=>x.v===a.metallo); if(!o) return '—'; const [met,u]=a.metallo.split('_');
+  return (met==='oro'?'Oro':'Argento')+' €/'+(u==='g'?'g':'oz')+(+a.sconto_realizzo>0?' · sconto '+(+a.sconto_realizzo).toLocaleString('it-IT',{maximumFractionDigits:2})+'%':''); }
 function emCatHint(){ catHint('em-tipo','em-categoria'); }
 
 function editAna(id){
@@ -1921,6 +1971,8 @@ function editAna(id){
     <div class="fgroup"><label class="fl">Tipologia</label><select id="em-tipo" onchange="emCatHint()">${selOpts(tipiFor(a.tipo),a.tipo||'')}</select></div>
     <div class="fgroup"><label class="fl">Categoria <span class="fl-b">BILANCIAMENTO</span></label><select id="em-categoria">${selOpts(CATS,a.categoria||'')}</select></div>
     <div class="fgroup"><label class="fl">Aliquota <span class="fl-b">IMPOSTE</span></label><select id="em-aliquota">${selOpts(ALIQUOTE,+a.aliquota===12.5?'12.5':'')}</select></div>
+    <div class="fgroup"><label class="fl">Metallo fisico <span class="fl-b">SENZA TICKER</span></label><select id="em-metallo" onchange="emMetalChange()">${selOpts(METALLI,a.metallo||'')}</select></div>
+    <div class="fgroup"><label class="fl">Sconto di realizzo % <span class="fl-b">METALLI</span></label><input type="text" inputmode="decimal" id="em-sconto" value="${a.sconto_realizzo!=null?N(+a.sconto_realizzo,2):''}"${a.metallo?'':' disabled'} placeholder="es. 3"></div>
     <div class="fgroup"><label class="fl">Settore</label><select id="em-settore">${selOpts(SETTORI,a.settore||'')}</select></div>
     <div class="fgroup"><label class="fl">Valuta</label><select id="em-valuta">${selOpts(VALUTE,a.valuta||'EUR')}</select></div>
     <div class="fgroup full"><label class="fl">Note</label><input type="text" id="em-note" value="${a.note||''}"></div>
@@ -1934,6 +1986,8 @@ function saveEditAna(id){
   const nome=document.getElementById('em-nome').value.trim();
   if(!nome){toast('Il nome è obbligatorio',true);return;}
   const vecchio=ana[idx];
+  const scIn=document.getElementById('em-sconto')?.value.trim();
+  if(document.getElementById('em-metallo')?.value&&scIn){ const s=parsePctIn(scIn); if(isNaN(s)||s<0||s>100){toast('Lo sconto di realizzo deve essere una percentuale tra 0 e 100',true);return;} }
   const nuovo={
     ...vecchio,
     nome,
@@ -1943,6 +1997,8 @@ function saveEditAna(id){
     tipo:document.getElementById('em-tipo').value,
     categoria:document.getElementById('em-categoria').value||null,
     aliquota:document.getElementById('em-aliquota').value==='12.5'?12.5:null,
+    metallo:document.getElementById('em-metallo').value||null,
+    sconto_realizzo:document.getElementById('em-metallo').value&&document.getElementById('em-sconto').value.trim()?parsePctIn(document.getElementById('em-sconto').value):null,
     settore:document.getElementById('em-settore').value,
     valuta:document.getElementById('em-valuta').value,
     note:document.getElementById('em-note').value.trim(),
@@ -2495,7 +2551,7 @@ function showCommInfo(){
 
   const sezLatenti = d.inclCommLat
     ? `<div style="margin:14px 0 6px;color:var(--text2);font-size:11px;">Commissioni LATENTI (stima su posizioni ancora aperte) — attive: <b style="color:var(--text);">sì</b> <span style="opacity:0.7;">(interruttore "Commissioni latenti")</span></div>
-       ${row('Commissione stimata per vendita', d.globalComm, 'campo "Commissione di vendita stimata" impostato manualmente, applicato una volta per ciascuna delle '+d.nPosApert+' posizioni ancora aperte nel filtro corrente')}
+       ${row('Commissione stimata per vendita', d.globalComm, 'campo "Commissione di vendita stimata" impostato manualmente, applicato una volta per ciascuna delle '+d.nPosApert+' posizioni ancora aperte nel filtro corrente (per oro e argento fisici vale invece lo sconto di realizzo dell\'anagrafica, in % del valore)')}
        ${row('= Totale latenti', d.totCommLatRaw)}`
     : `<div style="margin-top:14px;color:var(--text2);font-size:11px;padding:8px 0;">Commissioni LATENTI — interruttore "Commissioni latenti" <b style="color:var(--text);">disattivato</b>: non vengono calcolate né incluse nel totale.</div>`;
 
@@ -3440,8 +3496,8 @@ function updDashKPI(){
     if(prez===null)return;
     anyPrice=true;
     nPosConPrezzo++;
-    const comm=pp._cash?0:getGlobalComm();  // la liquidità non si vende
     const ctv=prez*p.qty;
+    const comm=exitCost(key,ctv,pp);  // liquidità 0, metalli lo sconto di realizzo, altri la commissione
     const pl=ctv-p.costoFiscale-comm;
     const tax=pl*taxBaseOf(key)*TAX_STD;   // titoli di stato: 26% sul 48,08% = 12,5%
     totCtv        += ctv;
@@ -4555,7 +4611,8 @@ async function fetchPricesFromFinnhub(){
   const mobBtn = document.getElementById('mob-btn-refresh');
   if(mobBtn) mobBtn.classList.add('spinning');
   const port=getPort();
-  const entries=Object.values(port).filter(p=>p.qty>0&&p.ticker);
+  // metalli fisici: senza ticker, prezzo dal future e dal cambio (metalOf)
+  const entries=Object.values(port).filter(p=>p.qty>0&&(p.ticker||metalOf(p.isin||p.titolo)));
   if(!entries.length){toast('Nessun ticker in portafoglio. Aggiungilo in anagrafica.',true);return;}
   const btn=document.getElementById('btn-refresh-prices');
   const btnSpan=btn?.querySelector('span');
@@ -4563,7 +4620,9 @@ async function fetchPricesFromFinnhub(){
   if(btnSpan) btnSpan.textContent='...';
 
   try{
-    const tickers=entries.map(p=>p.ticker);
+    const metals=entries.map(p=>metalOf(p.isin||p.titolo)).filter(Boolean);
+    const tickers=[...new Set([...entries.filter(p=>!metalOf(p.isin||p.titolo)).map(p=>p.ticker),
+      ...metals.map(m=>m.sym),...(metals.length?[FX_SYM]:[])])];
     const edgeUrl=`${SB_URL}/functions/v1/get-prices`;
     console.log('Chiamata Edge Function:', edgeUrl, 'Tickers:', tickers);
 
@@ -4590,12 +4649,24 @@ async function fetchPricesFromFinnhub(){
     if(!res.ok) throw new Error(`Errore server: ${res.status} — ${text}`);
     const results=JSON.parse(text);
 
-    let ok=0,errTickers=[];
+    let ok=0,errTickers=[],metalFail=false;
     for(const p of entries){
-      const data=results[p.ticker];
-      const price=typeof data==='object'?data?.price:data;
-      const change=typeof data==='object'?(data?.change??null):null;
-      const changePct=typeof data==='object'?(data?.changePct??null):null;
+      const mt=metalOf(p.isin||p.titolo);
+      let price, change, changePct;
+      if(mt){
+        // metallo fisico: future (dollari per oncia) / cambio, per unità; variazione sul prezzo di ieri
+        const fu=results[mt.sym], fx=results[FX_SYM];
+        price=fu?.price>0&&fx?.price>0?metalPrice(fu.price,fx.price,mt):null;
+        const prev=price&&fu.change!=null&&fx.change!=null?metalPrice(fu.price-fu.change,fx.price-fx.change,mt):null;
+        change=prev?+(price-prev).toFixed(4):null;
+        changePct=prev?+((price-prev)/prev*100).toFixed(2):null;
+        if(!price) metalFail=true;
+      } else {
+        const data=results[p.ticker];
+        price=typeof data==='object'?data?.price:data;
+        change=typeof data==='object'?(data?.change??null):null;
+        changePct=typeof data==='object'?(data?.changePct??null):null;
+      }
       if(price&&price>0){
         const key=p.isin||p.titolo;
         if(!portPrices[key]) portPrices[key]={};
@@ -4608,7 +4679,7 @@ async function fetchPricesFromFinnhub(){
         ok++;
       } else {
         console.warn(`Nessun prezzo per ${p.ticker}:`, price);
-        errTickers.push(p.ticker);
+        errTickers.push(mt?mt.label+' ('+mt.sym+')':p.ticker);
       }
     }
 
@@ -4618,8 +4689,10 @@ async function fetchPricesFromFinnhub(){
     updDashKPI();
     if(mobBtn) mobBtn.classList.remove('spinning');
 
-    if(ok>0) toast(`Aggiornati: ${ok} ✓${errTickers.length?' · Non trovati: '+errTickers.join(', '):''}`);
-    else toast(`Nessun prezzo trovato. Verifica i ticker: ${errTickers.join(', ')}`, true);
+    // la versione vecchia di get-prices aggiunge .MI anche a GC=F: va reinstallata
+    const hint=metalFail?' (per oro e argento fisici installa su Supabase la versione nuova della funzione get-prices)':'';
+    if(ok>0) toast(`Aggiornati: ${ok} ✓${errTickers.length?' · Non trovati: '+errTickers.join(', ')+hint:''}`,!!hint);
+    else toast(`Nessun prezzo trovato. Verifica i ticker: ${errTickers.join(', ')}${hint}`, true);
 
   }catch(e){
     console.error('Errore aggiornamento prezzi:', e);
@@ -4799,7 +4872,7 @@ function latentByFam(){
     const p=port[key]; if(!p||p.qty<=0) return;
     const pp=portPrices[key]&&typeof portPrices[key]==='object'?portPrices[key]:{};
     const prez=pp.prez===''||pp.prez==null?null:+pp.prez; if(prez==null) return;
-    const comm=pp._cash?0:getGlobalComm(), ctv=prez*p.qty;
+    const ctv=prez*p.qty, comm=exitCost(key,ctv,pp);
     const tax=(ctv-p.costoFiscale-comm)*taxBaseOf(key)*TAX_STD;
     const k=keyFam(key); const o=out[k]||(out[k]={ctv:0,tax:0,comm:0});
     o.ctv+=ctv; o.tax+=tax; o.comm+=comm;
@@ -5450,7 +5523,8 @@ async function ensureHistory(){
   const daily=DB.get('histDaily',false)===true;
   const need=[];
   Object.values(histTitles()).forEach(t=>{
-    if(!t.ticker||histTried.has(t.key)) return;
+    const mt=metalOf(t.key), tk=mt?mt.sym:t.ticker;   // metallo fisico: lo storico del future
+    if(!tk||histTried.has(t.key)) return;
     const s=portHist[t.key]||[];
     let from=null;
     if(!daily||!s.length||s[0][0]>addDays(t.first,14)) from=t.first;
@@ -5459,24 +5533,38 @@ async function ensureHistory(){
       const held=(port[t.key]?.qty>0)||ven.some(v=>(v.isin||v.titolo)===t.key&&v.data>last);
       if(held&&last<addDays(today,-3)) from=last;
     }
-    if(from){ histTried.add(t.key); need.push({key:t.key,ticker:t.ticker,from}); }
+    if(from){ histTried.add(t.key); need.push({key:t.key,ticker:tk,from,mt}); }
   });
   if(!need.length) return;
   histStatus='Recupero lo storico dei prezzi da Yahoo Finance…'; drawHistChart();
   const rows=[];
   let gotDaily=true;
   try{
-    for(let i=0;i<need.length;i+=60){
-      const part=need.slice(i,i+60);
+    // una richiesta per ticker (dal giorno più vecchio che serve); i metalli chiedono il future e il cambio
+    const reqs=new Map();
+    const want=(tk,from)=>{ if(!reqs.has(tk)||from<reqs.get(tk)) reqs.set(tk,from); };
+    need.forEach(n=>{ want(n.ticker,n.from); if(n.mt) want(FX_SYM,addDays(n.from,-7)); });   // cambio anche dei giorni prima
+    const list=[...reqs].map(([ticker,from])=>({ticker,from})), got={};
+    for(let i=0;i<list.length;i+=60){
+      const part=list.slice(i,i+60);
       const res=await fetch(`${SB_URL}/functions/v1/get-prices`,{method:'POST',
         headers:{'Content-Type':'application/json','apikey':SB_KEY,'Authorization':`Bearer ${SB_KEY}`},
-        body:JSON.stringify({interval:'1d',history:part.map(n=>({ticker:n.ticker,from:n.from}))})});
+        body:JSON.stringify({interval:'1d',history:part})});
       if(!res.ok) throw new Error('storico: HTTP '+res.status);
-      const data=await res.json();
-      // la versione vecchia della funzione non conosce "interval" e risponde con le settimane
-      if(part.some(n=>data[n.ticker]&&data[n.ticker].interval!=='1d')) gotDaily=false;
-      part.forEach(n=>(data[n.ticker]?.points||[]).forEach(([d,p])=>rows.push({isin_key:n.key,data:d,prez:p})));
+      Object.assign(got,await res.json());
     }
+    // la versione vecchia della funzione non conosce "interval" e risponde con le settimane
+    if(list.some(r=>got[r.ticker]&&got[r.ticker].interval!=='1d')) gotDaily=false;
+    need.forEach(n=>{
+      const pts=(got[n.ticker]?.points||[]).filter(([d])=>d>=addDays(n.from,-7));
+      if(!n.mt){ pts.forEach(([d,p])=>rows.push({isin_key:n.key,data:d,prez:p})); return; }
+      // metallo: prezzo del giorno = future / cambio dello stesso giorno (o dell'ultimo prima)
+      const fx=got[FX_SYM]?.points||[]; let j=0, last=null;
+      pts.forEach(([d,p])=>{
+        while(j<fx.length&&fx[j][0]<=d){ last=fx[j][1]; j++; }
+        if(last>0) rows.push({isin_key:n.key,data:d,prez:+metalPrice(p,last,n.mt).toFixed(4)});
+      });
+    });
   }catch(e){
     console.warn('storico prezzi da Yahoo',e);
     histStatus='Storico dei prezzi non ricevuto da Yahoo ('+(e.message||e)+'): ricarica la pagina per riprovare.';

@@ -78,3 +78,13 @@ test('plusvalore latente: titoli di stato al 12,5% (plusvalenza al 48,08%)', () 
   eq(portfolioLatent({ ...base, anagrafica: [{ isin: 'IT1', nome: 'BTP', aliquota: null }] }).nlv,
      round2(1100 - 81 * 0.26 - 19), 'aliquota vuota = 26%');
 });
+
+test('plusvalore latente: oro fisico con lo sconto di realizzo al posto della commissione', () => {
+  const base = { acquisti: [{ isin: '', titolo: 'Oro', prezzo: 100, qty: 10, tobin: 0, comm: 0 }],
+                 prices: [{ isin_key: 'Oro', prez: 120 }] };
+  const oro = (sconto) => ({ ...base, anagrafica: [{ isin: '', nome: 'Oro', metallo: 'oro_g', sconto_realizzo: sconto }] });
+  // controvalore 1200, sconto 3% = 36, plusvalenza 1200 − 1000 − 36 = 164
+  eq(portfolioLatent(oro(3)).nlv, round2(1200 - 164 * 0.26 - 36), 'sconto 3%');
+  eq(portfolioLatent(oro(null)).nlv, round2(1200 - 200 * 0.26), 'sconto vuoto = 0');
+  eq(portfolioLatent(base).nlv, round2(1200 - 181 * 0.26 - 19), 'senza metallo: commissione 19');
+});

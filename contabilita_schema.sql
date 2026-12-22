@@ -724,6 +724,13 @@ alter table public.anagrafica add column if not exists categoria text
 -- plus e minusvalenze computate al 48,08%)
 alter table public.anagrafica add column if not exists aliquota numeric(4,2)
   check (aliquota is null or aliquota in (26, 12.5));
+-- oro e argento fisici (senza ticker): prezzo in euro per grammo o per oncia dal future di Yahoo
+-- (GC=F, SI=F) e dal cambio EURUSD=X; sconto di realizzo = % del valore trattenuta da chi ricompra,
+-- usata nel Net Liquidation Value al posto della commissione di vendita
+alter table public.anagrafica add column if not exists metallo text
+  check (metallo is null or metallo in ('oro_g', 'oro_oz', 'argento_g', 'argento_oz'));
+alter table public.anagrafica add column if not exists sconto_realizzo numeric(5,2)
+  check (sconto_realizzo is null or (sconto_realizzo >= 0 and sconto_realizzo <= 100));
 
 -- Acquisti
 create table if not exists public.acquisti (

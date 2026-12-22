@@ -1,4 +1,5 @@
-// Edge Function "get-prices" per Eureka: intermediario verso Yahoo Finance (prezzi, storico giornaliero o settimanale e ricerca titoli)
+// Edge Function "get-prices" per Eureka: intermediario verso Yahoo Finance (prezzi, storico giornaliero o settimanale, ricerca titoli,
+// future dei metalli e cambio euro/dollaro per oro e argento fisici)
 // e BCE (inflazione HICP Italia). Non usa segreti e non tocca il database.
 // Rispetto alla versione del vecchio progetto: valori codificati negli indirizzi, periodo controllato,
 // al massimo 60 ticker per richiesta e ricerca di al massimo 60 caratteri.
@@ -13,6 +14,9 @@ const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
 const MAX_TICKERS = 60;
+// simbolo di Yahoo: un ticker senza borsa è di Borsa Italiana (.MI); future (GC=F), cambi (EURUSD=X)
+// e indici (^...) restano come sono
+const yahooSymbol = (t: string) => (t.includes(".") || /[=^]/.test(t)) ? t : `${t}.MI`;
 
 serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -68,7 +72,7 @@ serve(async (req) => {
           continue;
         }
         try {
-          const symbol = ticker.includes(".") ? ticker : `${ticker}.MI`;
+          const symbol = yahooSymbol(ticker);
           const period1 = Math.floor(Date.parse(from + "T00:00:00Z") / 1000) - 7 * 86400; // una settimana prima
           const period2 = Math.floor(Date.now() / 1000);
           const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=${interval}&period1=${period1}&period2=${period2}`;
@@ -97,7 +101,7 @@ serve(async (req) => {
       const results: Record<string, { price: number | null; change: number | null; changePct: number | null }> = {};
       for (const ticker of tickers) {
         try {
-          const symbol = ticker.includes(".") ? ticker : `${ticker}.MI`;
+          const symbol = yahooSymbol(ticker);
           const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=1d`;
           const res = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0" } });
           const data = await res.json();

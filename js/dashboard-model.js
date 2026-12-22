@@ -52,12 +52,18 @@ export function sectionBudgets(data, { budget }) {
  * - NLV: per le posizioni aperte con prezzo, controvalore − 26% × (controvalore − costo fiscale −
  *   commissione) − commissione; per i titoli al 12,5% in anagrafica (titoli di stato) la plusvalenza
  *   conta per il 48,08% (26% × 48,08% = 12,5%). Le posizioni senza prezzo non entrano nel NLV (come in Eureka).
+ * - oro e argento fisici (anagrafica.metallo): al posto della commissione lo sconto di realizzo, in % del
+ *   controvalore (anagrafica.sconto_realizzo; vuoto = 0).
  */
 export function portfolioLatent({ acquisti = [], vendite = [], prices = [], anagrafica = [] }, { commission = 19, taxRate = 0.26 } = {}) {
-  // titolo al 12,5%: si cerca per ISIN, poi per nome (come anaByKey di Eureka)
-  const govBase = (k) => {
-    const a = anagrafica.find((r) => r.isin && r.isin === k) ?? anagrafica.find((r) => r.nome === k);
-    return Number(a?.aliquota) === 12.5 ? 0.4808 : 1;
+  // anagrafica del titolo: si cerca per ISIN, poi per nome (come anaByKey di Eureka)
+  const anaOf = (k) => anagrafica.find((r) => r.isin && r.isin === k) ?? anagrafica.find((r) => r.nome === k);
+  // titolo al 12,5%: plusvalenza imponibile al 48,08%
+  const govBase = (k) => Number(anaOf(k)?.aliquota) === 12.5 ? 0.4808 : 1;
+  // costo di uscita: oro e argento fisici lo sconto di realizzo in % del valore, gli altri la commissione
+  const exitCost = (k, ctv) => {
+    const a = anaOf(k);
+    return a?.metallo ? ctv * (Number(a.sconto_realizzo) || 0) / 100 : commission;
   };
   const pos = new Map();
   const keyOf = (r) => r.isin || r.titolo;
@@ -91,7 +97,8 @@ export function portfolioLatent({ acquisti = [], vendite = [], prices = [], anag
     if (!pr) { missing.push(p.titolo || k); continue; }
     priced++;
     const ctv = Number(pr.prez) * p.qty;
-    nlv += ctv - (ctv - p.fiscale - commission) * govBase(k) * taxRate - commission;
+    const exit = exitCost(k, ctv);
+    nlv += ctv - (ctv - p.fiscale - exit) * govBase(k) * taxRate - exit;
     if (pr.updated_at && (!updatedAt || pr.updated_at > updatedAt)) updatedAt = pr.updated_at;
   }
   return { nlv: round2(nlv), capitale: round2(capitale), plus: round2(nlv - capitale),
