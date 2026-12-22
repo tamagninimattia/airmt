@@ -5,7 +5,7 @@ import { h, say, busy, noYear, alertsMark } from '../ui.js';
 import { loadYear, yearList, pickYear } from '../data.js';
 import { computeActual, computeBudget, suggestAdjustments, budgetSummary } from '../engine/year.js';
 import { currentMonth, alignmentByMonth } from '../budget-model.js';
-import { yearEndFigures, sectionBudgets, wealthSeries, portfolioLatent } from '../dashboard-model.js';
+import { yearEndFigures, sectionBudgets, wealthSeries, portfolioLatent, backupReminder, marketSeries } from '../dashboard-model.js';
 import { lineChart, valueBars } from '../charts.js';
 import { MONTHS, fmtAmount, fmtEuro, parseAmount, isoDate } from '../format.js';
 
@@ -15,10 +15,30 @@ export async function render(root, { params }) {
   const years = await yearList();
   if (!years.length) return noYear(root, 'Dashboard');
   const year = pickYear(years, params[0], +isoDate().slice(0, 4));
-  const [data, portfolio] = await Promise.all([loadYear(year), loadPortfolio()]);
-  S = { root, years, data, portfolio };
+  const [data, portfolio, lastBackup] = await Promise.all([loadYear(year), loadPortfolio(), loadLastBackup()]);
+  S = { root, years, data, portfolio, lastBackup, market: null };
   compute();
   draw();
+  loadMarket(S);
+}
+
+// Linea a valori di mercato (deciso con Mattia): lo storico dei prezzi di Eureka si legge dopo, la
+// Dashboard compare senza aspettarlo. Solo l'anno mostrato (più un mese prima, per i titoli senza
+// prezzo nei primi giorni di gennaio); se non risponde, il grafico resta senza la linea.
+async function loadMarket(state) {
+  const raw = state.portfolio?.raw;
+  if (!raw || !raw.acquisti.length) return;
+  const { year } = state.data;
+  try {
+    const history = await rowsAll(() => sb.from('port_history').select('isin_key,data,prez')
+      .gte('data', `${year - 1}-12-01`).lte('data', `${year}-12-31`).order('isin_key').order('data'));
+    if (S !== state) return;   // nel frattempo si è cambiata pagina o anno
+    S.market = marketSeries(wealthSeries(S.data, S.result).actual, year, { ...raw, history });
+    // solo il grafico, e solo se la Dashboard è ancora quella mostrata
+    S.root.querySelector(':scope > .dash .wealth-chart')?.replaceChildren(wealthChart());
+  } catch (e) {
+    console.warn('storico dei prezzi non disponibile', e);
+  }
 }
 
 // Portafoglio titoli di Eureka (stesso progetto Supabase). Se non si riesce a leggerlo
@@ -30,10 +50,23 @@ async function loadPortfolio() {
       rowsAll(() => sb.from('vendite').select('id,data,isin,titolo,qty').order('id')),
       rowsAll(() => sb.from('port_prices').select('isin_key,prez,updated_at').order('id')),
       rowsAll(() => sb.from('anagrafica').select('isin,nome,aliquota,metallo,sconto_realizzo').order('id'))]);   // aliquota: titoli di stato al 12,5%; metallo e sconto: oro e argento fisici
-    return portfolioLatent({ acquisti, vendite, prices, anagrafica });
+    // raw: movimenti e anagrafica, per la linea a valori di mercato del grafico del patrimonio
+    return { ...portfolioLatent({ acquisti, vendite, prices, anagrafica }), raw: { acquisti, vendite, anagrafica } };
   } catch (e) {
     console.warn('portafoglio di Eureka non disponibile', e);
     return null;
+  }
+}
+
+// Data dell'ultimo backup (user_settings): undefined se la tabella non risponde (niente promemoria),
+// null se non c'è ancora nessun backup
+async function loadLastBackup() {
+  try {
+    const r = await rows(sb.from('user_settings').select('last_backup_at').maybeSingle());
+    return r?.last_backup_at ?? null;
+  } catch (e) {
+    console.warn('data del backup non letta', e);
+    return undefined;
   }
 }
 
@@ -80,15 +113,19 @@ function draw() {
       targetTile(summary),
       latentTile(S.portfolio)),
     h('div', { class: 'dash-cols' },
-      h('section', { class: 'card' },
-        lineChart({ title: 'Andamento del patrimonio', ...wealthChartData(),
-                    caption: 'Saldi a fine mese. Il traguardo è patrimonio iniziale + target.' })),
+      h('section', { class: 'card wealth-chart' }, wealthChart()),
       h('section', { class: 'card' }, sectionChart()))));
+}
+
+function wealthChart() {
+  return lineChart({ title: 'Andamento del patrimonio', ...wealthChartData(),
+    caption: 'Saldi a fine mese. Il traguardo è patrimonio iniziale + target.' +
+      (S.market ? ' A valori di mercato: più il plusvalore latente dei titoli, ai prezzi di fine mese.' : '') });
 }
 
 function wealthChartData() {
   const w = wealthSeries(S.data, S.result);
-  return { budget: w.budget, actual: w.actual, goal: { value: w.goal, label: 'traguardo' } };
+  return { budget: w.budget, actual: w.actual, market: S.market, goal: { value: w.goal, label: 'traguardo' } };
 }
 
 function sectionChart() {
@@ -166,6 +203,13 @@ function alerts(year) {
       items.push(h('li', { class: 'warn' }, `Quadratura del ${label} diversa da 0 in ${months(s)}. `,
         h('a', { href: '#/patrimonio/' + S.data.year }, 'Controlla')));
     }
+  }
+  // promemoria del backup dopo 30 giorni (deciso con Mattia)
+  const bk = S.lastBackup === undefined ? null : backupReminder(S.lastBackup);
+  if (bk) {
+    items.push(h('li', { class: 'warn' }, bk.never ? 'Nessun backup registrato. '
+      : `Ultimo backup ${bk.days} giorni fa, il ${new Date(S.lastBackup).toLocaleDateString('it-IT')}. `,
+      h('a', { href: '#/backup' }, 'Scarica il backup')));
   }
   // se è tutto in ordine non si vede nulla
   return alertsMark(items);

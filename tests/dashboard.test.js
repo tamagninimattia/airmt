@@ -4,7 +4,7 @@ import { EXCEL_2027 as X } from './excel-2027.js';
 import { E } from './expected-2027.js';
 import { year2027, PROVA_GIORNALE } from './fixture-2027.js';
 import { computeActual, computeBudget, budgetSummary } from '../js/engine/year.js';
-import { yearEndFigures, sectionBudgets, wealthSeries, portfolioLatent } from '../js/dashboard-model.js';
+import { yearEndFigures, sectionBudgets, wealthSeries, portfolioLatent, marketSeries, backupReminder } from '../js/dashboard-model.js';
 import { round2 } from '../js/format.js';
 
 const result = (data) => ({ actual: computeActual(data), budget: computeBudget(data) });
@@ -98,4 +98,29 @@ test('plusvalore latente: costo in ordine di data (un acquisto dopo una vendita 
   eq(p.capitale, 2500, '500 rimasti + 2000');
   // NLV = 3000 − (3000 − 2500 − 19) × 26% − 19
   eq(p.nlv, round2(3000 - 481 * 0.26 - 19));
+});
+
+test('patrimonio a valori di mercato: plusvalore latente ai prezzi di fine mese, senza prezzo al costo', () => {
+  const acquisti = [{ id: 1, data: '2025-11-10', isin: 'A', titolo: 'A', prezzo: 100, qty: 10, tobin: 0, comm: 0 },
+                    { id: 2, data: '2026-02-15', isin: 'B', titolo: 'B', prezzo: 50, qty: 4, tobin: 0, comm: 0 }];
+  const history = [{ isin_key: 'A', data: '2025-12-30', prez: 110 }, { isin_key: 'A', data: '2026-02-27', prez: 120 },
+                   { isin_key: 'A', data: '2026-03-02', prez: 90 }];
+  const actual = [1000, 2000, 3000, null, null, null, null, null, null, null, null, null];
+  const m = marketSeries(actual, 2026, { acquisti, vendite: [], history });
+  // gennaio: A a 110 (prezzo di dicembre): 1100 − 26% × (100 − 19) − 19 − 1000 = 59,94
+  const lat = (prez) => round2(prez * 10 - (prez * 10 - 1000 - 19) * 0.26 - 19 - 1000);
+  eq(m[0], round2(1000 + lat(110)));
+  // febbraio: A a 120; B senza prezzo vale il costo
+  eq(m[1], round2(2000 + lat(120)));
+  // marzo: A a 90, in perdita (imposte latenti negative, come in Eureka)
+  eq(m[2], round2(3000 + lat(90)));
+  eq(m.slice(3), Array(9).fill(null), 'solo i mesi con il consuntivo');
+});
+
+test('promemoria del backup: dopo 30 giorni o se non ce n\'è nessuno', () => {
+  const now = new Date('2026-12-22T10:00:00Z');
+  eq(backupReminder(null, now), { never: true, days: null });
+  eq(backupReminder('2026-12-01T10:00:00Z', now), null, '21 giorni: niente');
+  eq(backupReminder('2026-11-22T10:00:00Z', now), null, '30 giorni: niente');
+  eq(backupReminder('2026-11-01T10:00:00Z', now), { never: false, days: 51 });
 });

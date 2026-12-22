@@ -43,6 +43,7 @@
   --on-input-cell: #1f1e1d;
   --on-input-cell-error: #b3261e;
   --c-actual: #3987e5;                /* grafici: palette validata per lo sfondo scuro */
+  --c-market: #00a888;                /* patrimonio a valori di mercato: validato con i due accanto su #242422 */
   --c-budget: #d95926;
   --radius: 6px;
 }
@@ -575,6 +576,8 @@ a.tile-link:hover, a.tile-link:focus-visible { border-color: var(--accent-text);
 .chart .label { fill: var(--ink); }
 .chart .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .chart .line.actual { stroke: var(--c-actual); }
+.chart .line.market { stroke: var(--c-market); }
+.chart .dot.market { fill: var(--c-market); stroke: var(--card); stroke-width: 2; }
 .chart .line.budget { stroke: var(--c-budget); stroke-dasharray: 6 4; }
 .chart .dot.actual { fill: var(--c-actual); stroke: var(--card); stroke-width: 2; }
 .chart .goal line { stroke: var(--ink); stroke-width: 2; }
@@ -590,6 +593,7 @@ a.tile-link:hover, a.tile-link:focus-visible { border-color: var(--accent-text);
 .legend li { display: flex; align-items: center; gap: .35rem; }
 .swatch { display: inline-block; width: 1.1rem; height: .6rem; border-radius: 2px; margin-right: .3rem; vertical-align: middle; }
 .swatch.actual { background: var(--c-actual); }
+.swatch.market { background: var(--c-market); }
 .swatch.budget { background: var(--c-budget); }
 .swatch.budget.dashed { height: 2px; background: repeating-linear-gradient(90deg, var(--c-budget) 0 5px, transparent 5px 8px); }
 .swatch.goal { width: .9rem; height: 2px; background: var(--ink); }

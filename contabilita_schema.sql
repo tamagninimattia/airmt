@@ -984,3 +984,16 @@ drop policy if exists "own rows" on public.rebalance_targets;
 create policy "own rows" on public.rebalance_targets for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 grant select, insert, update, delete on public.rebalance_targets to authenticated;
+
+-- Impostazioni dell'utente salvate sul database (una riga per utente). last_backup_at: ultimo backup
+-- scaricato dalla scheda Backup (anche quello automatico prima di un ripristino); la Dashboard avvisa
+-- dopo 30 giorni (deciso con Mattia). Non è nel backup.
+create table if not exists public.user_settings (
+  user_id        uuid primary key default auth.uid() references auth.users(id) on delete cascade,
+  last_backup_at timestamptz
+);
+alter table public.user_settings enable row level security;
+drop policy if exists "own rows" on public.user_settings;
+create policy "own rows" on public.user_settings for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+grant select, insert, update, delete on public.user_settings to authenticated;

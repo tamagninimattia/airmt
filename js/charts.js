@@ -75,9 +75,11 @@ function responsive(figure, draw) {
 /**
  * Andamento mensile di due serie (budget e consuntivo) con un punto d'arrivo.
  * budget, actual: 12 valori (actual può avere null nei mesi futuri); goal: { value, label }
+ * market (facoltativa): 12 valori come actual, il patrimonio a valori di mercato
  */
-export function lineChart({ title, budget, actual, goal, caption }) {
-  const values = [...budget, ...actual.filter((v) => v != null), goal?.value].filter((v) => v != null);
+export function lineChart({ title, budget, actual, goal, caption, market = null }) {
+  const hasMarket = Boolean(market?.some((v) => v != null));
+  const values = [...budget, ...actual, ...(hasMarket ? market : []), goal?.value].filter((v) => v != null);
   const ticks = niceTicks(Math.min(...values), Math.max(...values));
   const y0 = ticks[0];
   const y1 = ticks.at(-1);
@@ -85,7 +87,8 @@ export function lineChart({ title, budget, actual, goal, caption }) {
 
   const figure = h('figure', { class: 'chart-box' },
     h('figcaption', null, h('strong', null, title), caption && h('span', { class: 'hint' }, caption)),
-    legend([{ cls: 'actual', label: 'Consuntivo' }, { cls: 'budget dashed', label: 'Budget' },
+    legend([{ cls: 'actual', label: 'Consuntivo' }, hasMarket && { cls: 'market', label: 'A valori di mercato' },
+            { cls: 'budget dashed', label: 'Budget' },
             goal && { cls: 'goal', label: goal.label }].filter(Boolean)));
   const tip = tooltip(figure);
 
@@ -102,6 +105,7 @@ export function lineChart({ title, budget, actual, goal, caption }) {
     const svg = s('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img',
                            'aria-label': `${title}: budget a dicembre ${whole(budget[11])} €` +
                              (lastActual >= 0 ? `, consuntivo a ${MONTHS[lastActual]} ${whole(actual[lastActual])} €` : '') +
+                             (hasMarket && lastActual >= 0 && market[lastActual] != null ? `, a valori di mercato ${whole(market[lastActual])} €` : '') +
                              (goal ? `, ${goal.label} ${whole(goal.value)} €` : '') },
       // griglia e assi, recessivi
       ticks.map((t) => s('g', null,
@@ -113,6 +117,8 @@ export function lineChart({ title, budget, actual, goal, caption }) {
       s('path', { d: path(budget), class: 'line budget' }),
       lastActual >= 0 && s('path', { d: path(actual), class: 'line actual' }),
       lastActual >= 0 && s('circle', { cx: x(lastActual), cy: y(actual[lastActual]), r: 5, class: 'dot actual' }),
+      hasMarket && s('path', { d: path(market), class: 'line market' }),
+      hasMarket && lastActual >= 0 && market[lastActual] != null && s('circle', { cx: x(lastActual), cy: y(market[lastActual]), r: 5, class: 'dot market' }),
       // traguardo a dicembre: etichetta sopra o sotto, dove non tocca la linea del budget
       goal && s('g', { class: 'goal' },
         s('line', { x1: x(11) - 10, x2: x(11) + 6, y1: y(goal.value), y2: y(goal.value) }),
@@ -129,7 +135,8 @@ export function lineChart({ title, budget, actual, goal, caption }) {
         cross.setAttribute('visibility', 'visible');
         tip.show([h('strong', null, MONTHS[m]),
           h('div', null, h('span', { class: 'swatch budget dashed' }), 'Budget ', fmtAmount(budget[m]), ' €'),
-          actual[m] != null && h('div', null, h('span', { class: 'swatch actual' }), 'Consuntivo ', fmtAmount(actual[m]), ' €')],
+          actual[m] != null && h('div', null, h('span', { class: 'swatch actual' }), 'Consuntivo ', fmtAmount(actual[m]), ' €'),
+          hasMarket && market[m] != null && h('div', null, h('span', { class: 'swatch market' }), 'A valori di mercato ', fmtAmount(market[m]), ' €')],
           ev.clientX, ev.clientY);
       });
       hit.addEventListener('pointerleave', () => { cross.setAttribute('visibility', 'hidden'); tip.hide(); });

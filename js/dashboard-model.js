@@ -56,7 +56,8 @@ export function sectionBudgets(data, { budget }) {
  * - oro e argento fisici (anagrafica.metallo): al posto della commissione lo sconto di realizzo, in % del
  *   controvalore (anagrafica.sconto_realizzo; vuoto = 0).
  */
-export function portfolioLatent({ acquisti = [], vendite = [], prices = [], anagrafica = [] }, { commission = 19, taxRate = 0.26 } = {}) {
+// Valore di liquidazione di una posizione al prezzo dato: controvalore − imposte latenti − costo di uscita
+function liquidationValue(anagrafica, { commission = 19, taxRate = 0.26 } = {}) {
   // anagrafica del titolo: si cerca per ISIN, poi per nome (come anaByKey di Eureka)
   const anaOf = (k) => anagrafica.find((r) => r.isin && r.isin === k) ?? anagrafica.find((r) => r.nome === k);
   // titolo al 12,5%: plusvalenza imponibile al 48,08%
@@ -66,6 +67,15 @@ export function portfolioLatent({ acquisti = [], vendite = [], prices = [], anag
     const a = anaOf(k);
     return a?.metallo ? ctv * (Number(a.sconto_realizzo) || 0) / 100 : commission;
   };
+  return (k, p, prez) => {
+    const ctv = Number(prez) * p.qty;
+    const exit = exitCost(k, ctv);
+    return ctv - (ctv - p.fiscal - exit) * govBase(k) * taxRate - exit;
+  };
+}
+
+export function portfolioLatent({ acquisti = [], vendite = [], prices = [], anagrafica = [] }, opts = {}) {
+  const value = liquidationValue(anagrafica, opts);
   // posizioni in ordine di data, per titolo, come getPort di Eureka (costLedger)
   const { pos } = costLedger(acquisti, vendite, null, { byKey: true });
   const price = new Map(prices.filter((r) => r.prez !== null && r.prez !== '' && r.prez !== undefined)
@@ -78,9 +88,7 @@ export function portfolioLatent({ acquisti = [], vendite = [], prices = [], anag
     const pr = price.get(k);
     if (!pr) { missing.push(p.titolo || k); continue; }
     priced++;
-    const ctv = Number(pr.prez) * p.qty;
-    const exit = exitCost(k, ctv);
-    nlv += ctv - (ctv - p.fiscal - exit) * govBase(k) * taxRate - exit;
+    nlv += value(k, p, pr.prez);
     if (pr.updated_at && (!updatedAt || pr.updated_at > updatedAt)) updatedAt = pr.updated_at;
   }
   return { nlv: round2(nlv), capitale: round2(capitale), plus: round2(nlv - capitale),
@@ -97,4 +105,47 @@ export function wealthSeries(data, { actual, budget }) {
     goal: round2(budget.initial + Number(data.target || 0)),
     initial: budget.initial
   };
+}
+
+/**
+ * Patrimonio a valori di mercato (deciso con Mattia): per ogni mese con il consuntivo, patrimonio +
+ * plusvalore latente dei titoli a fine mese (NLV − capitale investito, come la card). Prezzo di ogni
+ * titolo: l'ultimo dello storico di Eureka (port_history) fino a fine mese; un titolo senza prezzo
+ * vale il costo (plusvalore 0), come nel grafico di Eureka. actual: 12 valori (null nei mesi senza consuntivo).
+ * Restituisce 12 valori (null dove manca il consuntivo).
+ */
+export function marketSeries(actual, year, { acquisti = [], vendite = [], history = [], anagrafica = [] }, opts = {}) {
+  const value = liquidationValue(anagrafica, opts);
+  const byKey = new Map();
+  for (const r of history) {
+    if (r.prez == null || r.prez === '') continue;
+    if (!byKey.has(r.isin_key)) byKey.set(r.isin_key, []);
+    byKey.get(r.isin_key).push(r);
+  }
+  for (const list of byKey.values()) list.sort((a, b) => String(a.data).localeCompare(String(b.data)));
+  const priceAt = (k, until) => {
+    let found = null;
+    for (const r of byKey.get(k) ?? []) { if (String(r.data) > until) break; found = r.prez; }
+    return found;
+  };
+  return actual.map((v, m) => {
+    if (v == null) return null;
+    const until = new Date(Date.UTC(year, m + 1, 0)).toISOString().slice(0, 10);
+    const { pos } = costLedger(acquisti, vendite, until, { byKey: true });
+    let latent = 0;
+    for (const [k, p] of pos) {
+      if (p.qty <= 0) continue;
+      const prez = priceAt(k, until);
+      if (prez != null) latent += value(k, p, prez) - p.cost;
+    }
+    return round2(v + latent);
+  });
+}
+
+// Promemoria del backup (deciso con Mattia): giorni dall'ultimo backup scaricato, se sono più di
+// `days` (o se non ce n'è nessuno: last null); null se il backup è recente.
+export function backupReminder(last, now = new Date(), days = 30) {
+  if (!last) return { never: true, days: null };
+  const age = Math.floor((now - new Date(last)) / 86400000);
+  return age > days ? { never: false, days: age } : null;
 }

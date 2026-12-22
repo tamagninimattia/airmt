@@ -111,6 +111,16 @@ function download(backup, name) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+  markBackup();
+}
+
+// data dell'ultimo backup, per il promemoria della Dashboard: se la tabella manca, pazienza
+async function markBackup() {
+  try {
+    await rows(sb.from('user_settings').upsert({ last_backup_at: new Date().toISOString() }, { onConflict: 'user_id' }));
+  } catch (e) {
+    console.warn('data del backup non salvata', e);
+  }
 }
 
 // Ripristino: backup dei dati attuali, eliminazione (dalle tabelle che puntano alle altre verso quelle
