@@ -880,6 +880,10 @@ alter table public.vendite  add column if not exists settle_account_id uuid refe
 alter table public.cedole   add column if not exists settle_account_id uuid references public.accounts(id) on delete set null;
 alter table public.costi    add column if not exists settle_account_id uuid references public.accounts(id) on delete set null;
 
+-- voce di costo dell'imposta di bollo del conto della liquidità: le uscite su questa voce sono anche costi
+-- di mantenimento (imposte) in Eureka, come il bollo del dossier titoli
+alter table public.cash_accounts add column if not exists stamp_account_id uuid references public.accounts(id) on delete set null;
+
 create index if not exists idx_cash_accounts_user on public.cash_accounts (user_id);
 create index if not exists idx_cash_movements_acc on public.cash_movements (cash_account_id, data);
 create index if not exists idx_dossier_user      on public.dossier     (user_id);

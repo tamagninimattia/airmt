@@ -1327,7 +1327,7 @@ function realRows(a){ return a.filter(r=>!r._cash); }
 const syncCreate=new WeakSet();   // movimenti già esistenti per cui creare la registrazione in AirTM (cedole confermate)
 let linkModP=null, airtmCtxP=null, airtmCtxCache=null;   // collegamento ad AirTM: modulo delle regole e piano dei conti
 function realPrices(){ return Object.fromEntries(Object.entries(portPrices).filter(([k,v])=>!v?._cash)); }
-function save(){DB.set('acquisti',realRows(acq));DB.set('cedole',realRows(ced));DB.set('vendite',realRows(ven));DB.set('costi',cos);DB.set('anagrafica',ana);DB.set('portPrices',realPrices());}
+function save(){DB.set('acquisti',realRows(acq));DB.set('cedole',realRows(ced));DB.set('vendite',realRows(ven));DB.set('costi',realRows(cos));DB.set('anagrafica',ana);DB.set('portPrices',realPrices());}
 
 function updPortPrice(key,field,val){
   if(!portPrices[key]||typeof portPrices[key]!=='object'||Array.isArray(portPrices[key])){
@@ -1714,7 +1714,7 @@ function openSpostaMovimenti(){
     ...realRows(acq).map(r=>({...r,_tipo:'acquisto'})),
     ...realRows(ced).map(r=>({...r,_tipo:'cedola'})),
     ...realRows(ven).map(r=>({...r,_tipo:'vendita'})),
-    ...cos.map(r=>({...r,_tipo:'costo'})),
+    ...realRows(cos).map(r=>({...r,_tipo:'costo'})),
   ].sort((a,b)=>a.data<b.data?1:-1);
 
   const senzaDossier=allMov.filter(r=>!r.dossier_id).length;
@@ -3243,13 +3243,13 @@ function rendCos(){
   const tb=document.getElementById('tb-cos');
   if(!cos.length){tb.innerHTML='<tr><td colspan="5" class="empty">Nessun costo registrato</td></tr>';return;}
   const bc={commissione:'bc',imposta:'bi',altro:'ba'};
-  tb.innerHTML=cos.slice().reverse().map(k=>`<tr>
+  tb.innerHTML=cos.slice().reverse().sort((a,b)=>String(b.data).localeCompare(String(a.data))).map(k=>`<tr>
     <td class="muted">${k.data}</td>
     <td><span class="badge ${bc[k.tipo]||'ba'}">${k.tipo}</span></td>
     <td>${k.descrizione||k.desc||'—'}</td><td class="neg">${E(k.imp)}</td>
-    <td style="white-space:nowrap">
+    <td style="white-space:nowrap">${k._cash?`<span class="muted" style="font-size:11px" title="Letto da AirTM: si modifica nel Giornale di AirTM">da AirTM</span>`:`
       <button class="btn-edit" onclick="editCos(${k.id})">✎</button>
-      <button class="btn-del" onclick="delCos(${k.id})">✕</button>
+      <button class="btn-del" onclick="delCos(${k.id})">✕</button>`}
     </td>
   </tr>`).join('');
 
@@ -3460,7 +3460,8 @@ function updMetrics(){
   const fCed=ced.filter(c=>filterKey(c.isin||c.titolo)&&!c.provvisoria);
   // costi di gestione con la stessa regola del Net Return: del dossier scelto, e nessuno se si filtra
   // per tipo o settore (non sono legati a un titolo). Prima entravano tutti, anche filtrando la liquidità.
-  const fCos=(fType==='all'&&fSector==='all')?cos.filter(k=>fDossier==='all'||String(k.dossier_id)===String(fDossier)):[];
+  // il bollo della liquidità (costo da AirTM, _cash) è legato alla sua posizione e segue i filtri come lei
+  const fCos=cos.filter(k=>k._cash?filterKey(k.titolo):(fType==='all'&&fSector==='all'&&(fDossier==='all'||String(k.dossier_id)===String(fDossier))));
 
   // Net Liquidation Value — aggiornato da updDashKPI, non qui
 
@@ -4414,7 +4415,7 @@ function doExport(){
   const dt=new Date().toISOString().slice(0,10);
   const payload={
     _meta:{version:'2.5',exportedAt:new Date().toISOString(),app:'Eureka',type:'backup'},
-    anagrafica:ana,acquisti:realRows(acq),cedole:realRows(ced),vendite:realRows(ven),costi:cos
+    anagrafica:ana,acquisti:realRows(acq),cedole:realRows(ced),vendite:realRows(ven),costi:realRows(cos)
   };
   const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
   const url=URL.createObjectURL(blob);
@@ -5489,7 +5490,7 @@ async function cashLoad(){
    lordo = netto / 0,74, ritenuta = lordo − netto; conto in Dare (soldi che entrano) → versamento;
    conto in Avere (soldi che escono) → prelievo. Regola pura, provata nei test. */
 const CASH_TAX=0.26;
-function cashFromEntries(entries,accountId,incomeId,names={}){
+function cashFromEntries(entries,accountId,incomeId,names={},stampId=null){
   return entries.filter(e=>!e.provisional&&(e.debit_account_id===accountId||e.credit_account_id===accountId)&&e.debit_account_id!==e.credit_account_id)
     .map(e=>{
       const inflow=e.debit_account_id===accountId, other=inflow?e.credit_account_id:e.debit_account_id, amt=+e.amount;
@@ -5498,6 +5499,8 @@ function cashFromEntries(entries,accountId,incomeId,names={}){
         const lordo=r2(amt/(1-CASH_TAX));
         return {...base,tipo:'interesse',importo:lordo,ritenuta:r2(lordo-amt)};
       }
+      // uscita sulla voce del bollo del conto: prelievo segnato come imposta di bollo (anche costo, cashSynth)
+      if(!inflow&&stampId&&other===stampId) return {...base,tipo:'prelievo',bollo:true,importo:amt,ritenuta:0};
       return {...base,tipo:inflow?'versamento':'prelievo',importo:amt,ritenuta:0};
     })
     .sort((a,b)=>a.data.localeCompare(b.data));
@@ -5517,7 +5520,7 @@ async function cashLoadAirtm(){
       cashFirstYear?sbQ(`opening_balances?user_id=eq.${SB_UID}&year=eq.${cashFirstYear}&account_id=eq.${acc}&select=amount`):Promise.resolve([])
     ]);
     const names=Object.fromEntries(accs.map(a=>[a.id,a.name]));
-    cashAirtmMovs=cashFromEntries(ents,acc,ia[0]?.income_account_id||null,names);
+    cashAirtmMovs=cashFromEntries(ents,acc,ia[0]?.income_account_id||null,names,cashAcc.stamp_account_id||null);
     cashOpening=ob[0]?+ob[0].amount:(cashFirstYear?0:null);
   }catch(e){
     console.warn('liquidità da AirTM',e);
@@ -5541,11 +5544,13 @@ function cashContinuity(){
 /* ── la liquidità come posizione: movimenti sintetici (_cash) solo in memoria, mai salvati né mostrati
    nelle schede Acquisti, Vendite, Cedole. Prezzo sempre 1 €, quantità = saldo:
    versamento = acquisto a 1 €; prelievo = vendita a 1 € senza plusvalenza né imposte;
-   interesse = cedola lorda con la ritenuta, più il reinvestimento del netto (acquisto a 1 €). ── */
+   interesse = cedola lorda con la ritenuta, più il reinvestimento del netto (acquisto a 1 €);
+   imposta di bollo (uscita sulla voce del bollo del conto, cash_accounts.stamp_account_id) = prelievo più
+   costo di tipo imposta nel dossier della liquidità, in sola lettura nella scheda Costi. ── */
 const CASH_TIPO='Liquidità';
 let cashKey=null;          // chiave della posizione (il nome), null se nessun conto è collegato
 function cashSynth(){
-  acq=acq.filter(r=>!r._cash); ven=ven.filter(r=>!r._cash); ced=ced.filter(r=>!r._cash);
+  acq=acq.filter(r=>!r._cash); ven=ven.filter(r=>!r._cash); ced=ced.filter(r=>!r._cash); cos=cos.filter(r=>!r._cash);
   Object.keys(portPrices).forEach(k=>{ if(portPrices[k]?._cash) delete portPrices[k]; });
   cashKey=null;
   if(!cashAcc) return;
@@ -5554,7 +5559,12 @@ function cashSynth(){
   cashAllMovs().forEach((m,i)=>{
     const imp=+m.importo;
     if(m.tipo==='versamento') acq.push({...base,id:'cash-a-'+i,data:m.data,prezzo:1,qty:imp,tobin:0,comm:0});
-    else if(m.tipo==='prelievo') ven.push({...base,id:'cash-v-'+i,data:m.data,qty:imp,prez:1,comm:0,pmc:1,pl:0,mc:0,tax:0,net:imp});
+    else if(m.tipo==='prelievo'){
+      ven.push({...base,id:'cash-v-'+i,data:m.data,qty:imp,prez:1,comm:0,pmc:1,pl:0,mc:0,tax:0,net:imp});
+      // imposta di bollo del conto: oltre al prelievo, un costo di mantenimento di tipo imposta (come il
+      // bollo del dossier titoli): nei flussi del TIR prelievo e costo si annullano, il saldo scende
+      if(m.bollo) cos.push({id:'cash-k-'+i,data:m.data,tipo:'imposta',descrizione:'Imposta di bollo · '+titolo,titolo,imp,dossier_id:cashAcc.dossier_id,_cash:true});
+    }
     else{
       const rit=+m.ritenuta||0, netto=r2(imp-rit);
       ced.push({...base,id:'cash-c-'+i,data:m.data,dpag:m.data,unit:imp,qty:1,lordo:imp,comm:0,tax:rit,netto,provvisoria:false});
@@ -5593,16 +5603,35 @@ async function cashRender(){
   let accName='?';
   try{ const a=await sbQ(`accounts?id=eq.${cashAcc.account_id}&select=name`); accName=a[0]?.name||'?'; }catch(e){}
   const d=dos.find(x=>String(x.id)===String(cashAcc.dossier_id));
+  // voce dell'imposta di bollo del conto: le uscite su questa voce sono anche costi (tipo imposta)
+  const costi=await airtmContext().then(c=>c.accounts.filter(a=>a.type==='economico'&&a.kind==='costo'&&(a.active!==false||a.id===cashAcc.stamp_account_id))).catch(()=>null);
+  const stampSel=costi?`<div><div class="fl" title="Le uscite del conto su questa voce di AirTM contano in Eureka come costi di mantenimento (imposte), come il bollo del dossier titoli">Imposta di bollo</div>
+      <select id="cash-stamp" onchange="cashSetStamp(this.value)" style="min-width:220px;"><option value="">— nessuna voce —</option>${costi.map(a=>`<option value="${a.id}"${a.id===cashAcc.stamp_account_id?' selected':''}>${escH(a.name)}</option>`).join('')}</select></div>`:'';
   box.innerHTML=`<div style="display:flex;gap:28px;flex-wrap:wrap;font-size:13px;">
       <div><div class="fl">Conto di AirTM</div><div>${escH(accName)}</div></div>
       <div><div class="fl">Posizione in Eureka</div><div>${escH(cashAcc.nome)}</div></div>
       <div><div class="fl">Dossier</div><div>${d?`<span class="chip-dot" style="display:inline-block;background:${d.colore};margin-right:6px;"></span>${escH(d.nome)}`:'—'}</div></div>
       <div><div class="fl">Da file</div><div>${cashCutoff()?'fino al '+fmtDay(addDays(cashCutoff(),-1)):'—'}</div></div>
+      ${stampSel}
     </div>`;
   document.getElementById('cash-file-card').style.display='';
   document.getElementById('cash-file-title').textContent=cashCutoff()?`Movimenti fino al ${fmtDay(addDays(cashCutoff(),-1))}`:'Movimenti da file';
   cashRenderPreview();
   cashRenderList();
+}
+// sceglie la voce del bollo del conto della liquidità (cash_accounts.stamp_account_id) e ricalcola
+async function cashSetStamp(v){
+  try{
+    await sbQ(`cash_accounts?id=eq.${cashAcc.id}&user_id=eq.${SB_UID}`,{method:'PATCH',body:JSON.stringify({stamp_account_id:v||null})});
+    cashAcc.stamp_account_id=v||null;
+    await cashLoadAirtm(); cashSynth(); updDash(); cashRenderList(); rendCos();
+    toast(v?'Le uscite sulla voce del bollo ora sono costi di mantenimento ✓':'Voce del bollo tolta ✓');
+  }catch(e){
+    toast(/column|stamp_account_id/i.test(String(e.message))
+      ?'Voce del bollo non salvata: esegui prima su Supabase l\'SQL più recente di contabilita_schema.sql'
+      :'Voce del bollo non salvata: '+String(e.message||e).slice(0,120),true);
+    const s=document.getElementById('cash-stamp'); if(s) s.value=cashAcc.stamp_account_id||'';
+  }
 }
 function cashSuggestName(){
   const sel=document.getElementById('cash-acc'), nome=document.getElementById('cash-nome');
@@ -5728,7 +5757,7 @@ function cashRenderList(){
   document.getElementById('cash-list-sum').textContent=`${nFile} da file · ${nAir} da AirTM · saldo ${E(s)}`;
   const lab={versamento:'Versamento',prelievo:'Prelievo',interesse:'Interesse'};
   tb.innerHTML=rows.map(m=>`<tr>
-      <td>${fmtDay(m.data)}</td><td>${lab[m.tipo]}</td>
+      <td>${fmtDay(m.data)}</td><td>${m.bollo?'Imposta di bollo':lab[m.tipo]}</td>
       <td style="color:var(--text2);">${m.src==='airtm'?'AirTM':'File'}</td>
       <td style="text-align:right;">${m.tipo!=='prelievo'?E(m.importo):''}</td>
       <td style="text-align:right;">${m.tipo==='prelievo'?E(m.importo):''}</td>
