@@ -264,7 +264,10 @@ export function subsetIds(setId, sets) {
 }
 
 // Indirizzo della foto di TCGdex: low per le miniature, high per la foto grande
-export const dexImage = (base, size = 'low') => `${base}/${size}.webp`;
+// (le foto di pokemontcg.io sono già un indirizzo .png: high = la versione _hires)
+export const dexImage = (base, size = 'low') => (/\.png$/.test(base)
+  ? (size === 'high' ? base.replace(/\.png$/, '_hires.png') : base)
+  : `${base}/${size}.webp`);
 
 // Nome della carta per il confronto: senza maiuscole, accenti, spazi e trattini («Charizard-ex» = «Charizard ex»)
 export const nameKey = (s) => plain(s).replace(/[^a-z0-9]+/g, '');
@@ -306,11 +309,23 @@ export const setIdOf = (cardId) => String(cardId ?? '').replace(/-[^-]*$/, '');
 export const isPocket = (cardId) => /^(?:[AB]\d|P-A)/.test(String(cardId ?? ''));
 
 /**
- * Risultati della ricerca per nome: solo carte fisiche con la foto, le espansioni più recenti prima
+ * Risultati della ricerca per nome: solo carte fisiche (anche senza foto su TCGdex), le espansioni più recenti prima
  * (setOrderIds = id delle espansioni dalla più vecchia alla più recente, come li dà TCGdex), poi il numero.
  */
 export function cardResults(cards, setOrderIds = []) {
   const pos = new Map(setOrderIds.map((id, i) => [id, i]));
-  return (cards ?? []).filter((c) => c.image && !isPocket(c.id))
+  return (cards ?? []).filter((c) => !isPocket(c.id))
     .sort((a, b) => ((pos.get(setIdOf(b.id)) ?? -1) - (pos.get(setIdOf(a.id)) ?? -1)) || natural(a.localId, b.localId));
+}
+
+/**
+ * Foto della stessa carta su pokemontcg.io (deciso con Mattia), per le carte che TCGdex ha senza foto: solo
+ * in inglese, indirizzo ricavato dall'id di TCGdex (sv03.5-199 -> sv3pt5/199, svp-203 -> svp/203,
+ * swsh12.5gg-GG70 -> swsh12pt5gg/GG70). Può non esistere: chi la mostra deve gestire l'errore di caricamento.
+ */
+export function ptcgImage(cardId) {
+  const id = String(cardId ?? '');
+  const set = setIdOf(id).replace(/^([a-z]+)0+(?=\d)/i, '$1').replace('.5', 'pt5');
+  const num = id.slice(setIdOf(id).length + 1).replace(/^0+(?=\d)/, '');
+  return set && num ? `https://images.pokemontcg.io/${set}/${num}.png` : null;
 }

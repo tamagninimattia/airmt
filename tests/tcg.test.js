@@ -3,7 +3,7 @@ import { test, eq, ok } from './runner.js';
 import { parseNumber, formatNumber, isSecret, validateCard, sortCards, matchCard, knownSets,
   readLanguage, readCondition, importItems, IMPORT_COLUMNS, IMPORT_EXAMPLE,
   dexLang, dexFamily, setKey, pickSet, localKey, subsetIds, dexImage, setOrder, setOrderChanges, nameKey, pickTwin,
-  parseCardRef, cardRef, setIdOf, isPocket, cardResults } from '../js/tcg-model.js';
+  parseCardRef, cardRef, setIdOf, isPocket, cardResults, ptcgImage } from '../js/tcg-model.js';
 
 test('TCG numero della carta: con e senza totale, anche con lettere', () => {
   eq(parseNumber('103/120'), { number: '103', total: '120', error: null });
@@ -147,5 +147,18 @@ test('TCG carta scelta a mano: riferimento, espansione, TCG Pocket escluso, ordi
   eq([isPocket('A1-036'), isPocket('A2b-010'), isPocket('P-A-001'), isPocket('sv03-125'), isPocket('ex6-105')], [true, true, true, false, false]);
   const cards = [{ id: 'sv10-213', localId: '213', image: 'x' }, { id: 'svp-205', localId: '205', image: 'x' }, { id: 'svp-216', localId: '216' },
                  { id: 'A1-036', localId: '036', image: 'x' }, { id: 'sv10-081', localId: '081', image: 'x' }, { id: 'me02.5-079', localId: '079', image: 'x' }];
-  eq(cardResults(cards, ['svp', 'sv10', 'me02.5']).map((c) => c.id), ['me02.5-079', 'sv10-081', 'sv10-213', 'svp-205']);
+  eq(cardResults(cards, ['svp', 'sv10', 'me02.5']).map((c) => c.id), ['me02.5-079', 'sv10-081', 'sv10-213', 'svp-205', 'svp-216']);
+});
+
+test('TCG foto da pokemontcg.io: indirizzo dall\'id di TCGdex, versione grande _hires', () => {
+  eq(ptcgImage('svp-203'), 'https://images.pokemontcg.io/svp/203.png');
+  eq(ptcgImage('sv03.5-199'), 'https://images.pokemontcg.io/sv3pt5/199.png');
+  eq(ptcgImage('sv08.5-006'), 'https://images.pokemontcg.io/sv8pt5/6.png');
+  eq(ptcgImage('swsh12.5gg-GG70'), 'https://images.pokemontcg.io/swsh12pt5gg/GG70.png');
+  eq(ptcgImage('swsh10tg-TG05'), 'https://images.pokemontcg.io/swsh10tg/TG05.png');
+  eq(ptcgImage('sv10-081'), 'https://images.pokemontcg.io/sv10/81.png');
+  eq(ptcgImage(''), null);
+  eq(dexImage('https://images.pokemontcg.io/svp/203.png', 'high'), 'https://images.pokemontcg.io/svp/203_hires.png');
+  eq(dexImage('https://images.pokemontcg.io/svp/203.png'), 'https://images.pokemontcg.io/svp/203.png');
+  eq(dexImage('https://assets.tcgdex.net/en/sv/svp/001', 'high'), 'https://assets.tcgdex.net/en/sv/svp/001/high.webp');
 });

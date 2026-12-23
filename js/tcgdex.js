@@ -91,7 +91,9 @@ export async function findPhoto(card, setId) {
     const en = await setCards('en', id).catch(() => null);
     const alt = lookup(en, card.card_number);
     if (alt?.[1]) return { image: alt[1], setName: own?.name ?? en.name, fallback: true };
-    return hit || alt ? { image: null, setName: own?.name ?? en?.name } : null;
+    // TCGdex ha la carta ma non la foto: quella di pokemontcg.io, in inglese (se non esiste, la miniatura lo dice)
+    const found = hit ?? alt;
+    return found ? { image: M.ptcgImage(`${id}-${found[0]}`), setName: own?.name ?? en?.name, fallback: true, ptcg: true } : null;
   };
   const direct = await tryIn(setId);
   if (direct?.image) return direct;
@@ -133,9 +135,14 @@ export async function findTwin(card, westId) {
       if (prev) { prev.image ??= image; prev.same ||= same; } else byId.set(localId, { localId, image, same });
     }
   }
+  // senza foto su TCGdex: quella di pokemontcg.io (in inglese), così anche le versioni senza foto si possono scegliere
+  for (const x of byId.values()) {
+    if (!x.image && x.same) { x.image = M.ptcgImage(`${westId}-${x.localId}`); x.ptcg = true; }
+  }
   const twin = M.pickTwin(card, [...byId.values()].filter((x) => x.same), (en ?? it).official);
   if (!twin) return { missing: 'gemella', setName: it?.name ?? en?.name };
-  return { image: twin.image, setName: it?.name ?? en?.name, twin: twin.localId, missing: twin.image ? undefined : 'gemella' };
+  return { image: twin.image, setName: it?.name ?? en?.name, twin: twin.localId, ptcg: Boolean(twin.ptcg),
+           missing: twin.image ? undefined : 'gemella' };
 }
 
 // ---------------------------------------------------------------------

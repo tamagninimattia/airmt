@@ -388,7 +388,9 @@ function paintThumb(id) {
   const p = R.photos.get(id);
   b.className = 'tcg-thumb' + (!p || p.loading ? ' loading' : p.image ? (p.western ? ' west' : '') : ' none');
   b.title = !p || p.loading ? 'Cerco la foto…' : p.image ? (p.western ? 'Foto della versione occidentale' : 'Foto') : 'Foto non trovata';
-  b.replaceChildren(p?.image ? h('img', { src: M.dexImage(p.image, 'low'), alt: '', loading: 'lazy', decoding: 'async' }) : p && !p.loading ? '?' : '');
+  // una foto che non si carica (pokemontcg.io non ce l'ha): la carta resta senza foto
+  const broken = () => { R.photos.set(id, { ...p, image: null, broken: true, western: false, ptcg: false, missing: p.missing ?? 'foto' }); paintThumb(id); };
+  b.replaceChildren(p?.image ? h('img', { src: M.dexImage(p.image, 'low'), alt: '', loading: 'lazy', decoding: 'async', onerror: broken }) : p && !p.loading ? '?' : '');
 }
 
 // Espansione di TCGdex di un gruppo: quella salvata (la più usata nel gruppo), altrimenti cercata e salvata.
@@ -426,7 +428,7 @@ async function westernPhoto(c, key, group, own) {
   try {
     const t = await D.findTwin(c, westId);
     if (!t.image) return { ...own, westId, westMissing: 'gemella', westSetName: t.setName };
-    return { ...own, image: t.image, western: true, westId, westSetName: t.setName, twin: t.twin };
+    return { ...own, image: t.image, western: true, westId, westSetName: t.setName, twin: t.twin, ptcg: t.ptcg };
   } catch {
     return own;
   }
@@ -502,7 +504,8 @@ async function openPhoto(c) {
   box.replaceChildren(
     p.image
       ? h('a', { class: 'tcg-photo-img', href: M.dexImage(p.image, 'high'), target: '_blank', rel: 'noopener', title: 'Apri la foto' },
-          h('img', { src: M.dexImage(p.image, 'high'), alt: `${c.card_name}, ${c.set_name} ${M.formatNumber(c)}` }))
+          h('img', { src: M.dexImage(p.image, 'high'), alt: `${c.card_name}, ${c.set_name} ${M.formatNumber(c)}`,
+            onerror: (ev) => ev.target.closest('a').replaceWith(h('div', { class: 'tcg-photo-img empty', title: 'Foto non disponibile' }, '?')) }))
       : h('div', { class: 'tcg-photo-img empty' }, '?'),
     h('div', { class: 'tcg-photo-info' },
       h('h2', null, c.card_name),
@@ -510,7 +513,8 @@ async function openPhoto(c) {
       h('p', null, M.languageLabel(c.language), ' · ', condBadge(c.condition)),
       p.image && p.setName && !p.western && !p.chosen ? h('p', { class: 'muted' }, `Su TCGdex: ${p.setName}`) : null,
       p.chosen ? h('p', { class: 'hint chosen-note' }, `Carta scelta a mano: ${p.setName ?? M.setIdOf(p.chosenId)}, n. ${p.chosenNum}.`) : null,
-      p.fallback ? h('p', { class: 'hint' }, `Foto in inglese: in ${lang} TCGdex non ce l'ha.`) : null,
+      p.fallback && !p.ptcg ? h('p', { class: 'hint' }, `Foto in inglese: in ${lang} TCGdex non ce l'ha.`) : null,
+      p.ptcg && !p.western ? h('p', { class: 'hint' }, 'Foto in inglese da pokemontcg.io: TCGdex ha la carta ma non la foto.') : null,
       p.western ? h('p', { class: 'hint west-note' }, `Foto della versione occidentale (${p.westSetName ?? p.westId}, n. ${p.twin}), ` +
         `indicativa: TCGdex non ha la foto della carta in ${lang}.`) : null,
       p.western && p.missing === 'espansione' ? h('p', { class: 'hint' }, `Espansione ${lang} non trovata su TCGdex: se c'è, sceglila con «Espansione ${lang}».`) : null,
@@ -526,7 +530,9 @@ async function openPhoto(c) {
             'Espansione occidentale') : null,
           h('button', { type: 'button', class: 'quiet', onclick: () => chooseCard(c, box, dlg) }, 'Cambia carta')],
         h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Chiudi')),
-      h('p', { class: 'hint' }, 'Foto: ', h('a', { href: 'https://tcgdex.dev', target: '_blank', rel: 'noopener' }, 'TCGdex'))));
+      h('p', { class: 'hint' }, 'Foto: ', p.ptcg
+        ? h('a', { href: 'https://pokemontcg.io', target: '_blank', rel: 'noopener' }, 'pokemontcg.io')
+        : h('a', { href: 'https://tcgdex.dev', target: '_blank', rel: 'noopener' }, 'TCGdex'))));
 }
 
 // Elenco delle espansioni di TCGdex (le più recenti prima) per abbinarne una a tutte le carte con la stessa
@@ -692,7 +698,10 @@ async function chosenPhoto(c) {
   if (!ref) return null;
   try {
     const x = await D.cardById(ref.lang, ref.id);
-    return x?.image ? { image: x.image, setName: x.setName, chosen: true, chosenNum: x.localId, chosenId: ref.id } : null;
+    if (!x) return null;
+    // senza foto su TCGdex (molte promo): quella di pokemontcg.io, in inglese
+    return x.image ? { image: x.image, setName: x.setName, chosen: true, chosenNum: x.localId, chosenId: ref.id }
+      : { image: M.ptcgImage(ref.id), ptcg: true, setName: x.setName, chosen: true, chosenNum: x.localId, chosenId: ref.id };
   } catch {
     return null;
   }
@@ -720,7 +729,7 @@ async function chooseCard(c, box, dlg) {
   const langs = [['it', 'Italiano'], ['en', 'Inglese'], ...(M.isAsian(c.language) ? [[M.dexLang(c.language), M.languageLabel(c.language)]] : [])];
   const name = h('input', { type: 'search', value: c.card_name, autocomplete: 'off', 'aria-label': 'Nome della carta' });
   const lang = h('select', { 'aria-label': 'Lingua di TCGdex' }, langs.map(([v, l]) =>
-    h('option', { value: v, selected: v === (c.language === 'IT' ? 'it' : 'en') }, l)));
+    h('option', { value: v, selected: v === (c.language === 'EN' ? 'en' : 'it') }, l)));
   const results = h('div', { class: 'tcg-card-results' });
   const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
   const current = M.parseCardRef(c.tcgdex_card)?.id ?? null;
@@ -749,7 +758,8 @@ async function chooseCard(c, box, dlg) {
       h('ul', { class: 'tcg-cards' }, shown.map((x) => h('li', null,
         h('button', { type: 'button', class: x.id === current ? 'on' : null, title: `${x.name} · ${setName.get(M.setIdOf(x.id)) ?? M.setIdOf(x.id)} · ${x.localId}`,
                       onclick: () => setChosen(c, M.cardRef(lang.value, x.id), dlg, error) },
-          h('img', { src: M.dexImage(x.image, 'low'), alt: '', loading: 'lazy', decoding: 'async' }),
+          h('img', { src: x.image ? M.dexImage(x.image, 'low') : M.ptcgImage(x.id), alt: '', loading: 'lazy', decoding: 'async',
+                     onerror: (ev) => ev.target.closest('li')?.remove() }),
           h('span', { class: 'tcg-card-cap' }, h('strong', null, x.localId), ' ', setName.get(M.setIdOf(x.id)) ?? M.setIdOf(x.id)))))),
       list.length > shown.length ? h('p', { class: 'hint' }, `Mostro le prime ${shown.length} di ${list.length}: scrivi il nome più preciso.`) : '');
   }
