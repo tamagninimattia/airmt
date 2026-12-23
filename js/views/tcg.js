@@ -390,7 +390,8 @@ function paintThumb(id) {
   b.title = !p || p.loading ? 'Cerco la foto…' : p.image ? (p.western ? 'Foto della versione occidentale' : 'Foto') : 'Foto non trovata';
   // una foto che non si carica (pokemontcg.io non ce l'ha): la carta resta senza foto
   const broken = () => { R.photos.set(id, { ...p, image: null, broken: true, western: false, ptcg: false, missing: p.missing ?? 'foto' }); paintThumb(id); };
-  b.replaceChildren(p?.image ? h('img', { src: M.dexImage(p.image, 'low'), alt: '', loading: 'lazy', decoding: 'async', onerror: broken }) : p && !p.loading ? '?' : '');
+  b.replaceChildren(p?.image ? h('img', { src: M.dexImage(p.image, 'low'), alt: '', loading: 'lazy', decoding: 'async', onerror: broken,
+    onload: (ev) => { if (M.isPlaceholder(ev.target)) broken(); } }) : p && !p.loading ? '?' : '');
 }
 
 // Espansione di TCGdex di un gruppo: quella salvata (la più usata nel gruppo), altrimenti cercata e salvata.
@@ -505,7 +506,8 @@ async function openPhoto(c) {
     p.image
       ? h('a', { class: 'tcg-photo-img', href: M.dexImage(p.image, 'high'), target: '_blank', rel: 'noopener', title: 'Apri la foto' },
           h('img', { src: M.dexImage(p.image, 'high'), alt: `${c.card_name}, ${c.set_name} ${M.formatNumber(c)}`,
-            onerror: (ev) => ev.target.closest('a').replaceWith(h('div', { class: 'tcg-photo-img empty', title: 'Foto non disponibile' }, '?')) }))
+            onerror: (ev) => ev.target.closest('a')?.replaceWith(h('div', { class: 'tcg-photo-img empty', title: 'Foto non disponibile' }, '?')),
+            onload: (ev) => { if (M.isPlaceholder(ev.target)) ev.target.closest('a')?.replaceWith(h('div', { class: 'tcg-photo-img empty', title: 'Foto non disponibile' }, '?')); } }))
       : h('div', { class: 'tcg-photo-img empty' }, '?'),
     h('div', { class: 'tcg-photo-info' },
       h('h2', null, c.card_name),
@@ -759,7 +761,8 @@ async function chooseCard(c, box, dlg) {
         h('button', { type: 'button', class: x.id === current ? 'on' : null, title: `${x.name} · ${setName.get(M.setIdOf(x.id)) ?? M.setIdOf(x.id)} · ${x.localId}`,
                       onclick: () => setChosen(c, M.cardRef(lang.value, x.id), dlg, error) },
           h('img', { src: x.image ? M.dexImage(x.image, 'low') : M.ptcgImage(x.id), alt: '', loading: 'lazy', decoding: 'async',
-                     onerror: (ev) => ev.target.closest('li')?.remove() }),
+                     onerror: dropResult,
+                     onload: (ev) => { if (M.isPlaceholder(ev.target)) dropResult(ev); } }),
           h('span', { class: 'tcg-card-cap' }, h('strong', null, x.localId), ' ', setName.get(M.setIdOf(x.id)) ?? M.setIdOf(x.id)))))),
       list.length > shown.length ? h('p', { class: 'hint' }, `Mostro le prime ${shown.length} di ${list.length}: scrivi il nome più preciso.`) : '');
   }
@@ -775,4 +778,12 @@ async function chooseCard(c, box, dlg) {
   dlg.classList.add('xwide');
   name.focus();
   search();
+}
+
+// Risultato senza foto vera (errore o segnaposto): sparisce; senza più risultati, un messaggio
+function dropResult(ev) {
+  const li = ev.target.closest('li');
+  const ul = li?.parentNode;
+  li?.remove();
+  if (ul && !ul.children.length) ul.replaceWith(h('p', { class: 'muted' }, 'Nessuna versione con la foto: prova un altro nome o un\'altra lingua.'));
 }

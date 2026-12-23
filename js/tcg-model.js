@@ -329,3 +329,7 @@ export function ptcgImage(cardId) {
   const num = id.slice(setIdOf(id).length + 1).replace(/^0+(?=\d)/, '');
   return set && num ? `https://images.pokemontcg.io/${set}/${num}.png` : null;
 }
+
+// pokemontcg.io, per una foto che non ha, risponde 404 ma manda il retro della carta (640 × 892), che il
+// browser mostra senza errore: si riconosce dalle misure (le foto vere sono 245 × 342, 733 × 1024, 600 × 825…)
+export const isPlaceholder = (img) => /images\.pokemontcg\.io/.test(img?.src ?? '') && img.naturalWidth === 640 && img.naturalHeight === 892;

@@ -3,7 +3,7 @@ import { test, eq, ok } from './runner.js';
 import { parseNumber, formatNumber, isSecret, validateCard, sortCards, matchCard, knownSets,
   readLanguage, readCondition, importItems, IMPORT_COLUMNS, IMPORT_EXAMPLE,
   dexLang, dexFamily, setKey, pickSet, localKey, subsetIds, dexImage, setOrder, setOrderChanges, nameKey, pickTwin,
-  parseCardRef, cardRef, setIdOf, isPocket, cardResults, ptcgImage } from '../js/tcg-model.js';
+  parseCardRef, cardRef, setIdOf, isPocket, cardResults, ptcgImage, isPlaceholder } from '../js/tcg-model.js';
 
 test('TCG numero della carta: con e senza totale, anche con lettere', () => {
   eq(parseNumber('103/120'), { number: '103', total: '120', error: null });
@@ -161,4 +161,12 @@ test('TCG foto da pokemontcg.io: indirizzo dall\'id di TCGdex, versione grande _
   eq(dexImage('https://images.pokemontcg.io/svp/203.png', 'high'), 'https://images.pokemontcg.io/svp/203_hires.png');
   eq(dexImage('https://images.pokemontcg.io/svp/203.png'), 'https://images.pokemontcg.io/svp/203.png');
   eq(dexImage('https://assets.tcgdex.net/en/sv/svp/001', 'high'), 'https://assets.tcgdex.net/en/sv/svp/001/high.webp');
+});
+
+test('TCG segnaposto di pokemontcg.io: il retro 640 × 892 non è una foto', () => {
+  const img = (src, w, h) => ({ src, naturalWidth: w, naturalHeight: h });
+  ok(isPlaceholder(img('https://images.pokemontcg.io/mep/24.png', 640, 892)));
+  ok(!isPlaceholder(img('https://images.pokemontcg.io/svp/203.png', 245, 342)));
+  ok(!isPlaceholder(img('https://images.pokemontcg.io/svp/203_hires.png', 733, 1024)));
+  ok(!isPlaceholder(img('https://assets.tcgdex.net/en/x/1/low.webp', 640, 892)), 'solo per pokemontcg.io');
 });
