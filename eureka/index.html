@@ -343,6 +343,7 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
 .app-switch a{text-align:center;padding:.4rem .5rem;border-radius:7px;color:#a8a69d;text-decoration:none;font-weight:600;font-size:.9rem;cursor:pointer;}
 .app-switch a:hover{color:#f5f4ee;}
 .app-switch a[aria-current]{background:#2f2e2c;color:#6ee7b7;cursor:default;}
+.app-switch .app-slot{border:1px dashed #3a3934;border-radius:7px;min-height:1.9rem;}   /* posto libero per una quarta sezione */
 .sb-nav{padding:0;gap:.1rem;}
 .ni{gap:.65rem;padding:.5rem .75rem;line-height:1.55;border-radius:8px;color:#f5f4ee;font-family:'IBM Plex Sans',system-ui,sans-serif;font-size:16px;font-weight:500;letter-spacing:0;justify-content:flex-start;}
 .ni span{display:inline;}
@@ -565,7 +566,7 @@ tr.drag-over{border-top:2px solid var(--gold)!important;}
 <aside class="sidebar">
   <div class="sb-top">
     <a class="brand" href="../#/dashboard" target="_top"><video id="logo-video" class="logo" src="../icons/logo-video.mp4?v=3" poster="../icons/logo-poster.jpg?v=3" autoplay loop muted playsinline width="192" height="192" aria-hidden="true"></video> AirTM</a>
-    <div class="app-switch" role="group" aria-label="App"><a href="../#/dashboard" target="_top">AirTM</a><a aria-current="page">Eureka</a></div>
+    <div class="app-switch" role="group" aria-label="Sezioni dell'app"><a href="../#/dashboard" target="_top">AirTM</a><a aria-current="page">Eureka</a><a href="../#/tcg" target="_top">TCG</a><span class="app-slot" title="Posto per una nuova sezione" aria-hidden="true"></span></div>
   </div>
   <nav class="sb-nav">
     <button class="ni active" onclick="sw('dashboard',this)"><div class="ni-ico"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg></div><span>Dashboard</span></button>

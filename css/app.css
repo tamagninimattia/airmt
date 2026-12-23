@@ -881,3 +881,9 @@ table.grid tr.tone-sign td.neg { color: var(--error); }
 .bulk { display: inline-flex; align-items: center; gap: .3rem; }
 .bulk-label { color: var(--muted); font-size: .9rem; margin-right: .1rem; }
 .bulk button.small { padding: .15rem .5rem; font-size: .82rem; }
+
+/* Sezioni dell'app (deciso con Mattia): selettore 2 × 2 con un posto libero per una quarta sezione;
+   in TCG il menu laterale e la barra del telefono mostrano le voci di TCG al posto di quelle di AirTM */
+.app-switch .app-slot { border: 1px dashed var(--line); border-radius: 7px; min-height: 1.9rem; }
+body.in-tcg [data-app="airtm"]:not(.app-switch a),
+body:not(.in-tcg) [data-app="tcg"]:not(.app-switch a) { display: none !important; }
