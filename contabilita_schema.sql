@@ -1036,3 +1036,5 @@ create policy "own rows" on public.tcg_set_order for all to authenticated
 grant select, insert, update, delete on public.tcg_set_order to authenticated;
 -- espansione occidentale per la foto della gemella delle carte giapponesi, coreane e cinesi senza foto (deciso con Mattia)
 alter table public.tcg_raw add column if not exists tcgdex_west text;
+-- carta di TCGdex scelta a mano per la foto, «lingua/id» come en/svp-205 (deciso con Mattia); vuota = abbinamento automatico
+alter table public.tcg_raw add column if not exists tcgdex_card text;

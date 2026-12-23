@@ -286,3 +286,31 @@ export function pickTwin(card, cands, official) {
   };
   return [...(cands ?? [])].sort((a, b) => score(a) - score(b))[0] ?? null;
 }
+
+// ---------------------------------------------------------------------
+// Carta scelta a mano (deciso con Mattia): quando l'abbinamento automatico sbaglia (una promo, una versione
+// diversa) si sceglie la carta di TCGdex, salvata in tcg_raw.tcgdex_card come «lingua/id» (en/svp-205)
+// ---------------------------------------------------------------------
+
+// «en/svp-205» -> { lang: 'en', id: 'svp-205' }; null se vuoto o non valido
+export function parseCardRef(ref) {
+  const m = /^([a-z]{2}(?:-[a-z]{2})?)\/(.+)$/.exec(String(ref ?? '').trim());
+  return m ? { lang: m[1], id: m[2] } : null;
+}
+export const cardRef = (lang, id) => `${lang}/${id}`;
+
+// Espansione di una carta di TCGdex dal suo id: tutto prima dell'ultimo trattino (tk-hs-r-2 -> tk-hs-r)
+export const setIdOf = (cardId) => String(cardId ?? '').replace(/-[^-]*$/, '');
+
+// Carte del gioco digitale TCG Pocket (espansioni A1, A2b, B1, P-A…): non sono carte fisiche
+export const isPocket = (cardId) => /^(?:[AB]\d|P-A)/.test(String(cardId ?? ''));
+
+/**
+ * Risultati della ricerca per nome: solo carte fisiche con la foto, le espansioni più recenti prima
+ * (setOrderIds = id delle espansioni dalla più vecchia alla più recente, come li dà TCGdex), poi il numero.
+ */
+export function cardResults(cards, setOrderIds = []) {
+  const pos = new Map(setOrderIds.map((id, i) => [id, i]));
+  return (cards ?? []).filter((c) => c.image && !isPocket(c.id))
+    .sort((a, b) => ((pos.get(setIdOf(b.id)) ?? -1) - (pos.get(setIdOf(a.id)) ?? -1)) || natural(a.localId, b.localId));
+}

@@ -137,3 +137,16 @@ export async function findTwin(card, westId) {
   if (!twin) return { missing: 'gemella', setName: it?.name ?? en?.name };
   return { image: twin.image, setName: it?.name ?? en?.name, twin: twin.localId, missing: twin.image ? undefined : 'gemella' };
 }
+
+// ---------------------------------------------------------------------
+// Carta scelta a mano (deciso con Mattia)
+// ---------------------------------------------------------------------
+
+// Una carta dal suo id: { image, name, localId, setName }; null se non c'è
+export const cardById = (lang, id) => get(`/${lang}/cards/${encodeURIComponent(id)}`, `tcg.dex.card.${lang}.${id}`,
+  (c) => (c ? { image: c.image ?? null, name: c.name, localId: c.localId, setName: c.set?.name ?? null } : null));
+
+// Carte con il nome che contiene il testo, in tutte le espansioni: [{ id, localId, name, image }]
+export const searchCards = (lang, text) => get(`/${lang}/cards?name=${encodeURIComponent(text)}`,
+  `tcg.dex.q.${lang}.${M.nameKey(text)}`,
+  (list) => (Array.isArray(list) ? list.map((c) => ({ id: c.id, localId: c.localId, name: c.name, image: c.image ?? null })) : []));

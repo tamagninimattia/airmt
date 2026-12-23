@@ -2,7 +2,8 @@
 import { test, eq, ok } from './runner.js';
 import { parseNumber, formatNumber, isSecret, validateCard, sortCards, matchCard, knownSets,
   readLanguage, readCondition, importItems, IMPORT_COLUMNS, IMPORT_EXAMPLE,
-  dexLang, dexFamily, setKey, pickSet, localKey, subsetIds, dexImage, setOrder, setOrderChanges, nameKey, pickTwin } from '../js/tcg-model.js';
+  dexLang, dexFamily, setKey, pickSet, localKey, subsetIds, dexImage, setOrder, setOrderChanges, nameKey, pickTwin,
+  parseCardRef, cardRef, setIdOf, isPocket, cardResults } from '../js/tcg-model.js';
 
 test('TCG numero della carta: con e senza totale, anche con lettere', () => {
   eq(parseNumber('103/120'), { number: '103', total: '120', error: null });
@@ -135,4 +136,16 @@ test('TCG gemella occidentale: per nome, con foto, stessa posizione, numero più
   eq(pickTwin({ card_number: '200', set_total: '165' }, cands, 165).localId, '199', 'prima quelle con la foto');
   eq(pickTwin({ card_number: 'S12', set_total: null }, [{ localId: 'TG05', image: 'x' }], 100).localId, 'TG05');
   eq(pickTwin({ card_number: '1' }, [], 100), null);
+});
+
+test('TCG carta scelta a mano: riferimento, espansione, TCG Pocket escluso, ordine dei risultati', () => {
+  eq(parseCardRef('en/svp-205'), { lang: 'en', id: 'svp-205' });
+  eq(parseCardRef('zh-tw/SV2a-001'), { lang: 'zh-tw', id: 'SV2a-001' });
+  eq([parseCardRef(''), parseCardRef(null), parseCardRef('svp-205')], [null, null, null]);
+  eq(cardRef('it', 'sv10-081'), 'it/sv10-081');
+  eq([setIdOf('svp-205'), setIdOf('sv03.5-199'), setIdOf('tk-hs-r-2'), setIdOf('swsh12.5gg-GG70')], ['svp', 'sv03.5', 'tk-hs-r', 'swsh12.5gg']);
+  eq([isPocket('A1-036'), isPocket('A2b-010'), isPocket('P-A-001'), isPocket('sv03-125'), isPocket('ex6-105')], [true, true, true, false, false]);
+  const cards = [{ id: 'sv10-213', localId: '213', image: 'x' }, { id: 'svp-205', localId: '205', image: 'x' }, { id: 'svp-216', localId: '216' },
+                 { id: 'A1-036', localId: '036', image: 'x' }, { id: 'sv10-081', localId: '081', image: 'x' }, { id: 'me02.5-079', localId: '079', image: 'x' }];
+  eq(cardResults(cards, ['svp', 'sv10', 'me02.5']).map((c) => c.id), ['me02.5-079', 'sv10-081', 'sv10-213', 'svp-205']);
 });
