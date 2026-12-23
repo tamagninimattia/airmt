@@ -6,6 +6,7 @@ import { h, say, clearMsg, confirmBox } from '../ui.js';
 import * as M from '../tcg-model.js';
 import { loadXlsx, readFile } from '../import-view.js';
 import * as D from '../tcgdex.js';
+import { JP_SETS } from '../tcg-jp-sets.js';
 
 export const TCG_TABS = {
   raw: 'Carte singole Raw',
@@ -108,8 +109,31 @@ const recall = (key, fallback) => { try { return localStorage.getItem('tcg.' + k
 // Nome della lingua di TCGdex (it -> Italiano)
 const DEX_LABEL = { it: 'Italiano', en: 'Inglese', fr: 'Francese', de: 'Tedesco', es: 'Spagnolo', pt: 'Portoghese',
                     ja: 'Giapponese', ko: 'Coreano', 'zh-tw': 'Cinese' };
-// Lingue di TCGdex con cui si leggono le espansioni di una famiglia ('int' = occidentali, nomi in italiano e in inglese)
-const familyLangs = (family) => (family === 'int' ? ['it', 'en'] : [family]);
+// Lingue di TCGdex con cui si leggono le espansioni di una famiglia ('int' = occidentali: nomi in inglese, poi in italiano)
+const familyLangs = (family) => (family === 'int' ? ['en', 'it'] : [family]);
+
+// Espansioni di una famiglia, dalla più recente; le giapponesi con il nome inglese della tabella (deciso con Mattia)
+const setsCache = new Map();
+function familySets(family) {
+  if (!setsCache.has(family)) {
+    const p = Promise.all(familyLangs(family).map((l) => D.setList(l))).then((lists) => M.mergeSetLists(lists).map((s) =>
+      (family !== 'int' && JP_SETS[s.id] ? { ...s, name: JP_SETS[s.id], names: [JP_SETS[s.id], ...s.names] } : s)));
+    p.catch(() => setsCache.delete(family));
+    setsCache.set(family, p);
+  }
+  return setsCache.get(family);
+}
+
+// Espansione dal codice: identificativo di TCGdex (SV2a, sv03.5) o, per le occidentali, sigla ufficiale (MEW); null se non c'è
+async function setByCode(code, family) {
+  const c = String(code ?? '').trim();
+  if (!c) return null;
+  const all = await familySets(family);
+  const exact = all.find((s) => s.id.toLowerCase() === c.toLowerCase());
+  if (exact || family !== 'int') return exact ?? null;
+  const id = await D.byCode(c.toUpperCase()).catch(() => null);
+  return all.find((s) => s.id === id) ?? null;
+}
 
 /**
  * Scelta di un'espansione dall'elenco ufficiale di TCGdex (deciso con Mattia: sempre dall'elenco, così non si
@@ -123,7 +147,7 @@ function setPicker({ id, family, current, used = [], onPick }) {
                              value: chosen ? label(chosen) : '' });
   const ul = h('ul', { class: 'tcg-sets tcg-set-drop', hidden: true });
   const load = async () => {
-    sets ??= M.mergeSetLists(await Promise.all(familyLangs(family).map((l) => D.setList(l))));
+    sets ??= await familySets(family);
     return sets;
   };
   async function fill() {
@@ -221,8 +245,8 @@ function openCard(card) {
   const fromLast = last && last.family === family();
   let official = card ? card.set_total : fromLast ? last.official : null;
   const setName = h('input', { id: 'tcg-set', autocomplete: 'off', value: card?.set_name ?? (fromLast ? last.set_name : '') });
-  const setCode = h('input', { id: 'tcg-code', autocomplete: 'off', value: card?.set_code ?? (fromLast ? last.set_code ?? '' : '') });
-  const number = h('input', { id: 'tcg-num', autocomplete: 'off', placeholder: '103 oppure 103/120', value: card ? M.formatNumber(card) : '' });
+  const setCode = h('input', { id: 'tcg-code', autocomplete: 'off', placeholder: 'MEW, SV2a…', value: card?.set_code ?? (fromLast ? last.set_code ?? '' : '') });
+  const number = h('input', { id: 'tcg-num', autocomplete: 'off', placeholder: '103', value: card ? M.formatNumber(card) : '' });
   const numHint = h('p', { class: 'hint' });
   const name = h('input', { id: 'tcg-name', autocomplete: 'off', value: card?.card_name ?? '' });
   const altNumber = h('input', { id: 'tcg-alt-num', autocomplete: 'off', placeholder: '199', value: card?.alt_number ?? '' });
@@ -236,44 +260,98 @@ function openCard(card) {
   drawConds();
   const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
 
-  // espansione scelta: nome e codice come nella collezione (se c'è già) o come su TCGdex, totale ufficiale
+  // codice dell'espansione (deciso con Mattia: si scrivono codice e numero, il resto si compila da solo)
+  const codeHint = h('p', { class: 'hint' });
+  const setHint = h('p', { class: 'hint' });
+  let chosenCode = null;   // codice dell'espansione scelta, scritto nel campo quando lo si lascia
+
+  // espansione scelta: nome inglese (per le giapponesi dalla tabella JP_SETS; se manca, quello già usato in
+  // collezione o da scrivere), codice ufficiale e totale
   const own = setPicker({ id: 'tcg-dex', family: family(), used: usedSets('tcgdex_set', family()),
     current: card?.tcgdex_set ? { id: card.tcgdex_set, name: card.set_name, names: [card.set_name] }
       : fromLast ? { id: last.id, name: last.set_name, names: [last.set_name] } : null,
     onPick: async (s) => {
-      if (!s) { official = null; lookupOwn(); return; }
+      setHint.textContent = '';
+      if (!s) { official = null; chosenCode = null; lookupOwn(); return; }
+      const asian = M.isAsian(language.value);
       const mine = R.cards.find((c) => c.tcgdex_set === s.id && M.dexFamily(c.language) === family());
-      setName.value = mine?.set_name ?? s.name;
-      official = s.official != null ? String(s.official) : mine?.set_total ?? null;
-      setCode.value = mine?.set_code ?? (M.isAsian(language.value) ? s.id : '');
-      if (!setCode.value && !M.isAsian(language.value)) {
-        const det = await D.setCards('en', s.id).catch(() => null) ?? await D.setCards('it', s.id).catch(() => null);
-        if (det?.code && own.get()?.id === s.id) setCode.value = det.code;
+      if (!asian || JP_SETS[s.id]) setName.value = s.name;
+      else {
+        setName.value = mine?.set_name ?? '';
+        if (!setName.value) setHint.textContent = 'Nome inglese non in tabella: scrivilo, varrà per le prossime carte di questa espansione.';
       }
+      official = s.official != null ? String(s.official) : mine?.set_total ?? null;
+      chosenCode = asian ? s.id : mine?.set_code ?? null;
+      if (!chosenCode && !asian) {
+        const det = await D.setCards('en', s.id).catch(() => null) ?? await D.setCards('it', s.id).catch(() => null);
+        if (own.get()?.id !== s.id) return;
+        chosenCode = det?.code ?? s.id.toUpperCase();
+      }
+      if (document.activeElement !== setCode) setCode.value = chosenCode;
+      codeHint.textContent = '';
       lookupOwn();
     } });
   const alt = setPicker({ id: 'tcg-alt', family: altFam(), used: usedSets('alt_set', altFam()),
     current: card?.alt_set ? { id: card.alt_set, name: card.alt_set_name ?? card.alt_set, names: [card.alt_set_name ?? card.alt_set] } : null,
     onPick: () => lookupAlt() });
 
+  // codice scritto: espansione cercata su TCGdex (identificativo o sigla ufficiale)
+  let codeRun = 0;
+  async function codeChanged() {
+    const mine = ++codeRun;
+    const code = setCode.value.trim();
+    if (!code) { codeHint.textContent = ''; return; }
+    const s = await setByCode(code, family()).catch(() => undefined);
+    if (mine !== codeRun) return;
+    if (s === undefined) codeHint.textContent = 'TCGdex non risponde: riprova o cerca l\'espansione nell\'elenco.';
+    else if (!s) codeHint.textContent = 'Codice non trovato su TCGdex: controllalo o cerca l\'espansione nell\'elenco.';
+    else { codeHint.textContent = ''; if (own.get()?.id !== s.id) own.select(s); }
+  }
+  setCode.addEventListener('blur', () => { if (chosenCode && own.get()) setCode.value = chosenCode; });
+
   // numero con il totale ufficiale dell'espansione, se non è scritto
   const numberText = () => {
     const raw = number.value.trim();
     return raw && !raw.includes('/') && official ? `${raw}/${official}` : raw;
   };
-  // la carta su TCGdex con quel numero: nome (proposto se manca, per le carte occidentali) e foto
-  let ownRun = 0, altRun = 0, timer = null;
+  // nome della carta proposto in inglese: si sostituisce solo se è vuoto o se l'aveva proposto l'app
+  let autoName = null;
+  const fillName = (v) => {
+    if (!v || (name.value.trim() && name.value !== autoName)) return;
+    name.value = v;
+    autoName = v;
+  };
+  const altReady = () => Boolean(alt.get() && M.parseNumber(altNumber.value).number);
+  // la carta su TCGdex con quel numero: nome inglese (le carte asiatiche dall'altra versione o dal Pokédex) e foto
+  let ownRun = 0, altRun = 0;
   async function lookupOwn() {
     const mine = ++ownRun;
     const s = own.get(), n = M.parseNumber(number.value).number;
     if (!s || !n) { numHint.textContent = s && official ? `Carte del set: ${official}. Basta il numero, il totale si aggiunge da solo.` : ''; return; }
     numHint.textContent = 'Cerco la carta su TCGdex…';
-    const x = await D.cardIn(M.dexLang(language.value), s.id, n).catch(() => undefined);
+    const lang = M.dexLang(language.value);
+    const x = await D.cardIn(lang, s.id, n).catch(() => undefined);
     if (mine !== ownRun) return;
     if (x === undefined) { numHint.textContent = 'TCGdex non risponde: la carta si salva lo stesso.'; return; }
     if (!x) { numHint.textContent = `Su TCGdex il numero ${n} non c'è in questa espansione${official ? ` (${official} carte)` : ''}.`; return; }
-    numHint.textContent = `Su TCGdex: ${x.name}, n. ${x.localId}${x.image ? '' : ' (senza foto)'}.`;
-    if (!name.value.trim() && !M.isAsian(language.value)) name.value = x.name;
+    const photo = x.image ? '' : ' (senza foto)';
+    if (!M.isAsian(language.value)) {
+      const en = lang === 'en' ? x : await D.cardIn('en', s.id, n).catch(() => null);
+      if (mine !== ownRun) return;
+      numHint.textContent = `Su TCGdex: ${en?.name ?? x.name}, n. ${x.localId}${photo}.`;
+      fillName(en?.name ?? x.name);
+      return;
+    }
+    numHint.textContent = `Su TCGdex: ${x.name}, n. ${x.localId}${photo}.`;
+    if (altReady()) return;   // il nome viene dall'altra versione
+    const dex = await D.cardDex(lang, x.id).catch(() => null);
+    const species = dex?.dexId ? await D.speciesName(dex.dexId).catch(() => null) : null;
+    if (mine !== ownRun || altReady()) return;
+    const w = M.westName(x.name, species);
+    if (w) {
+      numHint.textContent = `Su TCGdex: ${x.name} (${w}, dal Pokédex), n. ${x.localId}${photo}.`;
+      fillName(w);
+    } else numHint.textContent += ' Nome inglese non trovato (allenatore o energia): scrivilo o indica l\'altra versione.';
   }
   async function lookupAlt() {
     const mine = ++altRun;
@@ -287,14 +365,18 @@ function openCard(card) {
     }
     if (mine !== altRun) return;
     altHint.textContent = x ? `Su TCGdex: ${x.name}, n. ${x.localId}.` : `Su TCGdex il numero ${n} non c'è in questa espansione.`;
+    // carta asiatica: il nome inglese esatto è quello della versione occidentale
+    if (x && M.isAsian(language.value)) fillName(x.name);
   }
-  const later = (fn) => () => { clearTimeout(timer); timer = setTimeout(fn, 350); };
+  const later = (fn) => { let t = null; return () => { clearTimeout(t); t = setTimeout(fn, 350); }; };
+  setCode.addEventListener('input', later(codeChanged));
   number.addEventListener('input', later(lookupOwn));
   altNumber.addEventListener('input', later(lookupAlt));
   language.addEventListener('change', () => {
     own.setFamily(family());
     alt.setFamily(altFam());
     altSearchBtn.hidden = !M.isAsian(language.value);
+    codeChanged();
     lookupOwn();
   });
 
@@ -313,6 +395,8 @@ function openCard(card) {
     const { errors, row } = M.validateCard({ set_name: setName.value, set_code: setCode.value, number: numberText(),
       card_name: name.value, language: language.value, condition, tcgdex_set: s?.id,
       alt_set: a?.id, alt_set_name: a ? (a.name ?? a.id) : '', alt_number: altNumber.value }, { needDex: true });
+    // codice come stampato (SV2a), non tutto maiuscolo
+    if (chosenCode && s && row.set_code === chosenCode.toUpperCase()) row.set_code = chosenCode;
     if (errors.length) {
       error.textContent = errors.join(' ');
       error.hidden = false;
@@ -344,6 +428,7 @@ function openCard(card) {
     if (again) {
       number.value = '';
       name.value = '';
+      autoName = null;
       altNumber.value = '';
       numHint.textContent = '';
       altHint.textContent = '';
@@ -360,10 +445,10 @@ function openCard(card) {
     h('div', { class: 'tcg-form' },
       field('tcg-lang', 'Lingua', language),
       h('div', { class: 'field' }, h('span', { class: 'label' }, 'Condizioni'), condBox),
-      h('div', { class: 'field wide' }, h('label', { for: 'tcg-dex' }, 'Espansione (elenco di TCGdex)'), own.el),
-      field('tcg-set', 'Nome mostrato dell\'espansione', setName),
-      field('tcg-code', 'Codice espansione', setCode),
+      field('tcg-code', 'Codice espansione', setCode, codeHint),
       field('tcg-num', 'Numero', number, numHint),
+      h('div', { class: 'field wide' }, h('label', { for: 'tcg-dex' }, 'Espansione (oppure cercala nell\'elenco di TCGdex)'), own.el),
+      field('tcg-set', 'Nome dell\'espansione', setName, setHint),
       field('tcg-name', 'Nome carta', name)),
     h('fieldset', { class: 'tcg-alt' },
       h('legend', null, 'Altra versione (facoltativa)'),
@@ -383,11 +468,11 @@ function openCard(card) {
   dlg.addEventListener('close', () => dlg.remove());
   document.body.append(dlg);
   dlg.showModal();
-  (card ? name : own.get() ? number : own.input).focus();
+  (card ? name : own.get() ? number : setCode).focus();
   if (card || own.get()) { lookupOwn(); lookupAlt(); }
 }
 
-// Ricerca per nome nelle espansioni occidentali (italiano, poi inglese), con le miniature: un clic sceglie
+// Ricerca per nome nelle espansioni occidentali (inglese, poi italiano), con le miniature: un clic sceglie
 // la carta come altra versione. Solo carte fisiche, espansioni più recenti prima.
 async function searchAlt(text, box, onPick) {
   text = String(text ?? '').trim();
@@ -396,7 +481,7 @@ async function searchAlt(text, box, onPick) {
   const word = text.split(/[\s'’-]+/).sort((a, b) => b.length - a.length)[0];
   let found = [], sets = [];
   try {
-    for (const lang of ['it', 'en']) {
+    for (const lang of ['en', 'it']) {
       const [list, s] = await Promise.all([D.searchCards(lang, word), D.setList(lang).catch(() => [])]);
       found = list.filter((x) => M.nameKey(x.name).includes(M.nameKey(text)));
       sets = s;

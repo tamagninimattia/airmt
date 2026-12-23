@@ -4,7 +4,8 @@ import { parseNumber, formatNumber, isSecret, validateCard, sortCards, matchCard
   readLanguage, readCondition, importItems, IMPORT_COLUMNS, IMPORT_EXAMPLE,
   dexLang, dexFamily, setKey, pickSet, localKey, subsetIds, dexImage, setOrder, setOrderChanges, nameKey,
   setIdOf, isPocket, cardResults, ptcgImage, isPlaceholder, altFamily, photoPlan, shownSource, newSources, seenAfter,
-  validUrl, mergeSetLists, matchSet } from '../js/tcg-model.js';
+  validUrl, mergeSetLists, matchSet, westName, speciesFrom } from '../js/tcg-model.js';
+import { JP_SETS } from '../js/tcg-jp-sets.js';
 
 test('TCG numero della carta: con e senza totale, anche con lettere', () => {
   eq(parseNumber('103/120'), { number: '103', total: '120', error: null });
@@ -219,4 +220,17 @@ test('TCG import: altra versione facoltativa', () => {
   eq([r.items[0].errors, r.items[0].row.alt_set_name, r.items[0].row.alt_number], [[], '151', '199']);
   ok(r.items[1].errors.some((e) => e.includes('numero dell\'altra versione')));
   eq(importItems([{ line: 1, cells: ['Espansione', 'Numero', 'Carta', 'Lingua', 'Condizioni'] }]).error, 'il file non ha righe sotto le intestazioni', 'colonne facoltative');
+});
+
+test('TCG nome inglese delle carte giapponesi: specie dal Pokédex, parti latine copiate', () => {
+  eq(westName('リザードンex', 'Charizard'), 'Charizard ex');
+  eq(westName('ロケット団のソーナンス', 'Wobbuffet'), 'Team Rocket\'s Wobbuffet');
+  eq(westName('メガリザードンXex', 'Charizard'), 'Mega Charizard X ex');
+  eq(westName('ピカチュウVMAX', 'Pikachu'), 'Pikachu VMAX');
+  eq(westName('ピカチュウ', 'Pikachu'), 'Pikachu');
+  eq(westName('ナンジャモ', null), null, 'allenatori: niente specie');
+  eq(speciesFrom(['Charizard ex', 'Charizard', 'Charizard', 'Charizard V']), 'Charizard');
+  eq(speciesFrom(['Mew ex', 'Mew']), 'Mew', 'a parità il più corto');
+  eq(speciesFrom([]), null);
+  eq([JP_SETS.SV2a, JP_SETS.SV10, JP_SETS.S12a], ['Pokémon Card 151', 'Glory of Team Rocket', 'VSTAR Universe']);
 });

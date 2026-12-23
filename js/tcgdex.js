@@ -98,3 +98,11 @@ export async function cardIn(lang, setId, number) {
 export const searchCards = (lang, text) => get(`/${lang}/cards?name=${encodeURIComponent(text)}`,
   `tcg.dex.q.${lang}.${M.nameKey(text)}`,
   (list) => (Array.isArray(list) ? list.map((c) => ({ id: c.id, localId: c.localId, name: c.name, image: c.image ?? null })) : []));
+
+// Numero del Pokédex e nome di una carta: { dexId, name }; null se non c'è
+export const cardDex = (lang, id) => get(`/${lang}/cards/${encodeURIComponent(id)}`, `tcg.dex.cd.${lang}.${id}`,
+  (c) => (c ? { dexId: c.dexId?.[0] ?? null, name: c.name } : null));
+
+// Nome inglese di una specie dal numero del Pokédex (il più frequente tra le carte inglesi); null se nessuna carta
+export const speciesName = (dexId) => get(`/en/cards?dexId=eq:${encodeURIComponent(dexId)}`, `tcg.dex.sp.${dexId}`,
+  (list) => M.speciesFrom(Array.isArray(list) ? list.map((c) => c.name) : []));

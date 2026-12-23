@@ -414,3 +414,30 @@ export function matchSet(set, query) {
   const hay = setKey([...set.names, set.id, set.code ?? ''].join(' '));
   return words.every((w) => hay.includes(w));
 }
+
+// ---------------------------------------------------------------------
+// Nomi in inglese (deciso con Mattia): per le carte giapponesi, coreane e cinesi TCGdex ha solo i nomi nella
+// loro lingua; il nome della carta viene dall'altra versione se è indicata, altrimenti dal numero del Pokédex
+// ---------------------------------------------------------------------
+
+/**
+ * Nome inglese di una carta asiatica dal nome della specie (species, dal numero del Pokédex) e dal nome
+ * originale, da cui si copiano le parti in lettere latine: «Mega» davanti, X/Y delle megaevoluzioni e il
+ * suffisso (ex, EX, GX, V, VMAX, VSTAR, BREAK), più «Team Rocket's» per le carte del Team Rocket.
+ * null senza specie (allenatori, strumenti, energie).
+ */
+export function westName(jpName, species) {
+  if (!species) return null;
+  const s = String(jpName ?? '').trim();
+  const mega = /^メガ/.test(s);
+  const m = /([XY])?\s*(VMAX|VSTAR|V-UNION|GX|EX|ex|V|BREAK|LV\.X)?$/.exec(s);
+  return (/^ロケット団の/.test(s) ? 'Team Rocket\'s ' : '') + (mega ? 'Mega ' : '') + species
+    + (mega && m?.[1] ? ' ' + m[1] : '') + (m?.[2] ? ' ' + m[2] : '');
+}
+
+// Nome della specie dalle carte inglesi con lo stesso numero del Pokédex: il nome più frequente, a parità il più corto
+export function speciesFrom(names) {
+  const count = new Map();
+  for (const n of names ?? []) if (n) count.set(n, (count.get(n) ?? 0) + 1);
+  return [...count].sort((a, b) => b[1] - a[1] || a[0].length - b[0].length)[0]?.[0] ?? null;
+}
