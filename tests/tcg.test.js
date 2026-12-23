@@ -1,7 +1,8 @@
 // TCG, carte singole raw: numero della carta, fuori serie, controlli, ordinamento, ricerca, espansioni note
 import { test, eq, ok } from './runner.js';
 import { parseNumber, formatNumber, isSecret, validateCard, sortCards, matchCard, knownSets,
-  readLanguage, readCondition, importItems, IMPORT_COLUMNS, IMPORT_EXAMPLE } from '../js/tcg-model.js';
+  readLanguage, readCondition, importItems, IMPORT_COLUMNS, IMPORT_EXAMPLE,
+  dexLang, dexFamily, setKey, pickSet, localKey, subsetIds, dexImage } from '../js/tcg-model.js';
 
 test('TCG numero della carta: con e senza totale, anche con lettere', () => {
   eq(parseNumber('103/120'), { number: '103', total: '120', error: null });
@@ -83,4 +84,32 @@ test('TCG import: totale e codice dall\'espansione nota, date di Excel, errori, 
   eq([b.row.card_number, b.row.set_total, b.errors], ['1', '12', []]);
   eq(c.errors.length, 3, 'nome mancante, lingua e condizioni sconosciute: ' + c.errors.join(' '));
   ok(importItems([{ line: 1, cells: ['Carta', 'Numero'] }]).error.includes('Espansione'), 'colonne mancanti');
+});
+
+test('TCG foto: lingue e famiglie di espansioni di TCGdex', () => {
+  eq([dexLang('IT'), dexLang('JP'), dexLang('ZH'), dexLang('PT')], ['it', 'ja', 'zh-tw', 'pt']);
+  eq([dexFamily('IT'), dexFamily('EN'), dexFamily('JP'), dexFamily('KO')], ['int', 'int', 'ja', 'ko']);
+  eq([setKey('Pokémon 151'), setKey('151'), setKey('Evoluzioni  Prismatiche!')], ['151', '151', 'evoluzioni prismatiche']);
+  eq(dexImage('https://x/it/sv/sv03.5/199'), 'https://x/it/sv/sv03.5/199/low.webp');
+});
+
+test('TCG foto: espansione dal nome in più lingue, a parità di nome quella con lo stesso totale', () => {
+  const it = [{ id: 'sv03.5', name: '151', cardCount: { official: 165 } }, { id: 'sv08.5', name: 'Evoluzioni Prismatiche', cardCount: { official: 131 } },
+              { id: 'base1', name: 'Set Base', cardCount: { official: 102 } }, { id: 'base4', name: 'Set Base', cardCount: { official: 130 } }];
+  const en = [{ id: 'sv08.5', name: 'Prismatic Evolutions', cardCount: { official: 131 } }];
+  eq(pickSet({ setName: 'Pokémon 151', setTotal: '165' }, [it, en]), 'sv03.5');
+  eq(pickSet({ setName: 'prismatic evolutions' }, [it, en]), 'sv08.5');
+  eq(pickSet({ setName: 'Set Base', setTotal: '130' }, [it]), 'base4');
+  eq(pickSet({ setName: 'Set Base', setTotal: '999' }, [it]), 'base1');
+  eq(pickSet({ setName: 'Inventata' }, [it, en]), null);
+  const ja = [{ id: 'SV2a', name: 'ポケモンカード151', cardCount: { official: 165 } }];
+  eq(pickSet({ setName: '151 giapponese', code: 'sv2a', asian: true }, [ja]), 'SV2a', 'giapponese dal codice');
+});
+
+test('TCG foto: numero della carta e sotto-espansioni', () => {
+  eq([localKey('001'), localKey('1'), localKey('GG01'), localKey('tg05'), localKey('0'), localKey('SWSH001')], ['1', '1', 'GG1', 'TG5', '0', 'SWSH1']);
+  const sets = [{ id: 'swsh12.5' }, { id: 'swsh12.5gg' }, { id: 'sv03' }, { id: 'sv03.5' }, { id: 'swsh10tg' }, { id: 'swsh10' }];
+  eq(subsetIds('swsh12.5', sets), ['swsh12.5gg']);
+  eq(subsetIds('sv03', sets), [], 'sv03.5 non è una sotto-espansione');
+  eq(subsetIds('swsh10', sets), ['swsh10tg']);
 });

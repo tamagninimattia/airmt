@@ -1,10 +1,11 @@
 // TCG (deciso con Mattia): la collezione di carte collezionabili, sezione dell'app accanto ad AirTM ed Eureka.
 // Una scheda per categoria (#/tcg/<scheda>). Carte singole Raw: elenco con ricerca, finestra per aggiungere,
-// modificare ed eliminare (tabella tcg_raw). Le altre schede sono ancora vuote.
+// modificare ed eliminare (tabella tcg_raw), importazione da Excel e foto da TCGdex. Le altre schede sono ancora vuote.
 import { sb, rows, rowsAll } from '../db.js';
 import { h, say, clearMsg, confirmBox } from '../ui.js';
 import * as M from '../tcg-model.js';
 import { loadXlsx, readFile } from '../import-view.js';
+import * as D from '../tcgdex.js';
 
 export const TCG_TABS = {
   raw: 'Carte singole Raw',
@@ -40,7 +41,8 @@ async function renderRaw(root) {
         '. Se la tabella tcg_raw non c\'è ancora, esegui su Supabase l\'SQL più recente di contabilita_schema.sql.')));
     return;
   }
-  R = { root, cards, query: '' };
+  // photos: id della carta -> foto trovata o motivo per cui manca; groups: ricerche dell'espansione in corso
+  R = { root, cards, query: '', photos: new Map(), waits: new Map(), groups: new Map(), thumbs: new Map() };
   drawRaw();
 }
 
@@ -58,6 +60,7 @@ function drawRaw() {
     R.cards.length ? search : null,
     list));
   fillList(list);
+  loadPhotos();
 }
 
 function fillList(box) {
@@ -65,6 +68,7 @@ function fillList(box) {
     box.replaceChildren(h('p', { class: 'muted' }, 'Nessuna carta: aggiungi la prima con «Aggiungi carta».'));
     return;
   }
+  R.thumbs.clear();
   const shown = M.sortCards(R.cards).filter((c) => M.matchCard(c, R.query));
   if (!shown.length) {
     box.replaceChildren(h('p', { class: 'muted' }, 'Nessuna carta corrisponde alla ricerca.'));
@@ -78,7 +82,7 @@ function fillList(box) {
       h('td', { class: 'c-set', 'data-num': (c.set_code ? c.set_code + ' ' : '') + M.formatNumber(c) }, c.set_name),
       h('td', { class: 'muted c-code' }, c.set_code || ''),
       h('td', { class: 'num c-num' + (M.isSecret(c) ? ' secret' : ''), title: M.isSecret(c) ? 'Fuori serie' : null }, M.formatNumber(c)),
-      h('td', { class: 'c-name' }, h('button', { type: 'button', class: 'link-plain tcg-name', title: 'Modifica', onclick: () => openCard(c) }, c.card_name)),
+      h('td', { class: 'c-name' }, h('div', { class: 'c-name-in' }, thumb(c), h('button', { type: 'button', class: 'link-plain tcg-name', title: 'Modifica', onclick: () => openCard(c) }, c.card_name))),
       h('td', { class: 'c-lang', title: M.languageLabel(c.language) }, c.language),
       h('td', { class: 'c-cond' }, condBadge(c.condition)),
       h('td', { class: 'act' },
@@ -143,6 +147,9 @@ function openCard(card) {
     }
     try {
       if (card) {
+        // espansione o famiglia di lingue cambiata: l'abbinamento a TCGdex si rifà
+        if ('tcgdex_set' in card && groupKey(card) !== groupKey(row)) row.tcgdex_set = null;
+        R.photos.delete(card.id);
         const [saved] = await rows(sb.from('tcg_raw').update(row).eq('id', card.id).select('*'));
         R.cards = R.cards.map((c) => (c.id === card.id ? saved : c));
       } else {
@@ -351,4 +358,177 @@ function openImport() {
   dlg.addEventListener('close', () => dlg.remove());
   document.body.append(dlg);
   dlg.showModal();
+}
+
+// ---------------------------------------------------------------------
+// Foto da TCGdex (deciso con Mattia: solo le foto). Le carte con la stessa espansione e famiglia di lingue
+// (internazionale, giapponese, coreano, cinese) condividono l'espansione di TCGdex, trovata da sola (codice,
+// poi nome) e salvata in tcg_raw.tcgdex_set; se manca o è sbagliata si sceglie dalla foto grande.
+// ---------------------------------------------------------------------
+
+const groupKey = (c) => M.setKey(c.set_name) + '|' + M.dexFamily(c.language);
+
+// Miniatura accanto al nome: si aggiorna da sola quando la foto arriva
+function thumb(c) {
+  const b = h('button', { type: 'button', class: 'tcg-thumb', 'aria-label': 'Foto di ' + c.card_name, onclick: () => openPhoto(c) });
+  R.thumbs.set(c.id, b);
+  paintThumb(c.id);
+  return b;
+}
+function paintThumb(id) {
+  const b = R.thumbs.get(id);
+  if (!b) return;
+  const p = R.photos.get(id);
+  b.className = 'tcg-thumb' + (!p || p.loading ? ' loading' : p.image ? '' : ' none');
+  b.title = !p || p.loading ? 'Cerco la foto…' : p.image ? 'Foto' : 'Foto non trovata';
+  b.replaceChildren(p?.image ? h('img', { src: M.dexImage(p.image, 'low'), alt: '', loading: 'lazy', decoding: 'async' }) : p && !p.loading ? '?' : '');
+}
+
+// Espansione di TCGdex di un gruppo: quella salvata (la più usata nel gruppo), altrimenti cercata e salvata
+function groupSet(key, cards) {
+  const counts = new Map();
+  for (const c of cards) if (c.tcgdex_set) counts.set(c.tcgdex_set, (counts.get(c.tcgdex_set) ?? 0) + 1);
+  if (counts.size) return Promise.resolve([...counts].sort((a, b) => b[1] - a[1])[0][0]);
+  if (!R.groups.has(key)) {
+    R.groups.set(key, D.findSet(cards).then(async (id) => {
+      if (id) await linkGroup(cards, id).catch(() => {});   // senza la colonna (SQL non eseguito) si ricerca ogni volta
+      return id;
+    }));
+    R.groups.get(key).catch(() => R.groups.delete(key));
+  }
+  return R.groups.get(key);
+}
+
+// Salva l'espansione di TCGdex sulle carte del gruppo che non l'hanno o l'hanno diversa
+async function linkGroup(cards, id) {
+  const ids = cards.filter((c) => c.tcgdex_set !== id).map((c) => c.id);
+  if (!ids.length) return;
+  await rows(sb.from('tcg_raw').update({ tcgdex_set: id }).in('id', ids));
+  for (const c of R.cards) if (ids.includes(c.id)) c.tcgdex_set = id;
+}
+
+// Cerca le foto delle carte che non le hanno ancora
+async function loadPhotos() {
+  const todo = R.cards.filter((c) => !R.photos.has(c.id));
+  if (!todo.length) return;
+  const groups = new Map();
+  for (const c of R.cards) {
+    const k = groupKey(c);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(c);
+  }
+  for (const c of todo) {
+    R.photos.set(c.id, { loading: true });
+    let done;
+    R.waits.set(c.id, new Promise((r) => { done = r; }));
+    R.waits.get(c.id).done = done;
+  }
+  const finish = (c, res) => {
+    R.photos.set(c.id, res);
+    paintThumb(c.id);
+    R.waits.get(c.id)?.done?.(res);
+  };
+  await Promise.all([...new Set(todo.map(groupKey))].map(async (k) => {
+    let setId;
+    try { setId = await groupSet(k, groups.get(k)); } catch { setId = undefined; }
+    for (const c of todo.filter((x) => groupKey(x) === k)) {
+      if (setId === undefined) { finish(c, { error: true }); continue; }
+      if (!setId) { finish(c, { missing: 'espansione' }); continue; }
+      try {
+        const r = await D.findPhoto(c, setId);
+        finish(c, { ...r, setId, missing: r.missing ?? (r.image ? undefined : 'foto') });
+      } catch {
+        finish(c, { error: true, setId });
+      }
+    }
+  }));
+}
+
+// Foto grande con i dati della carta; se manca, il motivo e la scelta dell'espansione
+async function openPhoto(c) {
+  clearMsg();
+  const box = h('div', { class: 'tcg-photo' });
+  const dlg = h('dialog', { class: 'sheet wide' }, box);
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+  box.replaceChildren(h('p', { class: 'muted' }, 'Cerco la foto…'));
+  let p = R.photos.get(c.id);
+  if (!p || p.loading) p = await (R.waits.get(c.id) ?? Promise.resolve({ error: true }));
+  const why = {
+    espansione: `Non trovo l'espansione «${c.set_name}» su TCGdex: sceglila dall'elenco.`,
+    numero: `Nell'espansione ${p.setName ?? p.setId ?? ''} di TCGdex non c'è la carta numero ${c.card_number}: controlla il numero o scegli un'altra espansione.`,
+    foto: 'TCGdex ha la carta ma non ancora la sua foto.'
+  };
+  const lang = M.languageLabel(c.language).toLowerCase();
+  box.replaceChildren(
+    p.image
+      ? h('a', { class: 'tcg-photo-img', href: M.dexImage(p.image, 'high'), target: '_blank', rel: 'noopener', title: 'Apri la foto' },
+          h('img', { src: M.dexImage(p.image, 'high'), alt: `${c.card_name}, ${c.set_name} ${M.formatNumber(c)}` }))
+      : h('div', { class: 'tcg-photo-img empty' }, '?'),
+    h('div', { class: 'tcg-photo-info' },
+      h('h2', null, c.card_name),
+      h('p', null, `${c.set_name}${c.set_code ? ' (' + c.set_code + ')' : ''} · ${M.formatNumber(c)}`),
+      h('p', null, M.languageLabel(c.language), ' · ', condBadge(c.condition)),
+      p.image && p.setName ? h('p', { class: 'muted' }, `Su TCGdex: ${p.setName}`) : null,
+      p.fallback ? h('p', { class: 'hint' }, `Foto in inglese: in ${lang} TCGdex non ce l'ha.`) : null,
+      p.error ? h('p', { class: 'form-error' }, 'TCGdex non risponde: controlla la connessione e riprova più tardi.') : null,
+      p.missing ? h('p', { class: 'form-error' }, why[p.missing]) : null,
+      h('div', { class: 'actions' },
+        h('button', { type: 'button', class: p.missing === 'espansione' ? '' : 'quiet', onclick: () => chooseSet(c, box, dlg) }, 'Cambia espansione'),
+        h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Chiudi')),
+      h('p', { class: 'hint' }, 'Foto: ', h('a', { href: 'https://tcgdex.dev', target: '_blank', rel: 'noopener' }, 'TCGdex'))));
+}
+
+// Elenco delle espansioni di TCGdex (nella lingua della carta, le più recenti prima) per abbinarne una a
+// tutte le carte con la stessa espansione e famiglia di lingue
+async function chooseSet(c, box, dlg) {
+  box.replaceChildren(h('p', { class: 'muted' }, 'Carico le espansioni di TCGdex…'));
+  let sets;
+  try {
+    sets = [...(await D.setList(M.dexLang(c.language)))].reverse();
+  } catch (e) {
+    box.replaceChildren(h('p', { class: 'form-error' }, 'Espansioni non caricate: ' + e.message + '.'),
+      h('div', { class: 'actions' }, h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Chiudi')));
+    return;
+  }
+  const group = R.cards.filter((x) => groupKey(x) === groupKey(c));
+  const current = c.tcgdex_set ?? R.photos.get(c.id)?.setId ?? null;
+  const search = h('input', { type: 'search', placeholder: 'Cerca per nome o sigla (sv03.5, swsh12…)', 'aria-label': 'Cerca un\'espansione',
+                              value: c.set_name, autocomplete: 'off' });
+  const list = h('ul', { class: 'tcg-sets' });
+  const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
+  const fill = () => {
+    const words = M.setKey(search.value).split(' ').filter(Boolean);
+    const shown = sets.filter((s) => words.every((w) => M.setKey(s.name + ' ' + s.id).includes(w))).slice(0, 80);
+    list.replaceChildren(...(shown.length ? shown.map((s) => h('li', null,
+      h('button', { type: 'button', class: s.id === current ? 'on' : null, onclick: () => pick(s) },
+        h('strong', null, s.name), h('span', { class: 'muted' }, ` · ${s.id}${s.cardCount?.official ? ' · ' + s.cardCount.official + ' carte' : ''}`))))
+      : [h('li', { class: 'muted' }, 'Nessuna espansione: prova con meno parole.')]));
+  };
+  search.addEventListener('input', fill);
+  async function pick(s) {
+    error.hidden = true;
+    try {
+      await linkGroup(group.map((x) => ({ ...x, tcgdex_set: null })), s.id);
+    } catch (e) {
+      error.textContent = 'Espansione non salvata: ' + e.message +
+        '. Se la colonna tcgdex_set non c\'è ancora, esegui su Supabase l\'SQL più recente di contabilita_schema.sql.';
+      error.hidden = false;
+      return;
+    }
+    R.groups.delete(groupKey(c));
+    for (const x of group) R.photos.delete(x.id);
+    dlg.close();
+    const n = group.length;
+    say(`${s.name} abbinata a ${n === 1 ? '1 carta' : n + ' carte'} di «${c.set_name}».`);
+    drawRaw();
+  }
+  box.replaceChildren(h('div', { class: 'tcg-choose' },
+    h('h2', null, 'Espansione su TCGdex'),
+    h('p', { class: 'hint' }, `Vale per ${group.length === 1 ? 'questa carta' : 'le ' + group.length + ' carte'} di «${c.set_name}» in ${M.isAsian(c.language) ? M.languageLabel(c.language).toLowerCase() : 'lingue occidentali'}.`),
+    search, list, error,
+    h('div', { class: 'actions' }, h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Annulla'))));
+  fill();
+  search.focus();
 }

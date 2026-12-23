@@ -181,3 +181,57 @@ export function importItems(table, existing = []) {
   });
   return { error: items.length ? null : 'il file non ha righe sotto le intestazioni', items };
 }
+
+// ---------------------------------------------------------------------
+// Foto delle carte da TCGdex (deciso con Mattia: solo le foto, niente prezzi). Regole pure dell'abbinamento;
+// le richieste stanno in js/tcgdex.js.
+// ---------------------------------------------------------------------
+
+// Lingua della carta -> lingua di TCGdex. Giapponese, coreano e cinese hanno espansioni proprie
+// (identificativo = codice, come SV2a); le altre lingue condividono le espansioni internazionali.
+const DEX_LANG = { IT: 'it', EN: 'en', FR: 'fr', DE: 'de', ES: 'es', PT: 'pt', JP: 'ja', KO: 'ko', ZH: 'zh-tw' };
+export const dexLang = (language) => DEX_LANG[language] ?? 'en';
+export const isAsian = (language) => ['ja', 'ko', 'zh-tw'].includes(dexLang(language));
+// Famiglia di espansioni: le carte della stessa espansione e famiglia condividono l'espansione di TCGdex
+export const dexFamily = (language) => (isAsian(language) ? dexLang(language) : 'int');
+
+// Nome dell'espansione per il confronto: senza maiuscole, accenti, punteggiatura e «Pokémon» davanti
+export function setKey(name) {
+  return plain(name).replace(/[^a-z0-9]+/g, ' ').trim().replace(/^pokemon /, '');
+}
+
+/**
+ * Espansione di TCGdex dal nome (e, per giapponese, coreano e cinese, dal codice uguale all'identificativo).
+ * lists: elenchi delle espansioni [{ id, name, cardCount: { official } }] in una o più lingue.
+ * A parità di nome vale quella con lo stesso numero di carte del set. null se non si trova.
+ */
+export function pickSet({ setName, setTotal, code, asian }, lists) {
+  const all = new Map();
+  for (const list of lists) for (const s of list ?? []) if (!all.has(s.id)) all.set(s.id, s);
+  const sets = [...all.values()];
+  if (asian && code) {
+    const byId = sets.find((s) => s.id.toUpperCase() === String(code).toUpperCase());
+    if (byId) return byId.id;
+  }
+  const k = setKey(setName);
+  if (!k) return null;
+  // nome uguale in una delle lingue (lo stesso id può comparire con nomi diversi)
+  const hits = [...new Set(lists.flatMap((list) => (list ?? []).filter((s) => setKey(s.name) === k).map((s) => s.id)))];
+  if (!hits.length) return null;
+  const sameTotal = hits.filter((id) => String(all.get(id)?.cardCount?.official ?? '') === String(setTotal ?? ''));
+  return (sameTotal[0] ?? hits[0]);
+}
+
+// Numero della carta per il confronto: «001», «1» e «01» sono la stessa carta; «GG01» = «GG1»
+export function localKey(n) {
+  return String(n ?? '').trim().toUpperCase().replace(/^([A-Z-]*)0+(?=\d)/, '$1');
+}
+
+// Sotto-espansioni di un'espansione (Galleria Galar swsh12.5gg, Galleria Allenatori swsh10tg):
+// stesso identificativo seguito solo da lettere (sv03.5 non è una sotto-espansione di sv03)
+export function subsetIds(setId, sets) {
+  return (sets ?? []).map((s) => s.id).filter((id) => id !== setId && id.startsWith(setId) && /^[a-z]+$/i.test(id.slice(setId.length)));
+}
+
+// Indirizzo della foto di TCGdex: low per le miniature, high per la foto grande
+export const dexImage = (base, size = 'low') => `${base}/${size}.webp`;

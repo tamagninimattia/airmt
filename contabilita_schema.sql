@@ -1018,3 +1018,5 @@ drop policy if exists "own rows" on public.tcg_raw;
 create policy "own rows" on public.tcg_raw for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 grant select, insert, update, delete on public.tcg_raw to authenticated;
+-- espansione di TCGdex per le foto (deciso con Mattia), trovata da sola o scelta a mano; vuota = da cercare
+alter table public.tcg_raw add column if not exists tcgdex_set text;
