@@ -455,3 +455,74 @@ export function speciesFrom(names) {
   for (const n of names ?? []) if (n) count.set(n, (count.get(n) ?? 0) + 1);
   return [...count].sort((a, b) => b[1] - a[1] || a[0].length - b[0].length)[0]?.[0] ?? null;
 }
+
+// ---------------------------------------------------------------------
+// Versione occidentale trovata da sola (deciso con Mattia: per le carte giapponesi bastano codice e numero).
+// Una carta giapponese e la sua versione occidentale hanno lo stesso illustratore e gli stessi dati di gioco:
+// per i Pokémon PS, danni degli attacchi e numero del Pokédex, per allenatori ed energie il tipo e i numeri
+// del testo dell'effetto (8 in «pesca 8 carte»; non l'1, spesso sottinteso). Si confrontano i dati di TCGdex delle due carte.
+// ---------------------------------------------------------------------
+
+// Dati di una carta di TCGdex utili al confronto (le cifre a larghezza piena diventano normali)
+export function cardSig(c) {
+  const nfkc = (s) => String(s ?? '').normalize('NFKC');
+  return {
+    id: c.id, localId: c.localId, name: c.name, image: c.image ?? null,
+    illustrator: c.illustrator ?? null, hp: c.hp ?? null, dexId: c.dexId?.[0] ?? null,
+    category: c.category ?? null, trainerType: c.trainerType ?? null, rarity: c.rarity ?? null, reg: c.regulationMark ?? null,
+    damages: (c.attacks ?? []).map((a) => nfkc(a.damage).replace(/\s+/g, '').replace(/[×x]/g, '×')).join('|'),
+    // un «1» da solo non conta: il giapponese spesso lo sottintende («ベンチポケモンと» = «1 of your Benched»)
+    effect: (nfkc(c.effect).match(/\d+/g) ?? []).filter((d) => d !== '1').join(',')
+  };
+}
+
+const artist = (s) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+// La carta occidentale e può essere la stessa carta di quella giapponese jp: stesso illustratore e, per i Pokémon,
+// stessi PS, danni e numero del Pokédex; per allenatori ed energie stesso tipo (il testo non si può confrontare:
+// i numeri dell'effetto e il segno di regolamento servono solo a scegliere tra più carte, vedi pickWestern)
+export function sameCard(jp, e) {
+  if (!jp?.illustrator || artist(jp.illustrator) !== artist(e.illustrator) || jp.category !== e.category) return false;
+  if (jp.category === 'Pokemon') {
+    return jp.hp === e.hp && jp.damages === e.damages && (!jp.dexId || !e.dexId || jp.dexId === e.dexId);
+  }
+  return (jp.trainerType ?? null) === (e.trainerType ?? null);
+}
+
+/**
+ * Versione occidentale di una carta giapponese tra le candidate (dati di cardSig): { best, sure, matches }.
+ * Tra le carte possibili (sameCard) restano quelle con lo stesso segno di regolamento (G, H…: stessa epoca)
+ * e, per allenatori ed energie, quelle con gli stessi numeri nell'effetto se ce ne sono. Ordine: stessa
+ * rarità, poi l'espansione occidentale «gemella» (affinity: dove vanno i Pokémon della stessa espansione
+ * giapponese), poi la posizione più vicina nel set (numero / carte del set: distingue normale, full art e
+ * oro; jpPos della carta giapponese, official: id dell'espansione -> carte), poi la prima uscita (order).
+ * sure: una sola carta possibile, o tutte quelle con la stessa rarità (o, nell'espansione gemella, tutte)
+ * hanno lo stesso nome (ristampe della stessa carta); senza carte della stessa epoca mai sicura.
+ */
+export function pickWestern(jp, cands, { order = [], official = new Map(), jpPos = null, affinity = null } = {}) {
+  const pos = new Map(order.map((id, i) => [id, i]));
+  const at = (e) => pos.get(setIdOf(e.id)) ?? Infinity;
+  let matches = (cands ?? []).filter((e) => !isPocket(e.id) && sameCard(jp, e));
+  const sameReg = matches.filter((e) => jp.reg && e.reg === jp.reg);
+  const otherEra = Boolean(jp.reg) && !sameReg.length;
+  if (sameReg.length) matches = sameReg;
+  if (jp.category !== 'Pokemon') {
+    const digits = matches.filter((e) => e.effect === jp.effect);
+    if (digits.length) matches = digits;
+  }
+  const rel = (e) => {
+    const n = /^\d+$/.test(e.localId ?? '') ? Number(e.localId) : null;
+    const t = Number(official.get(setIdOf(e.id)));
+    return n != null && t > 0 ? n / t : null;
+  };
+  const dist = (e) => (jpPos != null && rel(e) != null ? Math.abs(rel(e) - jpPos) : 9);
+  const inAff = (e) => (affinity && setIdOf(e.id) === affinity ? 0 : 1);
+  const rar = (e) => (e.rarity === jp.rarity ? 0 : 1);
+  matches.sort((a, b) => (rar(a) - rar(b)) || (inAff(a) - inAff(b)) || (dist(a) - dist(b)) || (at(a) - at(b) || 0) || natural(a.id, b.id));
+  if (!matches.length) return { best: null, sure: false, matches };
+  const oneName = (list) => list.length > 0 && new Set(list.map((e) => nameKey(e.name))).size === 1;
+  const same = matches.filter((e) => e.rarity === jp.rarity);
+  const sure = !otherEra && (matches.length === 1 || oneName(same.length ? same : matches)
+    || (Boolean(affinity) && oneName(matches.filter((e) => inAff(e) === 0))));
+  return { best: matches[0], sure, matches };
+}

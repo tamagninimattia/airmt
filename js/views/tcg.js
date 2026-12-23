@@ -208,6 +208,8 @@ function setPicker({ id, family, current, used = [], onPick }) {
     get: () => chosen,
     // scelta fatta da fuori (ricerca per nome)
     select(s) { pick(s); },
+    // scelta tolta senza avvisare (la versione occidentale si cerca di nuovo)
+    clear() { chosen = null; input.value = ''; },
     // cambio di famiglia (lingua della carta da occidentale ad asiatica o il contrario): si sceglie di nuovo
     setFamily(f) {
       if (f === family) return;
@@ -293,7 +295,9 @@ function openCard(card) {
     } });
   const alt = setPicker({ id: 'tcg-alt', family: altFam(), used: usedSets('alt_set', altFam()),
     current: card?.alt_set ? { id: card.alt_set, name: card.alt_set_name ?? card.alt_set, names: [card.alt_set_name ?? card.alt_set] } : null,
-    onPick: () => lookupAlt() });
+    onPick: () => { if (!autoPicking) { altAuto = false; altNote = ''; } lookupAlt(); } });
+  // altra versione trovata da sola per le carte asiatiche (deciso con Mattia), finché non la si sceglie a mano
+  let altAuto = !card?.alt_set, autoPicking = false, altNote = '';
 
   // codice scritto: espansione cercata su TCGdex (identificativo o sigla ufficiale)
   let codeRun = 0;
@@ -343,6 +347,7 @@ function openCard(card) {
       return;
     }
     numHint.textContent = `Su TCGdex: ${x.name}, n. ${x.localId}${photo}.`;
+    if (altAuto) findWest(x);
     if (altReady()) return;   // il nome viene dall'altra versione
     const dex = await D.cardDex(lang, x.id).catch(() => null);
     const species = dex?.dexId ? await D.speciesName(dex.dexId).catch(() => null) : null;
@@ -352,6 +357,43 @@ function openCard(card) {
       numHint.textContent = `Su TCGdex: ${x.name} (${w}, dal Pokédex), n. ${x.localId}${photo}.`;
       fillName(w);
     } else numHint.textContent += ' Nome inglese non trovato (allenatore o energia): scrivilo o indica l\'altra versione.';
+  }
+  // versione occidentale dai dati di gioco (findWestern): sicura si compila, incerta si sceglie tra le possibili
+  let westRun = 0;
+  async function findWest(x) {
+    const mine = ++westRun;
+    alt.clear();
+    altNumber.value = '';
+    altNote = '';
+    altResults.replaceChildren();
+    altHint.textContent = 'Cerco la versione occidentale…';
+    const r = await D.findWestern(M.dexLang(language.value), x.id).catch(() => null);
+    if (mine !== westRun || !altAuto) return;
+    if (!r?.matches.length) { altHint.textContent = 'Versione occidentale non trovata in automatico: indicala a mano o cerca per nome.'; return; }
+    if (r.sure) { await setAltFrom(r.best, 'Trovata in automatico.'); return; }
+    altHint.textContent = `${r.matches.length} versioni possibili: scegli quella giusta.`;
+    showWestChoices(r.matches);
+  }
+  async function setAltFrom(e, note) {
+    const sid = M.setIdOf(e.id);
+    const set = (await familySets('int').catch(() => [])).find((s) => s.id === sid) ?? { id: sid, name: sid, names: [sid] };
+    altNote = note;
+    altNumber.value = e.localId;
+    autoPicking = true;
+    alt.select(set);
+    autoPicking = false;
+    altResults.replaceChildren();
+  }
+  async function showWestChoices(list) {
+    const names = new Map((await familySets('int').catch(() => [])).map((s) => [s.id, s.name]));
+    altResults.replaceChildren(h('ul', { class: 'tcg-cards' }, list.slice(0, 24).map((e) => {
+      const sname = names.get(M.setIdOf(e.id)) ?? M.setIdOf(e.id);
+      return h('li', null, h('button', { type: 'button', title: `${e.name} · ${sname} · ${e.localId}`,
+                                          onclick: () => { altAuto = false; setAltFrom(e, 'Scelta tra le possibili.'); } },
+        h('img', { src: e.image ? M.dexImage(e.image, 'low') : M.ptcgImage(e.id), alt: '', loading: 'lazy', decoding: 'async',
+                   onerror: (ev) => ev.target.replaceWith(h('span', { class: 'tcg-card-none' }, '?')) }),
+        h('span', { class: 'tcg-card-cap' }, h('strong', null, e.localId), ' ', sname, e.rarity ? ` · ${e.rarity}` : '')));
+    })));
   }
   async function lookupAlt() {
     const mine = ++altRun;
@@ -364,13 +406,14 @@ function openCard(card) {
       if (x) break;
     }
     if (mine !== altRun) return;
-    altHint.textContent = x ? `Su TCGdex: ${x.name}, n. ${x.localId}.` : `Su TCGdex il numero ${n} non c'è in questa espansione.`;
+    altHint.textContent = (altNote ? altNote + ' ' : '') + (x ? `Su TCGdex: ${x.name}, n. ${x.localId}.` : `Su TCGdex il numero ${n} non c'è in questa espansione.`);
     // carta asiatica: il nome inglese esatto è quello della versione occidentale
     if (x && M.isAsian(language.value)) fillName(x.name);
   }
   const later = (fn) => { let t = null; return () => { clearTimeout(t); t = setTimeout(fn, 350); }; };
   setCode.addEventListener('input', later(codeChanged));
   number.addEventListener('input', later(lookupOwn));
+  altNumber.addEventListener('input', () => { altAuto = false; altNote = ''; });
   altNumber.addEventListener('input', later(lookupAlt));
   language.addEventListener('change', () => {
     own.setFamily(family());
@@ -629,6 +672,19 @@ async function linkImported(items, progress = () => {}) {
       const a = await once(`a|${af}|${r.alt_set_name}`, () => resolveSet(r.alt_set_name, r.alt_set_name, af, null));
       if (a) { r.alt_set = a.id; r.alt_set_name = englishSetName(a, af) ?? r.alt_set_name; }
     }
+    // carta asiatica senza altra versione nel file: versione occidentale trovata dai dati di gioco (findWestern)
+    let westWarn = '';
+    if (s && !r.alt_set_name && M.isAsian(r.language)) {
+      const jp = await D.cardIn(M.dexLang(r.language), s.id, r.card_number).catch(() => null);
+      const w = jp ? await once(`w|${jp.id}`, () => D.findWestern(M.dexLang(r.language), jp.id).catch(() => null)) : null;
+      if (w?.sure) {
+        r.alt_set = M.setIdOf(w.best.id);
+        r.alt_number = w.best.localId;
+        r.alt_set_name = (await familySets('int').catch(() => [])).find((x) => x.id === r.alt_set)?.name ?? r.alt_set;
+      } else if (jp) {
+        westWarn = w?.matches.length ? `${w.matches.length} versioni occidentali possibili: sceglila dalla carta` : 'versione occidentale non trovata in automatico';
+      }
+    }
     if (!r.card_name && r.tcgdex_set) {
       r.card_name = await englishCardName({ language: r.language, set: r.tcgdex_set, number: r.card_number,
                                             altSet: r.alt_set, altNumber: r.alt_number }) ?? '';
@@ -637,7 +693,7 @@ async function linkImported(items, progress = () => {}) {
     else if (!r.set_name) x.errors.push('Nome inglese dell\'espansione non in tabella: scrivilo nella colonna Espansione.');
     if (!r.card_name && (s || r.set_name)) x.errors.push('Nome della carta non trovato su TCGdex: scrivilo nella colonna Carta.');
     x.warn = [s ? '' : r.set_name ? 'espansione non trovata su TCGdex (niente foto finché non la scegli dalla carta)' : '',
-              r.alt_set_name && !r.alt_set ? 'altra versione non trovata su TCGdex' : ''].filter(Boolean).join('; ');
+              r.alt_set_name && !r.alt_set ? 'altra versione non trovata su TCGdex' : '', westWarn].filter(Boolean).join('; ');
     x.dup = x.errors.length ? 0 : M.dupCount(r, R.cards);
     progress(++done, good.length);
   };

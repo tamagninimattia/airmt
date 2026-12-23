@@ -9,7 +9,7 @@ const memory = new Map();   // richieste di questa sessione, anche in corso
 
 // copie vecchie (carte senza nome o senza codice dell'espansione, carte scelte a mano): non servono più
 try {
-  for (const k of Object.keys(localStorage)) if (k.startsWith('tcg.dex.set.') || k.startsWith('tcg.dex.set2.') || k.startsWith('tcg.dex.card.')) localStorage.removeItem(k);
+  for (const k of Object.keys(localStorage)) if (/^tcg\.dex\.(set\.|set2\.|card\.|cf\.|cf2\.)/.test(k)) localStorage.removeItem(k);
 } catch { /* ignorato */ }
 
 function cached(key) {
@@ -23,6 +23,16 @@ function store(key, data) {
   try { localStorage.setItem(key, JSON.stringify({ at: Date.now(), data })); } catch { /* spazio finito: niente copia */ }
 }
 
+// Troppe richieste di seguito (429) o errore del server: si riprova fino a 3 volte, aspettando sempre di più
+async function fetchRetry(url) {
+  for (let i = 0; ; i++) {
+    let res;
+    try { res = await fetch(url); } catch (e) { if (i >= 3) throw e; }
+    if (res && (res.ok || res.status === 404 || (res.status !== 429 && res.status < 500) || i >= 3)) return res;
+    await new Promise((r) => setTimeout(r, 800 * 2 ** i));
+  }
+}
+
 // Richiesta con copia nel browser; shrink riduce la risposta a ciò che serve prima di salvarla
 function get(path, key, shrink = (x) => x) {
   if (memory.has(key)) return memory.get(key);
@@ -32,7 +42,7 @@ function get(path, key, shrink = (x) => x) {
     memory.set(key, p);
     return p;
   }
-  const p = fetch(API + path).then(async (res) => {
+  const p = fetchRetry(API + path).then(async (res) => {
     if (res.status === 404) return null;
     if (!res.ok) throw new Error(`TCGdex risponde ${res.status}`);
     const data = shrink(await res.json());
@@ -106,3 +116,95 @@ export const cardDex = (lang, id) => get(`/${lang}/cards/${encodeURIComponent(id
 // Nome inglese di una specie dal numero del Pokédex (il più frequente tra le carte inglesi); null se nessuna carta
 export const speciesName = (dexId) => get(`/en/cards?dexId=eq:${encodeURIComponent(dexId)}`, `tcg.dex.sp.${dexId}`,
   (list) => M.speciesFrom(Array.isArray(list) ? list.map((c) => c.name) : []));
+
+// ---------------------------------------------------------------------
+// Versione occidentale di una carta giapponese (deciso con Mattia), dai dati di gioco: vedi pickWestern
+// ---------------------------------------------------------------------
+
+// Dati di una carta per il confronto (cardSig); null se non c'è
+export const cardFull = (lang, id) => get(`/${lang}/cards/${encodeURIComponent(id)}`, `tcg.dex.cf3.${lang}.${id}`,
+  (c) => (c ? M.cardSig(c) : null));
+
+// Carte inglesi con i filtri di TCGdex (illustratore, PS, Pokédex, tipo di allenatore): id, senza TCG Pocket
+const enCards = (query) => get(`/en/cards?${query}`, `tcg.dex.f.${query}`,
+  (list) => (Array.isArray(list) ? list.map((c) => c.id).filter((id) => !M.isPocket(id)) : []));
+
+/**
+ * Versione occidentale della carta giapponese (coreana, cinese) jpId: { best, sure, matches } (pickWestern),
+ * con best e matches = dati di cardSig. Candidate: carte inglesi dello stesso illustratore e segno di
+ * regolamento con gli stessi PS e numero del Pokédex (Pokémon) o dello stesso tipo (allenatori, energie), al
+ * più vicine per posizione nel set, al massimo 40. Se resta incerta (o le candidate sono troppe) si usa l'espansione occidentale gemella (westAffinity).
+ */
+export async function findWestern(lang, jpId, { useAffinity = true } = {}) {
+  const jp = await cardFull(lang, jpId);
+  if (!jp?.illustrator) return { best: null, sure: false, matches: [] };
+  const q = [`illustrator=${encodeURIComponent(jp.illustrator)}`];
+  if (jp.category === 'Pokemon') {
+    if (jp.hp) q.push(`hp=eq:${jp.hp}`);
+    if (jp.dexId) q.push(`dexId=eq:${jp.dexId}`);
+  } else {
+    q.push(`category=eq:${encodeURIComponent(jp.category ?? 'Trainer')}`);
+    if (jp.trainerType) q.push(`trainerType=eq:${encodeURIComponent(jp.trainerType)}`);
+  }
+  // prima le carte della stessa epoca, poi (se non ce n'è nessuna) senza segno, poi senza Pokédex
+  const tries = [jp.reg ? [...q, `regulationMark=eq:${encodeURIComponent(jp.reg)}`] : null, q,
+                 q.filter((x) => !x.startsWith('dexId='))].filter(Boolean);
+  let ids = [];
+  for (const t of tries) {
+    ids = await enCards(t.join('&'));
+    if (ids.length) break;
+  }
+  const sets = await setList('en').catch(() => []);
+  const jpSet = M.setIdOf(jpId);
+  const jpCards = await setCards(lang, jpSet).catch(() => null);
+  const jpNum = /^\d+$/.test(jp.localId ?? '') ? Number(jp.localId) : null;
+  const opts = { order: sets.map((s) => s.id), official: new Map(sets.map((s) => [s.id, s.cardCount?.official])),
+                 jpPos: jpNum != null && jpCards?.official ? jpNum / jpCards.official : null };
+  // troppe candidate: si guardano le 40 più vicine per posizione nel set (normale, full art, oro)
+  const many = ids.length > 40;
+  if (many && opts.jpPos != null) {
+    const near = (id) => {
+      const n = Number(id.slice(id.lastIndexOf('-') + 1));
+      const t = Number(opts.official.get(M.setIdOf(id)));
+      return Number.isFinite(n) && t > 0 ? Math.abs(n / t - opts.jpPos) : 9;
+    };
+    ids = [...ids].sort((a, b) => near(a) - near(b));
+  }
+  const cands = (await Promise.all(ids.slice(0, 40).map((id) => cardFull('en', id).catch(() => null)))).filter(Boolean);
+  let r = M.pickWestern(jp, cands, opts);
+  if ((many || (!r.sure && r.matches.length > 1)) && useAffinity) {
+    const affinity = await westAffinity(lang, jpSet).catch(() => null);
+    if (affinity) r = M.pickWestern(jp, cands, { ...opts, affinity });
+    // con l'elenco tagliato è sicura solo nell'espansione gemella
+    if (many) r = { ...r, sure: r.sure && Boolean(affinity) && M.setIdOf(r.best.id) === affinity };
+  } else if (many) r = { ...r, sure: false };
+  return r;
+}
+
+/**
+ * Espansione occidentale gemella di un'espansione giapponese: quella dove vanno i primi Pokémon del set
+ * abbinati con certezza (SV2a -> sv03.5). Resta nel browser come le altre copie; null se non si trova.
+ */
+const affinityRuns = new Map();
+export function westAffinity(lang, jpSet) {
+  const key = `tcg.dex.aff.${lang}.${jpSet}`;
+  const hit = cached(key);
+  if (hit) return Promise.resolve(hit);
+  if (!affinityRuns.has(key)) affinityRuns.set(key, computeAffinity(lang, jpSet, key));
+  return affinityRuns.get(key);
+}
+async function computeAffinity(lang, jpSet, key) {
+  const set = await setCards(lang, jpSet).catch(() => null);
+  const count = new Map();
+  for (const [localId] of (set?.cards ?? []).slice(0, 6)) {
+    const r = await findWestern(lang, `${jpSet}-${localId}`, { useAffinity: false }).catch(() => null);
+    if (r?.sure && r.best.category === 'Pokemon') {
+      const id = M.setIdOf(r.best.id);
+      count.set(id, (count.get(id) ?? 0) + 1);
+      if (count.get(id) >= 3) break;
+    }
+  }
+  const best = [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  if (best) store(key, best);
+  return best;
+}

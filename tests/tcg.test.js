@@ -4,7 +4,7 @@ import { parseNumber, formatNumber, isSecret, validateCard, sortCards, matchCard
   readLanguage, readCondition, importItems, IMPORT_COLUMNS, IMPORT_EXAMPLE,
   dexLang, dexFamily, setKey, pickSet, localKey, subsetIds, dexImage, setOrder, setOrderChanges, nameKey,
   setIdOf, isPocket, cardResults, ptcgImage, isPlaceholder, altFamily, photoPlan, shownSource, newSources, seenAfter,
-  validUrl, mergeSetLists, matchSet, westName, speciesFrom } from '../js/tcg-model.js';
+  validUrl, mergeSetLists, matchSet, westName, speciesFrom, cardSig, sameCard, pickWestern } from '../js/tcg-model.js';
 import { JP_SETS } from '../js/tcg-jp-sets.js';
 
 test('TCG numero della carta: con e senza totale, anche con lettere', () => {
@@ -239,4 +239,50 @@ test('TCG nome inglese delle carte giapponesi: specie dal Pokédex, parti latine
   eq(speciesFrom(['Mew ex', 'Mew']), 'Mew', 'a parità il più corto');
   eq(speciesFrom([]), null);
   eq([JP_SETS.SV2a, JP_SETS.SV10, JP_SETS.S12a], ['Pokémon Card 151', 'Glory of Team Rocket', 'VSTAR Universe']);
+});
+
+test('TCG versione occidentale dai dati di gioco: illustratore, PS, attacchi, Pokédex; allenatori dai numeri dell\'effetto', () => {
+  const sig = (o) => cardSig({ category: 'Pokemon', illustrator: 'miki kudo', hp: 330, dexId: [6], attacks: [{ damage: '60+' }, { damage: 330 }], rarity: 'Special illustration rare', ...o });
+  const jp = sig({ id: 'SV2a-201', localId: '201', name: 'リザードンex' });
+  const a = sig({ id: 'sv03.5-199', localId: '199', name: 'Charizard ex' });
+  const b = sig({ id: 'sv03.5-006', localId: '006', name: 'Charizard ex', illustrator: 'PLANETA Mochizuki', rarity: 'Double rare' });
+  const c = sig({ id: 'svp-999', localId: '999', name: 'Charizard ex', hp: 320 });
+  ok(sameCard(jp, a) && !sameCard(jp, b) && !sameCard(jp, c));
+  eq(pickWestern(jp, [b, c, a]).best.id, 'sv03.5-199');
+  ok(pickWestern(jp, [b, c, a]).sure);
+  // stessa carta ristampata: sicura, vince la prima espansione uscita
+  const r = pickWestern(jp, [sig({ id: 'svp-1', localId: '1', name: 'Charizard ex' }), a], { order: ['sv03.5', 'svp'] });
+  ok(r.sure && r.best.id === 'sv03.5-199');
+  // allenatori: tipo e numeri dell'effetto (cifre a larghezza piena comprese), poi la rarità
+  const t = (o) => cardSig({ category: 'Trainer', trainerType: 'Supporter', illustrator: 'Akira Komayama', ...o });
+  const kaede = t({ id: 'SV1V-097', localId: '097', name: 'カエデ', effect: '山札を８枚引く。', rarity: 'Ultra Rare' });
+  const katy = t({ id: 'sv01-177', localId: '177', name: 'Katy', effect: 'Draw 8 cards.', rarity: 'Uncommon' });
+  const katyFa = t({ id: 'sv01-237', localId: '237', name: 'Katy', effect: 'Draw 8 cards.', rarity: 'Ultra Rare' });
+  const larry = t({ id: 'sv04-165', localId: '165', name: 'Larry', effect: 'Look at 2 cards.', rarity: 'Common' });
+  const k = pickWestern(kaede, [katy, larry, katyFa]);
+  eq([k.best.id, k.sure, k.matches.length], ['sv01-237', true, 2]);
+  // due carte diverse ugualmente possibili: da scegliere a mano
+  const x = pickWestern(kaede, [t({ id: 'sv01-1', localId: '1', name: 'Uno', effect: '8' }), t({ id: 'sv01-2', localId: '2', name: 'Due', effect: '8' })]);
+  eq([x.sure, x.matches.length], [false, 2]);
+  eq(pickWestern(jp, [b]).best, null);
+});
+
+test('TCG versione occidentale: stessa epoca, posizione nel set (normale, full art, oro), espansione gemella', () => {
+  const p = (o) => cardSig({ category: 'Pokemon', illustrator: 'Mitsuhiro Arita', hp: 180, dexId: [151], attacks: [{ damage: 120 }], regulationMark: 'G', ...o });
+  const jp = p({ id: 'SV2a-208', localId: '208', name: 'ミュウex', rarity: 'Ultra Rare' });
+  const cands = [p({ id: 'sv03.5-151', localId: '151', name: 'Mew ex', rarity: 'Double rare' }),
+                 p({ id: 'sv03.5-193', localId: '193', name: 'Mew ex', rarity: 'Special illustration rare' }),
+                 p({ id: 'sv03.5-205', localId: '205', name: 'Mew ex', rarity: 'Hyper rare' })];
+  const official = new Map([['sv03.5', 165]]);
+  eq(pickWestern(jp, cands, { official, jpPos: 208 / 165 }).best.id, 'sv03.5-205', 'oro con oro');
+  // carta di un'altra epoca (senza segno G): proposta ma mai sicura
+  const old = pickWestern(jp, [p({ id: 'xy7-1', localId: '1', name: 'Mew ex', regulationMark: undefined })]);
+  eq([old.best.id, old.sure], ['xy7-1', false]);
+  // allenatori diversi dello stesso illustratore: sicura solo con l'espansione gemella
+  const t = (o) => cardSig({ category: 'Trainer', trainerType: 'Supporter', illustrator: 'hncl', regulationMark: 'G', rarity: 'Uncommon', ...o });
+  const jt = t({ id: 'SV2a-162', localId: '162', name: 'サカキのカリスマ', effect: '1' });
+  const list = [t({ id: 'sv04-171', localId: '171', name: 'Professor Turo\'s Scenario' }), t({ id: 'sv03.5-161', localId: '161', name: 'Giovanni\'s Charisma' })];
+  eq(pickWestern(jt, list).sure, false);
+  const g = pickWestern(jt, list, { affinity: 'sv03.5' });
+  eq([g.best.id, g.sure], ['sv03.5-161', true]);
 });
