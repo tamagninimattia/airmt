@@ -23,7 +23,7 @@ function saveMapping(m) {
 }
 
 let xlsxPromise = null;
-function loadXlsx() {
+export function loadXlsx() {
   xlsxPromise ??= new Promise((resolve, reject) => {
     const s = document.createElement('script');
     s.src = XLSX_URL;
@@ -35,7 +35,7 @@ function loadXlsx() {
 }
 
 // File -> righe { line, cells }: primo foglio dell'Excel, oppure CSV
-async function readFile(file) {
+export async function readFile(file) {
   if (/\.(csv|txt)$/i.test(file.name)) return I.splitRows(await file.text());
   if (!/\.(xlsx|xlsm|xls)$/i.test(file.name)) throw new Error('il file deve essere un Excel (.xlsx) o un CSV');
   const XLSX = await loadXlsx();

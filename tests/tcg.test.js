@@ -1,6 +1,7 @@
 // TCG, carte singole raw: numero della carta, fuori serie, controlli, ordinamento, ricerca, espansioni note
 import { test, eq, ok } from './runner.js';
-import { parseNumber, formatNumber, isSecret, validateCard, sortCards, matchCard, knownSets } from '../js/tcg-model.js';
+import { parseNumber, formatNumber, isSecret, validateCard, sortCards, matchCard, knownSets,
+  readLanguage, readCondition, importItems, IMPORT_COLUMNS, IMPORT_EXAMPLE } from '../js/tcg-model.js';
 
 test('TCG numero della carta: con e senza totale, anche con lettere', () => {
   eq(parseNumber('103/120'), { number: '103', total: '120', error: null });
@@ -52,4 +53,34 @@ test('TCG espansioni note: codice e totale dall\'ultima carta che li ha', () => 
     { set_name: 'B', set_code: null, set_total: null, created_at: '2026-01-01' }]);
   eq(m.get('A'), { code: 'AAA', total: '102' });
   eq(m.get('B'), { code: null, total: null });
+});
+
+test('TCG import: lingua e condizioni come sigla, per intero o in inglese', () => {
+  eq([readLanguage('it'), readLanguage('Giapponese'), readLanguage('English'), readLanguage('klingon'), readLanguage('')], ['IT', 'JP', 'EN', null, null]);
+  eq([readCondition('nm'), readCondition('Near Mint'), readCondition('light-played'), readCondition('Mint'), readCondition('ottimo')], ['NM', 'NM', 'LP', 'MT', null]);
+});
+
+test('TCG import: il file di esempio si legge senza errori', () => {
+  const table = [IMPORT_COLUMNS, ...IMPORT_EXAMPLE].map((cells, i) => ({ line: i + 1, cells }));
+  const r = importItems(table, []);
+  eq(r.error, null);
+  eq(r.items.map((x) => x.errors), [[], [], []]);
+  eq(r.items.map((x) => [x.row.card_number, x.row.set_total, x.row.language, x.row.condition]),
+     [['135', '131', 'IT', 'NM'], ['20', '131', 'IT', 'LP'], ['199', '165', 'JP', 'MT']]);
+});
+
+test('TCG import: totale e codice dall\'espansione nota, date di Excel, errori, copie già presenti', () => {
+  const existing = [{ set_name: 'Pokémon 151', set_code: 'MEW', card_number: '25', set_total: '165', card_name: 'Pikachu',
+                      language: 'IT', condition: 'NM', created_at: '2026-01-01' }];
+  const table = [
+    { line: 1, cells: ['Nome carta', 'Numero', 'Espansione', 'Lingua', 'Condizione'] },   // senza codice, altro ordine
+    { line: 2, cells: ['Pikachu', 25, 'Pokémon 151', 'Italiano', 'Near Mint'] },
+    { line: 3, cells: ['Abra', new Date(2026, 11, 1), 'Base', 'EN', 'EX'] },              // «1/12» diventato data
+    { line: 4, cells: ['', '7/102', 'Base', 'XX', 'ottimo'] }];
+  const r = importItems(table, existing);
+  const [a, b, c] = r.items;
+  eq([a.row.card_number, a.row.set_total, a.row.set_code, a.dup, a.errors], ['25', '165', 'MEW', 1, []]);
+  eq([b.row.card_number, b.row.set_total, b.errors], ['1', '12', []]);
+  eq(c.errors.length, 3, 'nome mancante, lingua e condizioni sconosciute: ' + c.errors.join(' '));
+  ok(importItems([{ line: 1, cells: ['Carta', 'Numero'] }]).error.includes('Espansione'), 'colonne mancanti');
 });

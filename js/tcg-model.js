@@ -95,3 +95,89 @@ export function knownSets(cards) {
   }
   return out;
 }
+
+// ---------------------------------------------------------------------
+// Importazione da Excel (deciso con Mattia): file di esempio da compilare e lettura delle righe
+// ---------------------------------------------------------------------
+
+// Colonne del file, nell'ordine del file di esempio
+export const IMPORT_COLUMNS = ['Espansione', 'Codice', 'Numero', 'Carta', 'Lingua', 'Condizioni'];
+export const IMPORT_EXAMPLE = [
+  ['Evoluzioni Prismatiche', 'PRE', '135/131', 'Umbreon ex', 'IT', 'NM'],
+  ['Evoluzioni Prismatiche', 'PRE', '20/131', 'Eevee', 'Italiano', 'LP'],
+  ['Pokémon 151', 'MEW', '199/165', 'Charizard ex', 'JP', 'Mint']
+];
+
+// Intestazioni accettate (senza maiuscole, accenti e spazi in più)
+const HEADERS = {
+  set_name: ['espansione', 'nome espansione', 'set', 'nome set'],
+  set_code: ['codice', 'codice espansione', 'codice set', 'sigla'],
+  number: ['numero', 'numero carta', 'n', 'n.', 'num', 'num.'],
+  card_name: ['carta', 'nome carta', 'nome'],
+  language: ['lingua'],
+  condition: ['condizioni', 'condizione', 'stato']
+};
+const key = (s) => plain(s).replace(/\s+/g, ' ').trim();
+
+// Lingua scritta come sigla (IT), in italiano (Italiano) o in inglese (English) -> sigla; null se sconosciuta
+const LANG_EN = { english: 'EN', italian: 'IT', japanese: 'JP', french: 'FR', german: 'DE', spanish: 'ES',
+                  portuguese: 'PT', korean: 'KO', chinese: 'ZH', ja: 'JP', jpn: 'JP', eng: 'EN', ita: 'IT' };
+export function readLanguage(text) {
+  const k = key(text);
+  if (!k) return null;
+  return LANGUAGES.find((l) => key(l.code) === k || key(l.label) === k)?.code ?? LANG_EN[k] ?? null;
+}
+
+// Condizioni scritte come sigla (NM) o per intero (Near Mint) -> sigla; null se sconosciute
+export function readCondition(text) {
+  const k = key(text).replace(/[-_]/g, ' ');
+  if (!k) return null;
+  return CONDITIONS.find((c) => key(c.code) === k || key(c.label) === k)?.code ?? null;
+}
+
+// Una cella del numero: Excel può trasformare «1/12» in una data (1 dicembre) o «25» in un numero
+function numberCell(v) {
+  if (v instanceof Date && !Number.isNaN(v.getTime())) return `${v.getDate()}/${v.getMonth() + 1}`;
+  return String(v ?? '').trim();
+}
+
+/**
+ * Righe lette dal file ({ line, cells }, la prima con le intestazioni) -> { error, items }.
+ * Ogni item: { line, row, errors, dup }, con row pronta da salvare se errors è vuoto. Senza totale nel numero
+ * vale quello dell'espansione già nota (dalle carte salvate o dalle righe prima nel file). dup = copie già
+ * in collezione con stessa espansione, numero, lingua e condizioni (le copie si possono avere: solo un avviso).
+ */
+export function importItems(table, existing = []) {
+  if (!table.length) return { error: 'il file è vuoto', items: [] };
+  const head = table[0].cells.map(key);
+  const col = {};
+  for (const [field, names] of Object.entries(HEADERS)) col[field] = head.findIndex((x) => names.includes(x));
+  const missing = Object.entries(col).filter(([f, i]) => i < 0 && f !== 'set_code').map(([f]) =>
+    IMPORT_COLUMNS[Object.keys(HEADERS).indexOf(f)]);
+  if (missing.length) return { error: `mancano le colonne ${missing.join(', ')} (usa il file di esempio)`, items: [] };
+  const sets = knownSets(existing);
+  const same = (a, b) => key(a.set_name) === key(b.set_name) && key(a.card_number) === key(b.card_number)
+    && key(a.set_total) === key(b.set_total) && a.language === b.language && a.condition === b.condition;
+  const items = table.slice(1).map(({ line, cells }) => {
+    const cell = (f) => (col[f] < 0 ? '' : cells[col[f]] ?? '');
+    const errors = [];
+    const langText = String(cell('language')).trim(), condText = String(cell('condition')).trim();
+    const language = readLanguage(langText), condition = readCondition(condText);
+    if (langText && !language) errors.push(`Lingua «${langText}» sconosciuta.`);
+    if (condText && !condition) errors.push(`Condizioni «${condText}» sconosciute: usa MT, NM, EX, GD, LP, PL o PO.`);
+    const setName = String(cell('set_name')).trim();
+    let num = numberCell(cell('number'));
+    const known = sets.get(setName);
+    if (num && !num.includes('/') && known?.total) num = `${num}/${known.total}`;
+    const v = validateCard({ set_name: setName, set_code: String(cell('set_code')).trim() || known?.code || '',
+      number: num, card_name: String(cell('card_name')).trim(), language: language ?? '', condition: condition ?? '' });
+    // lingua e condizioni sconosciute hanno già il loro messaggio
+    for (const e of v.errors) {
+      if ((e.startsWith('Scegli la lingua') && langText) || (e.startsWith('Scegli le condizioni') && condText)) continue;
+      errors.push(e.replace('Scegli la lingua.', 'Manca la lingua.').replace('Scegli le condizioni.', 'Mancano le condizioni.'));
+    }
+    if (!errors.length) sets.set(v.row.set_name, { code: v.row.set_code ?? known?.code ?? null, total: v.row.set_total ?? known?.total ?? null });
+    return { line, row: v.row, errors, dup: errors.length ? 0 : existing.filter((c) => same(c, v.row)).length };
+  });
+  return { error: items.length ? null : 'il file non ha righe sotto le intestazioni', items };
+}
