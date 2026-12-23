@@ -5,7 +5,7 @@ import { $, h, say, clearMsg, noYear, alertsMark } from '../ui.js';
 import { loadYear, yearList, pickYear, loadProvisional } from '../data.js';
 import { computeActual, computeBudget, budgetSummary, suggestAdjustments, spreadTotal } from '../engine/year.js';
 import { buildRows, rowTotal, currentMonth, alignmentByMonth, channelName, journalPrefill, alignToActual, provisionalMarks } from '../budget-model.js';
-import { TOTAL, loadExpanded, saveExpanded, monthHeader, columnCount, setNum, cellVariance, budgetReached, resizableLabel } from '../grid.js';
+import { TOTAL, loadExpanded, saveExpanded, monthHeader, columnCount, setNum, cellVariance, budgetReached, resizableLabel, fitToWindow } from '../grid.js';
 import { MONTHS, fmtAmount, parseAmount, isoDate } from '../format.js';
 
 // Dove sta, nei dati caricati, ogni tabella di budget modificabile
@@ -56,9 +56,12 @@ function saveShowProv(on) {
 function loadCollapsed() {
   try { return new Set(JSON.parse(localStorage.getItem('budget.gruppi.chiusi') || '[]')); } catch { return new Set(); }
 }
+function saveCollapsed() {
+  try { localStorage.setItem('budget.gruppi.chiusi', JSON.stringify([...S.collapsed])); } catch { /* ignorato */ }
+}
 function toggleGroup(key) {
   if (S.collapsed.has(key)) S.collapsed.delete(key); else S.collapsed.add(key);
-  try { localStorage.setItem('budget.gruppi.chiusi', JSON.stringify([...S.collapsed])); } catch { /* ignorato */ }
+  saveCollapsed();
   const open = !S.collapsed.has(key);
   for (const tr of S.root.querySelectorAll('tr[data-group]')) if (tr.dataset.group === key) tr.hidden = !open;
   const btn = [...S.root.querySelectorAll('button.group-toggle')].find((b) => b.dataset.group === key);
@@ -94,6 +97,19 @@ function toggleMonth(m) {
   draw();
 }
 
+// Pulsanti «Apri tutte» e «Chiudi tutte» (deciso con Mattia): colonne = mesi e totale anno esplosi o
+// ridotti; righe = tutti i gruppi aperti o chiusi
+function setAllColumns(open) {
+  S.expanded = open ? new Set([...Array(13).keys()]) : new Set();
+  saveExpanded(S.data.year, S.expanded);
+  draw();
+}
+function setAllGroups(open) {
+  S.collapsed = open ? new Set() : new Set(S.rows.filter((r) => r.toggle).map((r) => r.toggle));
+  saveCollapsed();
+  draw();
+}
+
 // ---------------------------------------------------------------------
 // Disegno
 // ---------------------------------------------------------------------
@@ -124,20 +140,33 @@ function draw() {
         S.years.map((y) => h('a', { href: '#/budget/' + y, 'aria-current': y === S.data.year ? 'page' : null }, y))),
       h('div', { class: 'head-checks' },
         h('label', { class: 'check' }, showZero, ' Mostra anche le righe a zero'),
-        h('label', { class: 'check' }, prov, ` Mostra i movimenti provvisori (${S.provisional.length})`))),
+        h('label', { class: 'check' }, prov, ` Mostra i movimenti provvisori (${S.provisional.length})`),
+        bulk('Righe', 'tutti i gruppi di righe', setAllGroups),
+        bulk('Colonne', 'tutti i mesi e il totale', setAllColumns))),
     h('div', { class: 'grid-wrap' }, table)));
 
+  fitToWindow(S.root.querySelector('.grid-wrap'));
   update();
   if (scroll) [S.root.querySelector('.grid-wrap').scrollLeft, S.root.querySelector('.grid-wrap').scrollTop] = scroll;
 }
 
+// «Righe: Apri tutte | Chiudi tutte», lo stesso per le colonne
+function bulk(label, what, set) {
+  return h('span', { class: 'bulk', role: 'group', 'aria-label': label },
+    h('span', { class: 'bulk-label' }, label),
+    h('button', { type: 'button', class: 'small quiet', title: 'Apri ' + what, onclick: () => set(true) }, '▾ Apri tutte'),
+    h('button', { type: 'button', class: 'small quiet', title: 'Chiudi ' + what, onclick: () => set(false) }, '▸ Chiudi tutte'));
+}
+
 function rowEl(row, ncols) {
   if (row.type === 'head' || row.type === 'sub') {
-    if (!row.toggle) return h('tr', { class: row.type }, h('th', { colspan: ncols, scope: 'colgroup' }, h('span', null, row.label)));
+    // una sottosezione dentro un gruppo (le sezioni dei costi) si nasconde con il gruppo
+    const inGroup = { 'data-group': row.group, hidden: row.group ? S.collapsed.has(row.group) : null };
+    if (!row.toggle) return h('tr', { class: row.type, ...inGroup }, h('th', { colspan: ncols, scope: 'colgroup' }, h('span', null, row.label)));
     // gruppo che si apre e si chiude con un clic sul titolo (deciso con Mattia); accanto, quante righe contiene
     const open = !S.collapsed.has(row.toggle);
-    const n = S.rows.filter((r) => r.group === row.toggle && r.type !== 'var').length;
-    return h('tr', { class: row.type }, h('th', { colspan: ncols, scope: 'colgroup' },
+    const n = S.rows.filter((r) => r.group === row.toggle && r.type !== 'var' && r.type !== 'sub').length;
+    return h('tr', { class: row.type, ...inGroup }, h('th', { colspan: ncols, scope: 'colgroup' },
       h('span', null, h('button', { type: 'button', class: 'group-toggle', 'data-group': row.toggle, 'aria-expanded': String(open),
         title: 'Apri o chiudi il gruppo', onclick: () => toggleGroup(row.toggle) },
         h('span', { class: 'chev', 'aria-hidden': 'true' }, open ? '▾' : '▸'), ' ' + row.label,
@@ -185,7 +214,7 @@ function rowEl(row, ncols) {
     cells.push(...reg.prev);
   }
   S.cells.set(row.key, reg);
-  return h('tr', { class: row.type + (row.inactive ? ' inactive' : '') + (row.contingency ? ' contingency' : ''),
+  return h('tr', { class: row.type + (row.inactive ? ' inactive' : '') + (row.contingency ? ' contingency' : '') + (row.tone ? ' tone-' + row.tone : ''),
                    'data-group': row.group, hidden: row.group ? S.collapsed.has(row.group) : null }, cells);
 }
 
@@ -271,6 +300,14 @@ function update() {
       const shown = { ...row, type: 'total' };
       setNum(reg.prev[0], row.prev, shown);
       setNum(reg.prev[1], cellVariance(row, row.prev, tb), shown, { scost: true });
+    }
+    // Risultato: verde se positivo, rosso se negativo, cella per cella (gli scostamenti hanno già i loro colori)
+    if (row.tone === 'sign') {
+      const sign = (td, v) => { if (!td) return; td.classList.toggle('pos', v > 0); td.classList.toggle('neg', v < 0); };
+      for (let m = 0; m < 12; m++) { sign(reg.budget[m], row.budget?.[m] ?? 0); sign(reg.actual[m], row.actual?.[m] ?? 0); }
+      sign(reg.total[0], tb ?? 0);
+      sign(reg.total[1], ta ?? 0);
+      if (reg.prev) sign(reg.prev[0], row.prev ?? 0);
     }
   }
   updateStatus();

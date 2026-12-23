@@ -167,3 +167,26 @@ export function readGrid({ rows, expanded, cur, closed, onToggle, label, marks =
   });
   return h('table', { class: 'grid' }, monthHeader({ expanded, cur, closed, onToggle, label }), h('tbody', null, body));
 }
+
+// Griglia alta fino in fondo alla finestra (deciso con Mattia, Budget e Patrimonio): l'altezza massima del
+// riquadro che scorre è lo spazio dalla sua cima al fondo della finestra; si ricalcola quando la finestra
+// cambia. Sul telefono resta la regola del CSS (sotto c'è il logo volante).
+const fitted = new Set();
+let listening = false;
+const GAP = 12;   // margine in fondo, in px
+function fit(wrap) {
+  if (window.innerWidth < 640) { wrap.style.maxHeight = ''; return; }
+  const top = wrap.getBoundingClientRect().top + window.scrollY;
+  wrap.style.maxHeight = Math.max(240, window.innerHeight - top - GAP) + 'px';
+}
+export function fitToWindow(wrap) {
+  if (!wrap) return;
+  if (!listening) {
+    listening = true;
+    window.addEventListener('resize', () => {
+      for (const w of fitted) if (w.isConnected) fit(w); else fitted.delete(w);
+    });
+  }
+  fitted.add(wrap);
+  fit(wrap);
+}

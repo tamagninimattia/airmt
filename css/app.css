@@ -40,7 +40,7 @@
   --cat-blu: #338ced; --cat-arancio: #e76624; --cat-acqua: #00a888; --cat-giallo: #d28e05;
   --cat-magenta: #e24d8b; --cat-verde: #0aac23; --cat-viola: #9887ef; --cat-rosso: #eb6263;
   --input-cell-calc: #cce5ff;         /* causale calcolata, valore non scritto a mano */
-  --month-closed: #5cb88a;            /* intestazione di un mese chiuso: più scuro di --input-cell-reached (deciso con Mattia) */
+  --month-closed: #7ed6a9;            /* intestazione di un mese chiuso: un po' più scuro di --input-cell-reached (deciso con Mattia) */
   --contingency-bg: #fde2e1;          /* riga degli imprevisti nel Budget (deciso con Mattia) */
   --contingency-ink: #9b1c1c;
   --on-input-cell: #1f1e1d;
@@ -403,7 +403,7 @@ table.grid { border-collapse: separate; border-spacing: 0; font-size: .86rem; }
 table.grid th, table.grid td { padding: .15rem .4rem; border-bottom: 1px solid var(--line-soft); white-space: nowrap; background: var(--card); }
 table.grid thead th { position: sticky; z-index: 2; background: var(--surface-2); font-weight: 500; color: var(--muted); }
 table.grid thead tr:first-child th { top: 0; height: 2.2rem; }
-table.grid thead tr:nth-child(2) th { top: 2.2rem; font-size: .78rem; text-align: right; }
+table.grid thead tr:nth-child(2) th { top: 2.2rem; font-size: .78rem; text-align: center; }
 table.grid th.label { position: sticky; left: 0; z-index: 1; text-align: left; font-weight: 400; min-width: 17rem; max-width: 24rem; overflow: hidden; text-overflow: ellipsis; border-right: 1px solid var(--line); }
 table.grid thead th.corner { z-index: 3; vertical-align: bottom; }
 table.grid .mstart { border-left: 1px solid var(--line); }
@@ -867,3 +867,17 @@ table.grid button.group-toggle { all: unset; cursor: pointer; font: inherit; col
 table.grid button.group-toggle:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 3px; }
 table.grid button.group-toggle .chev { display: inline-block; width: .9rem; }
 table.grid button.group-toggle .group-n { color: var(--muted); font-weight: 400; }
+
+/* Budget e Patrimonio: la griglia arriva in fondo alla finestra (fitToWindow), niente spazio sotto */
+main:has(#view > .budget) { padding-bottom: 0; }
+
+/* Budget: colore del testo dei totali (deciso con Mattia); gli scostamenti tengono i loro colori */
+table.grid tr.tone-good th, table.grid tr.tone-good td:not(.s) { color: var(--good); }
+table.grid tr.tone-bad th, table.grid tr.tone-bad td:not(.s) { color: var(--error); }
+table.grid tr.tone-sign td.pos { color: var(--good); }
+table.grid tr.tone-sign td.neg { color: var(--error); }
+
+/* Budget: «Righe / Colonne: Apri tutte, Chiudi tutte» */
+.bulk { display: inline-flex; align-items: center; gap: .3rem; }
+.bulk-label { color: var(--muted); font-size: .9rem; margin-right: .1rem; }
+.bulk button.small { padding: .15rem .5rem; font-size: .82rem; }

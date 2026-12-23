@@ -40,7 +40,8 @@ export function channelName(causale, accounts) {
  * edit: { table, id } se il budget si modifica a mano; calc: spiegazione se è calcolato
  * total: 'sum' (somma dei mesi), 'first' (gennaio), 'last' (dicembre), 'none'
  * toggle (righe head e sub): chiave del gruppo che si può chiudere; group (righe del gruppo): la stessa chiave.
- *   Gruppi (deciso con Mattia): «Ricavi per canale», «Costi per canale» e ogni gruppo delle causali finanziarie
+ *   Gruppi (deciso con Mattia): tutti i ricavi, tutti i costi, «Ricavi per canale», «Costi per canale» e ogni
+ *   gruppo delle causali finanziarie. tone: colore del testo dei totali ('good', 'bad', 'sign' = secondo il segno)
  * prev: totale annuo di budget dell'anno prima (che a fine anno coincide con il consuntivo), solo per
  *   ricavi e costi e solo se prevBudget c'è; una voce che l'anno prima non aveva budget vale 0
  */
@@ -54,30 +55,33 @@ export function buildRows(data, { actual, budget }, { showZero = false, alignCou
   // --- conti economici, per sezione del Budget ---
   for (const kind of ['ricavo', 'costo']) {
     const title = kind === 'ricavo' ? 'Ricavi' : 'Costi';
-    rows.push({ key: 'head-' + kind, type: 'head', label: title });
+    const econGroup = 'econ-' + kind;   // tutte le voci di ricavo o di costo (deciso con Mattia); il totale resta fuori
+    rows.push({ key: 'head-' + kind, type: 'head', label: title, toggle: econGroup });
     const list = sortByOrder(data.accounts.filter((a) => a.type === 'economico' && a.kind === kind));
     const sections = groupBy(list, (a) => a.budget_section || 'Senza sezione');
     for (const [section, items] of sections) {
       const visible = items.filter((a) => show(get(budget.econ, a.id), get(actual.econ, a.id)));
       if (!visible.length) continue;
-      if (sections.size > 1) rows.push({ key: `sub-${kind}-${section}`, type: 'sub', label: section });
+      if (sections.size > 1) rows.push({ key: `sub-${kind}-${section}`, type: 'sub', label: section, group: econGroup });
       for (const a of visible) {
         rows.push({ key: 'acc-' + a.id, type: 'line', label: a.name, kind, accountId: a.id,
                     budget: get(budget.econ, a.id), actual: get(actual.econ, a.id),
                     edit: a.is_contingency ? null : { table: 'budget_accounts', id: a.id },
                     contingency: a.is_contingency, calc: a.is_contingency ? CONTINGENCY_CALC : null,
                     noChannel: !a.standard_causale_id, inactive: !a.active, total: 'sum',
-                    prev: prevOf(prevBudget?.econ.get(a.id)) });
+                    prev: prevOf(prevBudget?.econ.get(a.id)), group: econGroup });
       }
     }
     rows.push({ key: 'tot-' + kind, type: 'total', label: 'Totale ' + title.toLowerCase(), kind,
                 budget: kind === 'ricavo' ? budget.ricavi : budget.costi,
                 actual: kind === 'ricavo' ? actual.ricavi : actual.costi, total: 'sum',
-                prev: prevOf(kind === 'ricavo' ? prevBudget?.ricavi : prevBudget?.costi) });
+                prev: prevOf(kind === 'ricavo' ? prevBudget?.ricavi : prevBudget?.costi),
+                tone: kind === 'ricavo' ? 'good' : 'bad' });   // testo verde i ricavi, rosso i costi (deciso con Mattia)
   }
   rows.push({ key: 'risultato', type: 'total', label: 'Risultato (ricavi − costi)', kind: 'ricavo',
               budget: minus(budget.ricavi, budget.costi), actual: minus(actual.ricavi, actual.costi), total: 'sum',
-              prev: prevBudget ? round2(yearSum(prevBudget.ricavi) - yearSum(prevBudget.costi)) : undefined });
+              prev: prevBudget ? round2(yearSum(prevBudget.ricavi) - yearSum(prevBudget.costi)) : undefined,
+              tone: 'sign' });   // verde se positivo, rosso se negativo, cella per cella (deciso con Mattia)
 
   // --- budget per canale e Var +/- ---
   for (const kind of ['ricavo', 'costo']) {

@@ -4,7 +4,7 @@ import { loadYear, yearList, pickYear, loadProvisional } from '../data.js';
 import { computeActual, computeBudget } from '../engine/year.js';
 import { currentMonth, provisionalMarks } from '../budget-model.js';
 import { positionRows, negativeBudgets } from '../accounts-model.js';
-import { loadExpanded, saveExpanded, readGrid } from '../grid.js';
+import { loadExpanded, saveExpanded, readGrid, fitToWindow } from '../grid.js';
 import { MONTHS, isoDate, fmtEuro, fmtDay } from '../format.js';
 import { sb, rows, rowsAll } from '../db.js';
 import { dossierMismatches, dossierMatch, linkOf, airtmEntries, costLedger } from '../eureka-link-model.js';
@@ -117,6 +117,7 @@ function draw() {
         h('label', { class: 'check' }, showZero, ' Mostra anche le righe a zero'),
         h('label', { class: 'check' }, prov, ` Mostra i movimenti provvisori (${S.provisional.length})`))),
     h('div', { class: 'grid-wrap' }, grid)));
+  fitToWindow(S.root.querySelector('.grid-wrap'));
 }
 
 // ── Incrocio dei movimenti tra Eureka e il conto in AirTM (deciso con Mattia) ──
