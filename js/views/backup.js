@@ -7,7 +7,7 @@ import * as B from '../backup-model.js';
 // tabelle aggiunte con le migrazioni: se mancano nel database il backup le lascia vuote
 const OPTIONAL = new Set(['favorites', 'imports', 'favorite_groups', 'interest_accounts', 'interest_rates',
   'dossier', 'anagrafica', 'acquisti', 'cedole', 'vendite', 'costi', 'port_prices', 'port_history',
-  'cash_accounts', 'cash_movements', 'rebalance_targets', 'tcg_raw']);   // Eureka e TCG: contabilita_schema.sql
+  'cash_accounts', 'cash_movements', 'rebalance_targets', 'tcg_raw', 'tcg_set_order']);   // Eureka e TCG: contabilita_schema.sql
 
 export async function render(root, { session }) {
   const userId = session.user.id;

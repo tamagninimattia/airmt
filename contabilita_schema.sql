@@ -1020,3 +1020,17 @@ create policy "own rows" on public.tcg_raw for all to authenticated
 grant select, insert, update, delete on public.tcg_raw to authenticated;
 -- espansione di TCGdex per le foto (deciso con Mattia), trovata da sola o scelta a mano; vuota = da cercare
 alter table public.tcg_raw add column if not exists tcgdex_set text;
+
+-- TCG: ordine delle espansioni (deciso con Mattia), scelto trascinandole accanto all'elenco delle carte.
+-- Una riga per espansione (per nome); nel backup.
+create table if not exists public.tcg_set_order (
+  user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  set_name   text not null,
+  sort_order integer not null,
+  primary key (user_id, set_name)
+);
+alter table public.tcg_set_order enable row level security;
+drop policy if exists "own rows" on public.tcg_set_order;
+create policy "own rows" on public.tcg_set_order for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+grant select, insert, update, delete on public.tcg_set_order to authenticated;

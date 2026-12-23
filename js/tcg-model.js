@@ -67,12 +67,42 @@ export function validateCard(input) {
   };
 }
 
-// Ordine dell'elenco: espansione, poi numero (103 prima di 1030, TG05 dopo i numeri), lingua, condizioni
+// Ordine dell'elenco (deciso con Mattia): espansioni nell'ordine scelto trascinandole (setNames: nomi in
+// ordine; quelle che non ci sono vanno in fondo, in ordine alfabetico), poi numero della carta dalla prima
+// all'ultima (naturale: 2 prima di 10, le fuori serie dopo, «TG05» dopo i numeri), lingua, condizioni
 const natural = (a, b) => String(a ?? '').localeCompare(String(b ?? ''), 'it', { numeric: true, sensitivity: 'base' });
-export function sortCards(cards) {
+export function sortCards(cards, setNames = []) {
   const rank = (c) => CONDITIONS.findIndex((x) => x.code === c);
-  return [...cards].sort((a, b) => natural(a.set_name, b.set_name) || natural(a.card_number, b.card_number)
-    || natural(a.language, b.language) || rank(a.condition) - rank(b.condition) || natural(a.card_name, b.card_name));
+  const pos = new Map(setNames.map((n, i) => [n, i]));
+  const setRank = (n) => pos.get(n) ?? Infinity;
+  return [...cards].sort((a, b) => (setRank(a.set_name) - setRank(b.set_name) || 0) || natural(a.set_name, b.set_name)
+    || natural(a.card_number, b.card_number) || natural(a.language, b.language) || rank(a.condition) - rank(b.condition)
+    || natural(a.card_name, b.card_name));
+}
+
+/**
+ * Espansioni della collezione nell'ordine scelto: saved = righe di tcg_set_order { set_name, sort_order }.
+ * Quelle senza posizione vanno in fondo, in ordine alfabetico; le posizioni di espansioni non più usate
+ * si ignorano. Ogni voce: { set_name, code (il più usato), count }.
+ */
+export function setOrder(cards, saved = []) {
+  const sets = new Map();
+  for (const c of cards) {
+    if (!sets.has(c.set_name)) sets.set(c.set_name, { set_name: c.set_name, codes: new Map(), count: 0 });
+    const s = sets.get(c.set_name);
+    s.count++;
+    if (c.set_code) s.codes.set(c.set_code, (s.codes.get(c.set_code) ?? 0) + 1);
+  }
+  const pos = new Map(saved.map((r) => [r.set_name, Number(r.sort_order)]));
+  return [...sets.values()]
+    .sort((a, b) => ((pos.get(a.set_name) ?? Infinity) - (pos.get(b.set_name) ?? Infinity) || 0) || natural(a.set_name, b.set_name))
+    .map((s) => ({ set_name: s.set_name, count: s.count, code: [...s.codes].sort((x, y) => y[1] - x[1])[0]?.[0] ?? null }));
+}
+
+// Righe da salvare in tcg_set_order dopo un riordino: posizioni 1, 2, 3, … solo dove cambiano
+export function setOrderChanges(names, saved = []) {
+  const pos = new Map(saved.map((r) => [r.set_name, Number(r.sort_order)]));
+  return names.map((set_name, i) => ({ set_name, sort_order: i + 1 })).filter((r) => pos.get(r.set_name) !== r.sort_order);
 }
 
 // Ricerca: tutte le parole, senza badare a maiuscole e accenti, su espansione, codice, numero, nome,

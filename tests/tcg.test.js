@@ -2,7 +2,7 @@
 import { test, eq, ok } from './runner.js';
 import { parseNumber, formatNumber, isSecret, validateCard, sortCards, matchCard, knownSets,
   readLanguage, readCondition, importItems, IMPORT_COLUMNS, IMPORT_EXAMPLE,
-  dexLang, dexFamily, setKey, pickSet, localKey, subsetIds, dexImage } from '../js/tcg-model.js';
+  dexLang, dexFamily, setKey, pickSet, localKey, subsetIds, dexImage, setOrder, setOrderChanges } from '../js/tcg-model.js';
 
 test('TCG numero della carta: con e senza totale, anche con lettere', () => {
   eq(parseNumber('103/120'), { number: '103', total: '120', error: null });
@@ -112,4 +112,17 @@ test('TCG foto: numero della carta e sotto-espansioni', () => {
   eq(subsetIds('swsh12.5', sets), ['swsh12.5gg']);
   eq(subsetIds('sv03', sets), [], 'sv03.5 non è una sotto-espansione');
   eq(subsetIds('swsh10', sets), ['swsh10tg']);
+});
+
+test('TCG ordine delle espansioni scelto: carte in quell\'ordine, poi per numero; espansioni nuove in fondo', () => {
+  const c = (set_name, card_number, set_code = null) => ({ set_name, card_number, set_code, language: 'IT', condition: 'NM', card_name: 'x' });
+  const cards = [c('Base', '4', 'BS'), c('151', '199', 'MEW'), c('151', '25', 'MEW'), c('151', '7'), c('Zeta', '1'), c('Alfa', '2'), c('151', 'TG05')];
+  const saved = [{ set_name: '151', sort_order: 2 }, { set_name: 'Base', sort_order: 1 }, { set_name: 'Vecchia', sort_order: 3 }];
+  const order = setOrder(cards, saved);
+  eq(order.map((s) => [s.set_name, s.code, s.count]), [['Base', 'BS', 1], ['151', 'MEW', 4], ['Alfa', null, 1], ['Zeta', null, 1]]);
+  eq(sortCards(cards, order.map((s) => s.set_name)).map((x) => x.set_name + ' ' + x.card_number),
+     ['Base 4', '151 7', '151 25', '151 199', '151 TG05', 'Alfa 2', 'Zeta 1']);
+  eq(setOrderChanges(['151', 'Base', 'Alfa', 'Zeta'], saved),
+     [{ set_name: '151', sort_order: 1 }, { set_name: 'Base', sort_order: 2 }, { set_name: 'Alfa', sort_order: 3 }, { set_name: 'Zeta', sort_order: 4 }]);
+  eq(setOrderChanges(['Base', '151'], saved), [], 'nessun cambiamento');
 });

@@ -42,7 +42,10 @@ async function renderRaw(root) {
     return;
   }
   // photos: id della carta -> foto trovata o motivo per cui manca; groups: ricerche dell'espansione in corso
-  R = { root, cards, query: '', photos: new Map(), waits: new Map(), groups: new Map(), thumbs: new Map() };
+  // ordine delle espansioni: senza la tabella (SQL non eseguito) vale l'ordine alfabetico
+  let order = [];
+  try { order = await rows(sb.from('tcg_set_order').select('set_name, sort_order')); } catch { order = []; }
+  R = { root, cards, order, query: '', photos: new Map(), waits: new Map(), groups: new Map(), thumbs: new Map() };
   drawRaw();
 }
 
@@ -57,8 +60,9 @@ function drawRaw() {
       h('span', { class: 'muted tcg-count' }, R.cards.length === 1 ? '1 carta' : `${R.cards.length} carte`),
       h('button', { type: 'button', class: 'quiet push', onclick: openImport }, 'Importa da Excel'),
       h('button', { type: 'button', onclick: () => openCard(null) }, 'Aggiungi carta')),
-    R.cards.length ? search : null,
-    list));
+    h('div', { class: 'tcg-body' },
+      h('div', { class: 'tcg-main' }, R.cards.length ? search : null, list),
+      R.cards.length ? setsPanel(list) : null)));
   fillList(list);
   loadPhotos();
 }
@@ -69,18 +73,17 @@ function fillList(box) {
     return;
   }
   R.thumbs.clear();
-  const shown = M.sortCards(R.cards).filter((c) => M.matchCard(c, R.query));
+  const shown = M.sortCards(R.cards, M.setOrder(R.cards, R.order).map((s) => s.set_name)).filter((c) => M.matchCard(c, R.query));
   if (!shown.length) {
     box.replaceChildren(h('p', { class: 'muted' }, 'Nessuna carta corrisponde alla ricerca.'));
     return;
   }
   box.replaceChildren(h('div', { class: 'card tcg-table-wrap' }, h('table', { class: 'list tcg-table' },
     h('thead', null, h('tr', null,
-      h('th', null, 'Espansione'), h('th', null, 'Codice'), h('th', { class: 'num' }, 'Numero'),
+      h('th', null, 'Espansione'), h('th', { class: 'num' }, 'Numero'),
       h('th', null, 'Carta'), h('th', null, 'Lingua'), h('th', null, 'Condizioni'), h('th', { class: 'act' }))),
     h('tbody', null, shown.map((c) => h('tr', null,
-      h('td', { class: 'c-set', 'data-num': (c.set_code ? c.set_code + ' ' : '') + M.formatNumber(c) }, c.set_name),
-      h('td', { class: 'muted c-code' }, c.set_code || ''),
+      h('td', { class: 'c-set', 'data-num': (c.set_code ? c.set_code + ' ' : '') + M.formatNumber(c) }, c.set_code ? h('span', { class: 'set-code-inline' }, c.set_code) : null, c.set_name),
       h('td', { class: 'num c-num' + (M.isSecret(c) ? ' secret' : ''), title: M.isSecret(c) ? 'Fuori serie' : null }, M.formatNumber(c)),
       h('td', { class: 'c-name' }, h('div', { class: 'c-name-in' }, thumb(c), h('button', { type: 'button', class: 'link-plain tcg-name', title: 'Modifica', onclick: () => openCard(c) }, c.card_name))),
       h('td', { class: 'c-lang', title: M.languageLabel(c.language) }, c.language),
@@ -531,4 +534,99 @@ async function chooseSet(c, box, dlg) {
     h('div', { class: 'actions' }, h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Annulla'))));
   fill();
   search.focus();
+}
+
+// ---------------------------------------------------------------------
+// Ordine delle espansioni (deciso con Mattia): elenco a destra delle carte con codice e nome, da riordinare
+// trascinando (col dito dalla maniglia ⠿, col mouse da tutta la riga dopo qualche pixel, da tastiera con le
+// frecce sulla maniglia). Le carte seguono quest'ordine e, nella stessa espansione, il numero.
+// ---------------------------------------------------------------------
+
+function setsPanel(listBox) {
+  const sets = M.setOrder(R.cards, R.order);
+  const ul = h('ul', { class: 'tcg-setlist', 'aria-label': 'Ordine delle espansioni' }, sets.map((s) =>
+    h('li', { 'data-set': s.set_name },
+      h('span', { class: 'set-grip', tabindex: '0', role: 'button', title: 'Trascina per spostare (o usa le frecce)',
+                  'aria-label': `Sposta ${s.set_name} (frecce su e giù)` }, '⠿'),
+      h('span', { class: 'set-code' }, s.code ?? ''),
+      h('span', { class: 'set-name', title: s.set_name }, s.set_name),
+      h('span', { class: 'set-count muted', title: s.count === 1 ? '1 carta' : s.count + ' carte' }, s.count))));
+  sortableList(ul, (after) => saveSetOrder(after, listBox));
+  return h('aside', { class: 'card tcg-sets-panel', 'aria-labelledby': 'tcg-sets-title' },
+    h('h2', { id: 'tcg-sets-title' }, 'Espansioni'), ul);
+}
+
+// Salva il nuovo ordine e riordina le carte; se il salvataggio non riesce l'ordine resta fino al prossimo avvio
+async function saveSetOrder(names, listBox) {
+  const changes = M.setOrderChanges(names, R.order);
+  const kept = R.order.filter((r) => !names.includes(r.set_name));
+  R.order = [...kept, ...names.map((set_name, i) => ({ set_name, sort_order: i + 1 }))];
+  fillList(listBox);
+  if (!changes.length) return;
+  try {
+    await rows(sb.from('tcg_set_order').upsert(changes, { onConflict: 'user_id,set_name' }));
+  } catch (e) {
+    say('Ordine delle espansioni non salvato: ' + e.message +
+      '. Se la tabella tcg_set_order non c\'è ancora, esegui su Supabase l\'SQL più recente di contabilita_schema.sql.', true);
+  }
+}
+
+// Elenco verticale riordinabile; onDone(nomi) dopo uno spostamento
+function sortableList(ul, onDone) {
+  const names = () => [...ul.children].map((li) => li.dataset.set);
+  ul.addEventListener('pointerdown', (ev) => {
+    const li = ev.target.closest('li[data-set]');
+    if (!li || ev.button !== 0) return;
+    const fromGrip = Boolean(ev.target.closest('.set-grip'));
+    if (!fromGrip && ev.pointerType !== 'mouse') return;   // col dito la riga scorre, si trascina dalla maniglia
+    ev.preventDefault();
+    const pointer = ev.pointerId, y0 = ev.clientY, before = names().join('\n');
+    let started = fromGrip, timer = null, lastY = ev.clientY;
+    if (started) li.classList.add('dragging');
+    const place = (y) => {
+      const others = [...ul.children].filter((x) => x !== li);
+      const at = others.find((x) => { const r = x.getBoundingClientRect(); return y < r.top + r.height / 2; }) ?? null;
+      if (at !== li.nextSibling) ul.insertBefore(li, at);
+    };
+    // vicino ai bordi dell'elenco che scorre, l'elenco scorre da solo
+    const edge = () => {
+      const r = ul.getBoundingClientRect();
+      const step = lastY < r.top + 28 ? -10 : lastY > r.bottom - 28 ? 10 : 0;
+      if (step) { ul.scrollTop += step; place(lastY); }
+    };
+    const move = (e) => {
+      if (e.pointerId !== pointer) return;
+      if (!started) {
+        if (Math.abs(e.clientY - y0) < 6) return;
+        started = true;
+        li.classList.add('dragging');
+      }
+      lastY = e.clientY;
+      place(e.clientY);
+      timer ??= setInterval(edge, 30);
+    };
+    const up = (e) => {
+      if (e.pointerId !== pointer) return;
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', up);
+      document.removeEventListener('pointercancel', up);
+      clearInterval(timer);
+      li.classList.remove('dragging');
+      if (names().join('\n') !== before) onDone(names());
+    };
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', up);
+    document.addEventListener('pointercancel', up);
+  });
+  ul.addEventListener('keydown', (ev) => {
+    const grip = ev.target.closest('.set-grip');
+    if (!grip || !['ArrowUp', 'ArrowDown'].includes(ev.key)) return;
+    ev.preventDefault();
+    const li = grip.closest('li');
+    const sib = ev.key === 'ArrowUp' ? li.previousElementSibling : li.nextElementSibling;
+    if (!sib) return;
+    ul.insertBefore(li, ev.key === 'ArrowUp' ? sib : sib.nextSibling);
+    grip.focus();
+    onDone(names());
+  });
 }
