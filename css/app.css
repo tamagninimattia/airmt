@@ -380,6 +380,7 @@ button.fav-use:focus-visible, button.fav-menu:focus-visible { outline: 3px solid
 
 /* Budget a griglia (desktop): intestazione e prima colonna fisse */
 main:has(.budget) { max-width: none; }
+main:has(#view > .tcg) { max-width: none; }   /* TCG: tutta la larghezza (deciso con Mattia) */
 .budget-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem; }
 .budget-head h1 { margin: 0; }
 .budget-head .tabs { margin: 0; border: 0; }
@@ -895,7 +896,7 @@ body:not(.in-tcg) [data-app="tcg"]:not(.app-switch a) { display: none !important
 .tcg-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: .5rem 1rem; margin-bottom: .75rem; }
 .tcg-head h1 { margin: 0; }
 .tcg-head .push { margin-left: auto; }
-.tcg-search { max-width: 32rem; margin-bottom: .75rem; }
+.tcg-search { max-width: 40rem; margin-bottom: .75rem; }
 .tcg-table-wrap { padding: 0; overflow-x: auto; }
 table.tcg-table td, table.tcg-table th { white-space: nowrap; }
 table.tcg-table td.c-set { white-space: normal; min-width: 9rem; }
@@ -976,7 +977,7 @@ ul.tcg-sets button:focus-visible { outline: 3px solid var(--focus); outline-offs
   .tcg-photo-img img, .tcg-photo-img.empty { max-width: 16rem; margin: 0 auto; }
 }
 /* TCG: elenco delle carte e, a destra, ordine delle espansioni (deciso con Mattia) */
-.tcg-body { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: 1rem; align-items: start; }
+.tcg-body { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; gap: 1rem; align-items: start; }
 .tcg-main { min-width: 0; }
 .tcg-sets-panel { padding: .75rem 0 .4rem; position: sticky; top: 1rem; }
 .tcg-sets-panel h2 { font-size: 1rem; margin: 0 .9rem .5rem; }
