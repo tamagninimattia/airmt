@@ -36,6 +36,9 @@
   --input-cell-reached: #99ffcc;      /* budget raggiunto: consuntivo = budget (deciso con Mattia) */
   --input-cell-empty: #bfbfbf;        /* cella da digitare ancora vuota (deciso con Mattia) */
   --switch-knob: #ffffff;             /* pallino degli interruttori attivi */
+  /* TCG: badge delle condizioni delle carte, dai colori indicati da Mattia */
+  --cond-mt: #1597a8; --cond-nm: #2f9e4f; --cond-ex: #7f8f1c; --cond-gd: #e8b10c;
+  --cond-lp: #ec7a20; --cond-pl: #c5303d; --cond-po: #c5303d; --cond-ink: #ffffff; --cond-ink-dark: #1f1e1d;
   /* colori delle categorie dei preferiti: gli 8 toni della palette di riferimento per fondo scuro */
   --cat-blu: #338ced; --cat-arancio: #e76624; --cat-acqua: #00a888; --cat-giallo: #d28e05;
   --cat-magenta: #e24d8b; --cat-verde: #0aac23; --cat-viola: #9887ef; --cat-rosso: #eb6263;
@@ -887,3 +890,52 @@ table.grid tr.tone-sign td.neg { color: var(--error); }
 .app-switch .app-slot { border: 1px dashed var(--line); border-radius: 7px; min-height: 1.9rem; }
 body.in-tcg [data-app="airtm"]:not(.app-switch a),
 body:not(.in-tcg) [data-app="tcg"]:not(.app-switch a) { display: none !important; }
+
+/* TCG: carte singole raw (deciso con Mattia) */
+.tcg-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: .5rem 1rem; margin-bottom: .75rem; }
+.tcg-head h1 { margin: 0; }
+.tcg-head .push { margin-left: auto; }
+.tcg-search { max-width: 32rem; margin-bottom: .75rem; }
+.tcg-table-wrap { padding: 0; overflow-x: auto; }
+table.tcg-table td, table.tcg-table th { white-space: nowrap; }
+table.tcg-table td.num { width: auto; font-variant-numeric: tabular-nums; }
+table.tcg-table td.secret { color: var(--accent-text); font-weight: 600; }
+table.tcg-table button.tcg-name { all: unset; cursor: pointer; }
+table.tcg-table button.tcg-name:hover { text-decoration: underline; }
+table.tcg-table button.tcg-name:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.icon-btn { all: unset; cursor: pointer; padding: .15rem .4rem; border-radius: 5px; color: var(--muted); }
+.icon-btn:hover { color: var(--ink); background: var(--surface-muted); }
+.icon-btn:focus-visible { outline: 3px solid var(--focus); }
+.tcg-form { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
+.tcg-form .field:last-child { grid-column: 1 / -1; }
+.field > span.label { display: block; font-weight: 500; margin: 0 0 .35rem; }
+@media (max-width: 40rem) { .tcg-form { grid-template-columns: 1fr; } }
+
+/* badge delle condizioni: sigla bianca su colore pieno, gialla con testo scuro per leggerla */
+.cond { display: inline-block; min-width: 2.4rem; padding: .12rem .45rem; border-radius: 6px; text-align: center;
+        font-weight: 700; font-size: .8rem; line-height: 1.3; letter-spacing: .02em; color: var(--cond-ink); border: 0; }
+.cond-MT { background: var(--cond-mt); } .cond-NM { background: var(--cond-nm); } .cond-EX { background: var(--cond-ex); }
+.cond-GD { background: var(--cond-gd); color: var(--cond-ink-dark); } .cond-LP { background: var(--cond-lp); }
+.cond-PL { background: var(--cond-pl); } .cond-PO { background: var(--cond-po); }
+.cond-pick { display: flex; flex-wrap: wrap; gap: .4rem; }
+.cond-pick button.cond { cursor: pointer; font-size: .9rem; padding: .35rem .6rem; opacity: .45; filter: none; }
+.cond-pick button.cond:hover { opacity: .8; }
+.cond-pick button.cond.on { opacity: 1; box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--ink); }
+.cond-pick button.cond:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.tcg { min-width: 0; }
+/* telefono: ogni carta su due righe (nome, condizioni e azioni; espansione, numero e lingua) */
+@media (max-width: 40rem) {
+  .tcg-head .push { margin-left: 0; width: 100%; }
+  table.tcg-table, table.tcg-table tbody { display: block; width: 100%; }
+  table.tcg-table thead { display: none; }
+  table.tcg-table tr { display: grid; grid-template-columns: 1fr auto auto; grid-template-areas: "name cond act" "set lang lang";
+                       gap: .15rem .6rem; padding: .55rem .75rem; border-bottom: 1px solid var(--line); }
+  table.tcg-table td { display: block; padding: 0; border: 0; white-space: normal; }
+  table.tcg-table td.c-name { grid-area: name; font-weight: 600; }
+  table.tcg-table td.c-cond { grid-area: cond; }
+  table.tcg-table td.act { grid-area: act; }
+  table.tcg-table td.c-set { grid-area: set; color: var(--muted); font-size: .88rem; }
+  table.tcg-table td.c-code, table.tcg-table td.c-num { display: none; }
+  table.tcg-table td.c-set::after { content: " · " attr(data-num); }
+  table.tcg-table td.c-lang { grid-area: lang; color: var(--muted); font-size: .88rem; text-align: right; }
+}

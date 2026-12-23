@@ -997,3 +997,24 @@ drop policy if exists "own rows" on public.user_settings;
 create policy "own rows" on public.user_settings for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 grant select, insert, update, delete on public.user_settings to authenticated;
+
+-- TCG (deciso con Mattia): carte singole raw della collezione. card_number e set_total sono testo
+-- (anche «TG05/TG30» o «SWSH001»); un numero oltre il totale è una fuori serie. Nel backup.
+create table if not exists public.tcg_raw (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  set_name    text not null,
+  set_code    text,
+  card_number text not null,
+  set_total   text,
+  card_name   text not null,
+  language    text not null,
+  condition   text not null check (condition in ('MT', 'NM', 'EX', 'GD', 'LP', 'PL', 'PO')),
+  created_at  timestamptz not null default now()
+);
+create index if not exists idx_tcg_raw_user on public.tcg_raw (user_id);
+alter table public.tcg_raw enable row level security;
+drop policy if exists "own rows" on public.tcg_raw;
+create policy "own rows" on public.tcg_raw for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+grant select, insert, update, delete on public.tcg_raw to authenticated;
