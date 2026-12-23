@@ -2,8 +2,9 @@
 import { test, eq, ok } from './runner.js';
 import { parseNumber, formatNumber, isSecret, validateCard, sortCards, matchCard, knownSets,
   readLanguage, readCondition, importItems, IMPORT_COLUMNS, IMPORT_EXAMPLE,
-  dexLang, dexFamily, setKey, pickSet, localKey, subsetIds, dexImage, setOrder, setOrderChanges, nameKey, pickTwin,
-  parseCardRef, cardRef, setIdOf, isPocket, cardResults, ptcgImage, isPlaceholder } from '../js/tcg-model.js';
+  dexLang, dexFamily, setKey, pickSet, localKey, subsetIds, dexImage, setOrder, setOrderChanges, nameKey,
+  setIdOf, isPocket, cardResults, ptcgImage, isPlaceholder, altFamily, photoPlan, shownSource, newSources, seenAfter,
+  validUrl, mergeSetLists, matchSet } from '../js/tcg-model.js';
 
 test('TCG numero della carta: con e senza totale, anche con lettere', () => {
   eq(parseNumber('103/120'), { number: '103', total: '120', error: null });
@@ -26,7 +27,7 @@ test('TCG controlli: campi obbligatori, codice in maiuscolo, numero letto', () =
                            card_name: 'Umbreon ex', language: 'IT', condition: 'NM' });
   eq(r.errors, []);
   eq(r.row, { set_name: 'Evoluzioni Prismatiche', set_code: 'PRE', card_number: '135', set_total: '131',
-              card_name: 'Umbreon ex', language: 'IT', condition: 'NM' });
+              card_name: 'Umbreon ex', language: 'IT', condition: 'NM', tcgdex_set: null, alt_set: null, alt_set_name: null, alt_number: null });
   eq(validateCard({ set_name: '', number: '', card_name: '', language: 'XX', condition: 'ZZ' }).errors.length, 5);
   eq(validateCard({ set_name: 'A', number: '1', card_name: 'B', language: 'EN', condition: 'PO', set_code: '' }).row.set_code, null);
 });
@@ -68,7 +69,7 @@ test('TCG import: il file di esempio si legge senza errori', () => {
   eq(r.error, null);
   eq(r.items.map((x) => x.errors), [[], [], []]);
   eq(r.items.map((x) => [x.row.card_number, x.row.set_total, x.row.language, x.row.condition]),
-     [['135', '131', 'IT', 'NM'], ['20', '131', 'IT', 'LP'], ['199', '165', 'JP', 'MT']]);
+     [['135', '131', 'IT', 'NM'], ['20', '131', 'IT', 'LP'], ['201', '165', 'JP', 'MT']]);
 });
 
 test('TCG import: totale e codice dall\'espansione nota, date di Excel, errori, copie già presenti', () => {
@@ -128,28 +129,6 @@ test('TCG ordine delle espansioni scelto: carte in quell\'ordine, poi per numero
   eq(setOrderChanges(['Base', '151'], saved), [], 'nessun cambiamento');
 });
 
-test('TCG gemella occidentale: per nome, con foto, stessa posizione, numero più vicino', () => {
-  eq([nameKey('Charizard-ex'), nameKey('Charizard ex'), nameKey('Mr. Mime')], ['charizardex', 'charizardex', 'mrmime']);
-  const cands = [{ localId: '006', image: 'a' }, { localId: '183', image: 'b' }, { localId: '199', image: 'c' }, { localId: '200', image: null }];
-  eq(pickTwin({ card_number: '201', set_total: '165' }, cands, 165).localId, '199', 'SAR giapponese 201/165 -> 199/165');
-  eq(pickTwin({ card_number: '6', set_total: '165' }, cands, 165).localId, '006', 'normale con normale');
-  eq(pickTwin({ card_number: '200', set_total: '165' }, cands, 165).localId, '199', 'prima quelle con la foto');
-  eq(pickTwin({ card_number: 'S12', set_total: null }, [{ localId: 'TG05', image: 'x' }], 100).localId, 'TG05');
-  eq(pickTwin({ card_number: '1' }, [], 100), null);
-});
-
-test('TCG carta scelta a mano: riferimento, espansione, TCG Pocket escluso, ordine dei risultati', () => {
-  eq(parseCardRef('en/svp-205'), { lang: 'en', id: 'svp-205' });
-  eq(parseCardRef('zh-tw/SV2a-001'), { lang: 'zh-tw', id: 'SV2a-001' });
-  eq([parseCardRef(''), parseCardRef(null), parseCardRef('svp-205')], [null, null, null]);
-  eq(cardRef('it', 'sv10-081'), 'it/sv10-081');
-  eq([setIdOf('svp-205'), setIdOf('sv03.5-199'), setIdOf('tk-hs-r-2'), setIdOf('swsh12.5gg-GG70')], ['svp', 'sv03.5', 'tk-hs-r', 'swsh12.5gg']);
-  eq([isPocket('A1-036'), isPocket('A2b-010'), isPocket('P-A-001'), isPocket('sv03-125'), isPocket('ex6-105')], [true, true, true, false, false]);
-  const cards = [{ id: 'sv10-213', localId: '213', image: 'x' }, { id: 'svp-205', localId: '205', image: 'x' }, { id: 'svp-216', localId: '216' },
-                 { id: 'A1-036', localId: '036', image: 'x' }, { id: 'sv10-081', localId: '081', image: 'x' }, { id: 'me02.5-079', localId: '079', image: 'x' }];
-  eq(cardResults(cards, ['svp', 'sv10', 'me02.5']).map((c) => c.id), ['me02.5-079', 'sv10-081', 'sv10-213', 'svp-205', 'svp-216']);
-});
-
 test('TCG foto da pokemontcg.io: indirizzo dall\'id di TCGdex, versione grande _hires', () => {
   eq(ptcgImage('svp-203'), 'https://images.pokemontcg.io/svp/203.png');
   eq(ptcgImage('sv03.5-199'), 'https://images.pokemontcg.io/sv3pt5/199.png');
@@ -169,4 +148,75 @@ test('TCG segnaposto di pokemontcg.io: il retro 640 × 892 non è una foto', () 
   ok(!isPlaceholder(img('https://images.pokemontcg.io/svp/203.png', 245, 342)));
   ok(!isPlaceholder(img('https://images.pokemontcg.io/svp/203_hires.png', 733, 1024)));
   ok(!isPlaceholder(img('https://assets.tcgdex.net/en/x/1/low.webp', 640, 892)), 'solo per pokemontcg.io');
+});
+
+test('TCG ricerca per nome: nome senza spazi e trattini, id dell\'espansione, TCG Pocket escluso, più recenti prima', () => {
+  eq([nameKey('Charizard-ex'), nameKey('Charizard ex'), nameKey('Mr. Mime')], ['charizardex', 'charizardex', 'mrmime']);
+  eq([setIdOf('svp-205'), setIdOf('sv03.5-199'), setIdOf('tk-hs-r-2'), setIdOf('swsh12.5gg-GG70')], ['svp', 'sv03.5', 'tk-hs-r', 'swsh12.5gg']);
+  eq([isPocket('A1-036'), isPocket('A2b-010'), isPocket('P-A-001'), isPocket('sv03-125'), isPocket('ex6-105')], [true, true, true, false, false]);
+  const cards = [{ id: 'sv10-213', localId: '213', image: 'x' }, { id: 'svp-205', localId: '205', image: 'x' }, { id: 'svp-216', localId: '216' },
+                 { id: 'A1-036', localId: '036', image: 'x' }, { id: 'sv10-081', localId: '081', image: 'x' }, { id: 'me02.5-079', localId: '079', image: 'x' }];
+  eq(cardResults(cards, ['svp', 'sv10', 'me02.5']).map((c) => c.id), ['me02.5-079', 'sv10-081', 'sv10-213', 'svp-205', 'svp-216']);
+});
+
+test('TCG carta: espansione dall\'elenco di TCGdex, altra versione con espansione e numero insieme', () => {
+  const base = { set_name: '151', number: '201/165', card_name: 'Charizard ex', language: 'JP', condition: 'NM' };
+  ok(validateCard(base, { needDex: true }).errors[0].includes('elenco di TCGdex'));
+  const v = validateCard({ ...base, tcgdex_set: 'SV2a', alt_set: 'sv03.5', alt_set_name: '151', alt_number: '199/165' }, { needDex: true });
+  eq(v.errors, []);
+  eq([v.row.tcgdex_set, v.row.alt_set, v.row.alt_set_name, v.row.alt_number], ['SV2a', 'sv03.5', '151', '199']);
+  ok(validateCard({ ...base, alt_set: 'sv03.5' }).errors.some((e) => e.includes('numero dell\'altra versione')));
+  ok(validateCard({ ...base, alt_number: '199' }).errors.some((e) => e.includes('espansione dell\'altra versione')));
+  eq(validateCard(base).row.alt_number, null);
+});
+
+test('TCG foto: dove cercare la lingua della carta e l\'altra versione', () => {
+  eq(altFamily('JP'), 'int');
+  eq(altFamily('IT'), 'ja');
+  const jp = photoPlan({ language: 'JP', tcgdex_set: 'SV2a', card_number: '201', alt_set: 'sv03.5', alt_number: '199' });
+  eq(jp.own, [{ lang: 'ja', set: 'SV2a', number: '201', ptcg: false }]);
+  eq(jp.alt.map((a) => [a.lang, a.set, a.number, a.ptcg]), [['it', 'sv03.5', '199', false], ['en', 'sv03.5', '199', true]]);
+  // carta italiana: l'inglese della stessa carta è l'altra versione (deciso con Mattia), poi la giapponese
+  const it = photoPlan({ language: 'IT', tcgdex_set: 'sv03.5', card_number: '199', alt_set: 'SV2a', alt_number: '201' });
+  eq(it.own, [{ lang: 'it', set: 'sv03.5', number: '199', ptcg: false }]);
+  eq(it.alt.map((a) => [a.lang, a.set, a.number, Boolean(a.same)]), [['en', 'sv03.5', '199', true], ['ja', 'SV2a', '201', false]]);
+  eq(photoPlan({ language: 'EN', tcgdex_set: 'svp', card_number: '203' }).own[0].ptcg, true, 'inglese: anche pokemontcg.io');
+  eq(photoPlan({ language: 'EN', tcgdex_set: 'svp', card_number: '203' }).alt[0].lang, 'it');
+  eq(photoPlan({ language: 'JP', card_number: '1' }), { own: [], alt: [] }, 'senza espansioni scelte');
+});
+
+test('TCG foto da mostrare: scelta se c\'è, altrimenti la prima; foto nuove solo dopo il primo controllo', () => {
+  eq(shownSource({ own: true, alt: true, url: false }, null), 'own');
+  eq(shownSource({ own: false, alt: true, url: true }, null), 'alt');
+  eq(shownSource({ own: true, alt: true, url: true }, 'url'), 'url');
+  eq(shownSource({ own: true, alt: false, url: false }, 'alt'), 'own', 'scelta non disponibile: la prima che c\'è');
+  eq(shownSource({ own: false, alt: false, url: false }, null), null);
+  eq(newSources({ own: true, alt: true }, null), [], 'prima volta: nessun avviso');
+  eq(newSources({ own: true, alt: true }, 'alt'), ['own']);
+  eq(newSources({ own: false, alt: true, url: true }, ''), ['alt'], 'l\'indirizzo non è mai nuovo');
+  eq(seenAfter({ own: false, alt: true }, 'own'), 'own,alt', 'una foto sparita resta vista');
+  eq(seenAfter({ own: false, alt: false }, null), '');
+});
+
+test('TCG indirizzo della foto ed elenco delle espansioni', () => {
+  eq(validUrl(' https://example.com/a.jpg '), 'https://example.com/a.jpg');
+  eq([validUrl('javascript:alert(1)'), validUrl('ftp://x/y'), validUrl('non un indirizzo'), validUrl('')], [null, null, null, null]);
+  const sets = mergeSetLists([
+    [{ id: 'sv03', name: 'Ossidiana Infuocata', cardCount: { official: 197 } }, { id: 'sv03.5', name: '151', cardCount: { official: 165 } }],
+    [{ id: 'sv03', name: 'Obsidian Flames', cardCount: { official: 197 } }, { id: 'svp', name: 'SVP Black Star Promos', cardCount: { official: null } }]]);
+  eq(sets.map((s) => s.id), ['svp', 'sv03.5', 'sv03'], 'le più recenti prima');
+  eq(sets.find((s) => s.id === 'sv03').names, ['Ossidiana Infuocata', 'Obsidian Flames']);
+  ok(matchSet(sets.find((s) => s.id === 'sv03'), 'obsidian'));
+  ok(matchSet(sets.find((s) => s.id === 'sv03.5'), 'sv03.5'));
+  ok(!matchSet(sets.find((s) => s.id === 'sv03.5'), 'ossidiana'));
+});
+
+test('TCG import: altra versione facoltativa', () => {
+  const table = [{ line: 1, cells: [...IMPORT_COLUMNS] },
+    { line: 2, cells: ['151', 'SV2a', '201/165', 'Charizard ex', 'JP', 'NM', '151', '199/165'] },
+    { line: 3, cells: ['151', 'SV2a', '202/165', 'Mew ex', 'JP', 'NM', '151', ''] }];
+  const r = importItems(table, []);
+  eq([r.items[0].errors, r.items[0].row.alt_set_name, r.items[0].row.alt_number], [[], '151', '199']);
+  ok(r.items[1].errors.some((e) => e.includes('numero dell\'altra versione')));
+  eq(importItems([{ line: 1, cells: ['Espansione', 'Numero', 'Carta', 'Lingua', 'Condizioni'] }]).error, 'il file non ha righe sotto le intestazioni', 'colonne facoltative');
 });

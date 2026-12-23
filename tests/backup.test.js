@@ -44,6 +44,11 @@ test('backup: righe da reinserire', () => {
   eq(B.chunks([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);
 });
 
+test('backup: le colonne tolte dallo schema (TCG) si scartano al ripristino', () => {
+  const b = B.buildBackup({ ...tables(), tcg_raw: [{ id: 'x', user_id: 'u', card_name: 'Mew', tcgdex_set: 'sv03.5', tcgdex_west: 'sv03', tcgdex_card: 'en/svp-1' }] });
+  eq(B.restoreRows(b, 'tcg_raw', 'me'), [{ id: 'x', card_name: 'Mew', tcgdex_set: 'sv03.5', user_id: 'me' }]);
+});
+
 test('backup: tabelle di Eureka senza id e con i dossier ricollegati per nome', () => {
   const b = B.buildBackup({ ...tables(),
     dossier: [{ id: 7, user_id: 'u', nome: 'Principale' }, { id: 9, user_id: 'u', nome: 'Pensione' }],

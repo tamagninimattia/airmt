@@ -49,21 +49,33 @@ export function isSecret(card) {
   return Number.isFinite(n) && Number.isFinite(t) && t > 0 && n > t;
 }
 
-// Controlli prima del salvataggio: { errors, row } con la riga da salvare
-export function validateCard(input) {
+// Controlli prima del salvataggio: { errors, row } con la riga da salvare. needDex: l'espansione va scelta
+// dall'elenco di TCGdex (nella finestra della carta; l'importazione la cerca da sola e può non trovarla).
+// Altra versione facoltativa: espansione e numero insieme (del numero vale la parte prima della barra).
+export function validateCard(input, { needDex = false } = {}) {
   const errors = [];
   const text = (v) => String(v ?? '').trim();
   const setName = text(input.set_name), cardName = text(input.card_name);
-  if (!setName) errors.push('Scrivi il nome dell\'espansione.');
+  if (needDex && !text(input.tcgdex_set)) errors.push('Scegli l\'espansione dall\'elenco di TCGdex.');
+  else if (!setName) errors.push('Scrivi il nome dell\'espansione.');
   if (!cardName) errors.push('Scrivi il nome della carta.');
   const num = parseNumber(input.number);
   if (num.error) errors.push(num.error);
   if (!LANGUAGES.some((l) => l.code === input.language)) errors.push('Scegli la lingua.');
   if (!CONDITIONS.some((c) => c.code === input.condition)) errors.push('Scegli le condizioni.');
+  const altSet = text(input.alt_set), altName = text(input.alt_set_name), altText = text(input.alt_number);
+  let altNumber = null;
+  if (altText) {
+    const a = parseNumber(altText);
+    if (a.error) errors.push('Altra versione: ' + a.error.charAt(0).toLowerCase() + a.error.slice(1));
+    else altNumber = a.number;
+    if (!altSet && !altName) errors.push('Scegli l\'espansione dell\'altra versione.');
+  } else if (altSet || altName) errors.push('Scrivi il numero dell\'altra versione.');
   return {
     errors,
     row: { set_name: setName, set_code: text(input.set_code).toUpperCase() || null, card_number: num.number,
-           set_total: num.total, card_name: cardName, language: input.language, condition: input.condition }
+           set_total: num.total, card_name: cardName, language: input.language, condition: input.condition,
+           tcgdex_set: text(input.tcgdex_set) || null, alt_set: altSet || null, alt_set_name: altName || null, alt_number: altNumber }
   };
 }
 
@@ -112,7 +124,7 @@ export function matchCard(card, query) {
   const words = plain(query).split(/\s+/).filter(Boolean);
   if (!words.length) return true;
   const hay = plain([card.set_name, card.set_code, formatNumber(card), card.card_name, card.language,
-    languageLabel(card.language), card.condition, conditionLabel(card.condition)].join(' '));
+    languageLabel(card.language), card.condition, conditionLabel(card.condition), card.alt_set_name, card.alt_set].join(' '));
   return words.every((w) => hay.includes(w));
 }
 
@@ -131,11 +143,13 @@ export function knownSets(cards) {
 // ---------------------------------------------------------------------
 
 // Colonne del file, nell'ordine del file di esempio
-export const IMPORT_COLUMNS = ['Espansione', 'Codice', 'Numero', 'Carta', 'Lingua', 'Condizioni'];
+// (le ultime due facoltative: altra versione, occidentale per le carte asiatiche e giapponese per le altre)
+export const IMPORT_COLUMNS = ['Espansione', 'Codice', 'Numero', 'Carta', 'Lingua', 'Condizioni',
+  'Espansione altra versione', 'Numero altra versione'];
 export const IMPORT_EXAMPLE = [
-  ['Evoluzioni Prismatiche', 'PRE', '135/131', 'Umbreon ex', 'IT', 'NM'],
-  ['Evoluzioni Prismatiche', 'PRE', '20/131', 'Eevee', 'Italiano', 'LP'],
-  ['Pokémon 151', 'MEW', '199/165', 'Charizard ex', 'JP', 'Mint']
+  ['Evoluzioni Prismatiche', 'PRE', '135/131', 'Umbreon ex', 'IT', 'NM', '', ''],
+  ['Evoluzioni Prismatiche', 'PRE', '20/131', 'Eevee', 'Italiano', 'LP', '', ''],
+  ['Pokémon Card 151', 'SV2a', '201/165', 'Charizard ex', 'JP', 'Mint', '151', '199']
 ];
 
 // Intestazioni accettate (senza maiuscole, accenti e spazi in più)
@@ -145,7 +159,9 @@ const HEADERS = {
   number: ['numero', 'numero carta', 'n', 'n.', 'num', 'num.'],
   card_name: ['carta', 'nome carta', 'nome'],
   language: ['lingua'],
-  condition: ['condizioni', 'condizione', 'stato']
+  condition: ['condizioni', 'condizione', 'stato'],
+  alt_set_name: ['espansione altra versione', 'altra espansione', 'espansione altra'],
+  alt_number: ['numero altra versione', 'altro numero', 'numero altra']
 };
 const key = (s) => plain(s).replace(/\s+/g, ' ').trim();
 
@@ -182,7 +198,7 @@ export function importItems(table, existing = []) {
   const head = table[0].cells.map(key);
   const col = {};
   for (const [field, names] of Object.entries(HEADERS)) col[field] = head.findIndex((x) => names.includes(x));
-  const missing = Object.entries(col).filter(([f, i]) => i < 0 && f !== 'set_code').map(([f]) =>
+  const missing = Object.entries(col).filter(([f, i]) => i < 0 && !['set_code', 'alt_set_name', 'alt_number'].includes(f)).map(([f]) =>
     IMPORT_COLUMNS[Object.keys(HEADERS).indexOf(f)]);
   if (missing.length) return { error: `mancano le colonne ${missing.join(', ')} (usa il file di esempio)`, items: [] };
   const sets = knownSets(existing);
@@ -200,7 +216,8 @@ export function importItems(table, existing = []) {
     const known = sets.get(setName);
     if (num && !num.includes('/') && known?.total) num = `${num}/${known.total}`;
     const v = validateCard({ set_name: setName, set_code: String(cell('set_code')).trim() || known?.code || '',
-      number: num, card_name: String(cell('card_name')).trim(), language: language ?? '', condition: condition ?? '' });
+      number: num, card_name: String(cell('card_name')).trim(), language: language ?? '', condition: condition ?? '',
+      alt_set_name: String(cell('alt_set_name')).trim(), alt_number: numberCell(cell('alt_number')) });
     // lingua e condizioni sconosciute hanno già il loro messaggio
     for (const e of v.errors) {
       if ((e.startsWith('Scegli la lingua') && langText) || (e.startsWith('Scegli le condizioni') && condText)) continue;
@@ -272,36 +289,6 @@ export const dexImage = (base, size = 'low') => (/\.png$/.test(base)
 // Nome della carta per il confronto: senza maiuscole, accenti, spazi e trattini («Charizard-ex» = «Charizard ex»)
 export const nameKey = (s) => plain(s).replace(/[^a-z0-9]+/g, '');
 
-/**
- * Gemella occidentale di una carta giapponese, coreana o cinese (deciso con Mattia), tra le carte con lo
- * stesso nome dell'espansione occidentale: cands = [{ localId, image }], official = carte del set occidentale.
- * Prima quelle con la foto, poi stessa posizione (fuori serie con fuori serie), poi il numero più vicino.
- * È un'approssimazione: le due espansioni hanno numeri diversi. null se non ce n'è nessuna.
- */
-export function pickTwin(card, cands, official) {
-  const num = (s) => (/^\d+$/.test(String(s ?? '').trim()) ? Number(s) : null);
-  const n = num(card.card_number);
-  const secret = isSecret(card);
-  const score = (x) => {
-    const v = num(x.localId);
-    const xSecret = v != null && Number(official) > 0 && v > Number(official);
-    return (x.image ? 0 : 1e7) + (xSecret === secret ? 0 : 1e6) + (v == null || n == null ? 5e5 : Math.abs(v - n));
-  };
-  return [...(cands ?? [])].sort((a, b) => score(a) - score(b))[0] ?? null;
-}
-
-// ---------------------------------------------------------------------
-// Carta scelta a mano (deciso con Mattia): quando l'abbinamento automatico sbaglia (una promo, una versione
-// diversa) si sceglie la carta di TCGdex, salvata in tcg_raw.tcgdex_card come «lingua/id» (en/svp-205)
-// ---------------------------------------------------------------------
-
-// «en/svp-205» -> { lang: 'en', id: 'svp-205' }; null se vuoto o non valido
-export function parseCardRef(ref) {
-  const m = /^([a-z]{2}(?:-[a-z]{2})?)\/(.+)$/.exec(String(ref ?? '').trim());
-  return m ? { lang: m[1], id: m[2] } : null;
-}
-export const cardRef = (lang, id) => `${lang}/${id}`;
-
 // Espansione di una carta di TCGdex dal suo id: tutto prima dell'ultimo trattino (tk-hs-r-2 -> tk-hs-r)
 export const setIdOf = (cardId) => String(cardId ?? '').replace(/-[^-]*$/, '');
 
@@ -333,3 +320,97 @@ export function ptcgImage(cardId) {
 // pokemontcg.io, per una foto che non ha, risponde 404 ma manda il retro della carta (640 × 892), che il
 // browser mostra senza errore: si riconosce dalle misure (le foto vere sono 245 × 342, 733 × 1024, 600 × 825…)
 export const isPlaceholder = (img) => /images\.pokemontcg\.io/.test(img?.src ?? '') && img.naturalWidth === 640 && img.naturalHeight === 892;
+
+// ---------------------------------------------------------------------
+// Foto da mostrare (deciso con Mattia): per ogni carta si sceglie dall'elenco di TCGdex l'espansione nella
+// sua lingua (tcgdex_set) e, facoltativa, quella dell'altra versione (alt_set e alt_number: occidentale per
+// le carte giapponesi, coreane e cinesi, giapponese per le altre). Le foto possibili sono tre: lingua della
+// carta (own), altra versione (alt) e indirizzo scritto a mano (url); photo_choice è quella scelta (vuota =
+// la prima disponibile), photo_seen quelle già viste, per avvisare quando ne compare una nuova.
+// ---------------------------------------------------------------------
+
+export const PHOTO_SOURCES = ['own', 'alt', 'url'];
+
+// Famiglia dell'altra versione: occidentale ('int') per le carte asiatiche, giapponese per le altre
+export const altFamily = (language) => (isAsian(language) ? 'int' : 'ja');
+
+/**
+ * Dove cercare le foto di una carta: { own: [tentativi], alt: [tentativi] }, ogni tentativo
+ * { lang, set, number, ptcg } in ordine (ptcg: se TCGdex ha la carta senza foto vale quella inglese di
+ * pokemontcg.io). Lingua della carta: solo la sua lingua (l'inglese solo per le carte inglesi). Altra
+ * versione: per le carte occidentali prima la stessa carta nell'altra lingua occidentale (inglese, o
+ * italiano per le inglesi: deciso con Mattia), poi la versione giapponese indicata; per le asiatiche la
+ * versione occidentale indicata, in italiano e poi in inglese.
+ */
+export function photoPlan(card) {
+  const lang = dexLang(card.language);
+  const own = card.tcgdex_set ? [{ lang, set: card.tcgdex_set, number: card.card_number, ptcg: lang === 'en' }] : [];
+  const alt = [];
+  if (!isAsian(card.language)) {
+    if (card.tcgdex_set) {
+      const other = lang === 'en' ? 'it' : 'en';
+      alt.push({ lang: other, set: card.tcgdex_set, number: card.card_number, ptcg: other === 'en', same: true });
+    }
+    if (card.alt_set && card.alt_number) alt.push({ lang: 'ja', set: card.alt_set, number: card.alt_number, ptcg: false });
+  } else if (card.alt_set && card.alt_number) {
+    alt.push({ lang: 'it', set: card.alt_set, number: card.alt_number, ptcg: false },
+             { lang: 'en', set: card.alt_set, number: card.alt_number, ptcg: true });
+  }
+  return { own, alt };
+}
+
+// Foto da mostrare: quella scelta se c'è, altrimenti la prima disponibile (lingua della carta, altra
+// versione, indirizzo). avail: { own, alt, url } veri dove la foto c'è. null se non ce n'è nessuna.
+export function shownSource(avail, choice) {
+  if (choice && avail[choice]) return choice;
+  return PHOTO_SOURCES.find((s) => avail[s]) ?? null;
+}
+
+// Foto già viste, salvate come testo «own,alt»; null = mai controllate
+export const parseSeen = (text) => (text == null ? null : new Set(String(text).split(',').filter((s) => PHOTO_SOURCES.includes(s))));
+// Foto comparse dopo l'ultimo controllo (solo lingua della carta e altra versione: l'indirizzo lo scrive Mattia)
+export function newSources(avail, seenText) {
+  const seen = parseSeen(seenText);
+  if (!seen) return [];
+  return ['own', 'alt'].filter((s) => avail[s] && !seen.has(s));
+}
+// Testo da salvare dopo il controllo: le foto viste prima più quelle disponibili ora (una foto che sparisce
+// per un problema di rete non torna «nuova»)
+export function seenAfter(avail, seenText) {
+  const seen = parseSeen(seenText) ?? new Set();
+  for (const s of ['own', 'alt']) if (avail[s]) seen.add(s);
+  return ['own', 'alt'].filter((s) => seen.has(s)).join(',');
+}
+
+// Indirizzo della foto scritto a mano: solo http o https
+export function validUrl(text) {
+  const s = String(text ?? '').trim();
+  if (!s) return null;
+  try {
+    const u = new URL(s);
+    return ['http:', 'https:'].includes(u.protocol) ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+
+// Elenchi delle espansioni di TCGdex in più lingue uniti per id, dalla più recente: [{ id, name, names, official }]
+// (il nome della prima lingua che l'ha; names = tutti i nomi, per la ricerca)
+export function mergeSetLists(lists) {
+  const out = new Map();
+  for (const list of lists) {
+    for (const s of list ?? []) {
+      const x = out.get(s.id);
+      if (x) { if (!x.names.includes(s.name)) x.names.push(s.name); x.official ??= s.cardCount?.official ?? null; }
+      else out.set(s.id, { id: s.id, name: s.name, names: [s.name], official: s.cardCount?.official ?? null, at: out.size });
+    }
+  }
+  return [...out.values()].reverse().map(({ at, ...s }) => s);
+}
+
+// Ricerca nell'elenco delle espansioni: tutte le parole nel nome (in una delle lingue) o nell'id
+export function matchSet(set, query) {
+  const words = setKey(query).split(' ').filter(Boolean);
+  const hay = setKey([...set.names, set.id, set.code ?? ''].join(' '));
+  return words.every((w) => hay.includes(w));
+}

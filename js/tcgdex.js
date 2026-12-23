@@ -7,9 +7,9 @@ const API = 'https://api.tcgdex.net/v2';
 const DAYS = 7;
 const memory = new Map();   // richieste di questa sessione, anche in corso
 
-// copie delle carte senza il nome (prima della gemella occidentale): non servono più
+// copie vecchie (carte senza nome o senza codice dell'espansione, carte scelte a mano): non servono più
 try {
-  for (const k of Object.keys(localStorage)) if (k.startsWith('tcg.dex.set.')) localStorage.removeItem(k);
+  for (const k of Object.keys(localStorage)) if (k.startsWith('tcg.dex.set.') || k.startsWith('tcg.dex.set2.') || k.startsWith('tcg.dex.card.')) localStorage.removeItem(k);
 } catch { /* ignorato */ }
 
 function cached(key) {
@@ -48,12 +48,12 @@ function get(path, key, shrink = (x) => x) {
 export const setList = (lang) => get(`/${lang}/sets`, `tcg.dex.sets.${lang}`,
   (list) => (list ?? []).map((s) => ({ id: s.id, name: s.name, cardCount: { official: s.cardCount?.official ?? null } })));
 
-// Carte di un'espansione in una lingua: { name, official, cards: [[localId, image|null, nome]] }; null se non c'è
-export const setCards = (lang, id) => get(`/${lang}/sets/${encodeURIComponent(id)}`, `tcg.dex.set2.${lang}.${id}`,
-  (s) => (s ? { name: s.name, official: s.cardCount?.official ?? null, cards: (s.cards ?? []).map((c) => [c.localId, c.image ?? null, c.name]) } : null));
+// Carte di un'espansione in una lingua: { name, code (sigla ufficiale, come MEW), official, cards: [[localId, image|null, nome]] }; null se non c'è
+export const setCards = (lang, id) => get(`/${lang}/sets/${encodeURIComponent(id)}`, `tcg.dex.set3.${lang}.${id}`,
+  (s) => (s ? { name: s.name, code: s.abbreviation?.official ?? null, official: s.cardCount?.official ?? null, cards: (s.cards ?? []).map((c) => [c.localId, c.image ?? null, c.name]) } : null));
 
 // Espansione internazionale dal codice ufficiale (MEW -> sv03.5); null se nessuna o più di una
-const byCode = (code) => get(`/en/sets?abbreviation.official=eq:${encodeURIComponent(code)}`, `tcg.dex.code.${code}`,
+export const byCode = (code) => get(`/en/sets?abbreviation.official=eq:${encodeURIComponent(code)}`, `tcg.dex.code.${code}`,
   (list) => (Array.isArray(list) && list.length === 1 ? list[0].id : null));
 
 /**
@@ -76,82 +76,23 @@ export async function findSet(cards) {
 const lookup = (set, number) => set?.cards.find(([n]) => M.localKey(n) === M.localKey(number));
 
 /**
- * Foto di una carta nell'espansione setId: { image, setName } con image = indirizzo base (vedi dexImage),
- * oppure { missing: 'numero' } se il numero non c'è, anche nelle sotto-espansioni. Senza foto nella sua
- * lingua vale quella inglese (solo per le espansioni internazionali).
+ * Una carta dal numero in un'espansione di TCGdex, cercandola anche nelle sotto-espansioni (Galleria Galar):
+ * { id, localId, image (indirizzo base o null), name, setName }; null se non c'è.
  */
-export async function findPhoto(card, setId) {
-  const lang = M.dexLang(card.language);
-  const asian = M.isAsian(card.language);
-  const tryIn = async (id) => {
-    const own = await setCards(lang, id).catch(() => null);
-    const hit = lookup(own, card.card_number);
-    if (hit?.[1]) return { image: hit[1], setName: own.name };
-    if (asian) return hit ? { image: null, setName: own.name } : null;
-    const en = await setCards('en', id).catch(() => null);
-    const alt = lookup(en, card.card_number);
-    if (alt?.[1]) return { image: alt[1], setName: own?.name ?? en.name, fallback: true };
-    // TCGdex ha la carta ma non la foto: quella di pokemontcg.io, in inglese (se non esiste, la miniatura lo dice)
-    const found = hit ?? alt;
-    return found ? { image: M.ptcgImage(`${id}-${found[0]}`), setName: own?.name ?? en?.name, fallback: true, ptcg: true } : null;
+export async function cardIn(lang, setId, number) {
+  const look = async (id) => {
+    const set = await setCards(lang, id);
+    const hit = lookup(set, number);
+    return hit ? { id: `${id}-${hit[0]}`, localId: hit[0], image: hit[1], name: hit[2], setName: set.name } : null;
   };
-  const direct = await tryIn(setId);
-  if (direct?.image) return direct;
-  const subs = M.subsetIds(setId, await setList(asian ? lang : 'en').catch(() => []));
-  let found = direct;
-  for (const id of subs) {
-    const r = await tryIn(id);
-    if (r?.image) return r;
-    found ??= r;
+  const direct = await look(setId);
+  if (direct) return direct;
+  for (const id of M.subsetIds(setId, await setList(lang).catch(() => []))) {
+    const r = await look(id).catch(() => null);
+    if (r) return r;
   }
-  return found ?? { missing: 'numero' };
+  return null;
 }
-
-// ---------------------------------------------------------------------
-// Gemella occidentale (deciso con Mattia): per le carte giapponesi, coreane e cinesi senza foto su TCGdex,
-// la foto della stessa carta in un'espansione occidentale, cercata per nome (i numeri sono diversi)
-// ---------------------------------------------------------------------
-
-// Espansione occidentale dal nome scritto per l'espansione (italiano o inglese); null se non si trova
-export async function findWestSet(cards) {
-  const c = cards[0];
-  const lists = await Promise.all(['it', 'en'].map((l) => setList(l).catch(() => [])));
-  return M.pickSet({ setName: c.set_name, setTotal: cards.map((x) => x.set_total).find(Boolean), asian: false }, lists);
-}
-
-/**
- * Foto della gemella nell'espansione occidentale westId: carte con lo stesso nome in inglese o in italiano,
- * scelta con pickTwin. { image, setName, twin: numero della gemella } oppure { missing: 'gemella' }.
- */
-export async function findTwin(card, westId) {
-  const [en, it] = await Promise.all(['en', 'it'].map((l) => setCards(l, westId).catch(() => null)));
-  if (!en && !it) return { missing: 'gemella' };
-  const key = M.nameKey(card.card_name);
-  const byId = new Map();
-  for (const set of [en, it]) {
-    for (const [localId, image, name] of set?.cards ?? []) {
-      const prev = byId.get(localId);
-      const same = M.nameKey(name) === key;
-      if (prev) { prev.image ??= image; prev.same ||= same; } else byId.set(localId, { localId, image, same });
-    }
-  }
-  // senza foto su TCGdex: quella di pokemontcg.io (in inglese), così anche le versioni senza foto si possono scegliere
-  for (const x of byId.values()) {
-    if (!x.image && x.same) { x.image = M.ptcgImage(`${westId}-${x.localId}`); x.ptcg = true; }
-  }
-  const twin = M.pickTwin(card, [...byId.values()].filter((x) => x.same), (en ?? it).official);
-  if (!twin) return { missing: 'gemella', setName: it?.name ?? en?.name };
-  return { image: twin.image, setName: it?.name ?? en?.name, twin: twin.localId, ptcg: Boolean(twin.ptcg),
-           missing: twin.image ? undefined : 'gemella' };
-}
-
-// ---------------------------------------------------------------------
-// Carta scelta a mano (deciso con Mattia)
-// ---------------------------------------------------------------------
-
-// Una carta dal suo id: { image, name, localId, setName }; null se non c'è
-export const cardById = (lang, id) => get(`/${lang}/cards/${encodeURIComponent(id)}`, `tcg.dex.card.${lang}.${id}`,
-  (c) => (c ? { image: c.image ?? null, name: c.name, localId: c.localId, setName: c.set?.name ?? null } : null));
 
 // Carte con il nome che contiene il testo, in tutte le espansioni: [{ id, localId, name, image }]
 export const searchCards = (lang, text) => get(`/${lang}/cards?name=${encodeURIComponent(text)}`,

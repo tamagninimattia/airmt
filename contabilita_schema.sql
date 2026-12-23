@@ -1018,7 +1018,7 @@ drop policy if exists "own rows" on public.tcg_raw;
 create policy "own rows" on public.tcg_raw for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 grant select, insert, update, delete on public.tcg_raw to authenticated;
--- espansione di TCGdex per le foto (deciso con Mattia), trovata da sola o scelta a mano; vuota = da cercare
+-- espansione di TCGdex della carta (deciso con Mattia: scelta dall'elenco ufficiale; l'importazione la cerca da sola)
 alter table public.tcg_raw add column if not exists tcgdex_set text;
 
 -- TCG: ordine delle espansioni (deciso con Mattia), scelto trascinandole accanto all'elenco delle carte.
@@ -1034,7 +1034,16 @@ drop policy if exists "own rows" on public.tcg_set_order;
 create policy "own rows" on public.tcg_set_order for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 grant select, insert, update, delete on public.tcg_set_order to authenticated;
--- espansione occidentale per la foto della gemella delle carte giapponesi, coreane e cinesi senza foto (deciso con Mattia)
-alter table public.tcg_raw add column if not exists tcgdex_west text;
--- carta di TCGdex scelta a mano per la foto, «lingua/id» come en/svp-205 (deciso con Mattia); vuota = abbinamento automatico
-alter table public.tcg_raw add column if not exists tcgdex_card text;
+
+-- TCG, foto delle carte (deciso con Mattia): altra versione (espansione di TCGdex, nome e numero: occidentale
+-- per le carte giapponesi, coreane e cinesi, giapponese per le altre), indirizzo di una foto scritto a mano,
+-- foto da mostrare (vuota = la prima disponibile) e foto già viste («own,alt», per avvisare di quelle nuove).
+-- Tolte le colonne della gemella occidentale e della carta scelta a mano.
+alter table public.tcg_raw add column if not exists alt_set text;
+alter table public.tcg_raw add column if not exists alt_set_name text;
+alter table public.tcg_raw add column if not exists alt_number text;
+alter table public.tcg_raw add column if not exists photo_url text;
+alter table public.tcg_raw add column if not exists photo_choice text check (photo_choice in ('own', 'alt', 'url'));
+alter table public.tcg_raw add column if not exists photo_seen text;
+alter table public.tcg_raw drop column if exists tcgdex_west;
+alter table public.tcg_raw drop column if exists tcgdex_card;

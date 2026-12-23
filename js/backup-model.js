@@ -116,9 +116,14 @@ export function validateBackup(b) {
 // Tabelle di Eureka: senza id (li rigenera il database, così i contatori restano giusti; tranne quelle
 // con keepId, a id uuid) e con dossier_id tradotto nel nuovo id del dossier (dossierMap: vecchio id ->
 // nuovo id; se manca, null).
+// Colonne tolte dallo schema: i backup vecchi le hanno ancora, al ripristino si scartano
+const DROPPED = { tcg_raw: ['tcgdex_west', 'tcgdex_card'] };
+
 export function restoreRows(backup, name, userId, dossierMap = new Map()) {
   const keepId = Boolean(BACKUP_TABLES.find((t) => t.name === name)?.keepId);
-  return (backup.tables[name] ?? []).map((r) => {
+  const drop = DROPPED[name] ?? [];
+  return (backup.tables[name] ?? []).map((orig) => {
+    const r = drop.length ? Object.fromEntries(Object.entries(orig).filter(([k]) => !drop.includes(k))) : orig;
     if (isEureka(name)) {
       const { id, ...rest } = r;
       const row = { ...(keepId ? { id } : {}), ...rest, user_id: userId };
