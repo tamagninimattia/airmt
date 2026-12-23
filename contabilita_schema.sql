@@ -1034,3 +1034,5 @@ drop policy if exists "own rows" on public.tcg_set_order;
 create policy "own rows" on public.tcg_set_order for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 grant select, insert, update, delete on public.tcg_set_order to authenticated;
+-- espansione occidentale per la foto della gemella delle carte giapponesi, coreane e cinesi senza foto (deciso con Mattia)
+alter table public.tcg_raw add column if not exists tcgdex_west text;

@@ -2,7 +2,7 @@
 import { test, eq, ok } from './runner.js';
 import { parseNumber, formatNumber, isSecret, validateCard, sortCards, matchCard, knownSets,
   readLanguage, readCondition, importItems, IMPORT_COLUMNS, IMPORT_EXAMPLE,
-  dexLang, dexFamily, setKey, pickSet, localKey, subsetIds, dexImage, setOrder, setOrderChanges } from '../js/tcg-model.js';
+  dexLang, dexFamily, setKey, pickSet, localKey, subsetIds, dexImage, setOrder, setOrderChanges, nameKey, pickTwin } from '../js/tcg-model.js';
 
 test('TCG numero della carta: con e senza totale, anche con lettere', () => {
   eq(parseNumber('103/120'), { number: '103', total: '120', error: null });
@@ -125,4 +125,14 @@ test('TCG ordine delle espansioni scelto: carte in quell\'ordine, poi per numero
   eq(setOrderChanges(['151', 'Base', 'Alfa', 'Zeta'], saved),
      [{ set_name: '151', sort_order: 1 }, { set_name: 'Base', sort_order: 2 }, { set_name: 'Alfa', sort_order: 3 }, { set_name: 'Zeta', sort_order: 4 }]);
   eq(setOrderChanges(['Base', '151'], saved), [], 'nessun cambiamento');
+});
+
+test('TCG gemella occidentale: per nome, con foto, stessa posizione, numero più vicino', () => {
+  eq([nameKey('Charizard-ex'), nameKey('Charizard ex'), nameKey('Mr. Mime')], ['charizardex', 'charizardex', 'mrmime']);
+  const cands = [{ localId: '006', image: 'a' }, { localId: '183', image: 'b' }, { localId: '199', image: 'c' }, { localId: '200', image: null }];
+  eq(pickTwin({ card_number: '201', set_total: '165' }, cands, 165).localId, '199', 'SAR giapponese 201/165 -> 199/165');
+  eq(pickTwin({ card_number: '6', set_total: '165' }, cands, 165).localId, '006', 'normale con normale');
+  eq(pickTwin({ card_number: '200', set_total: '165' }, cands, 165).localId, '199', 'prima quelle con la foto');
+  eq(pickTwin({ card_number: 'S12', set_total: null }, [{ localId: 'TG05', image: 'x' }], 100).localId, 'TG05');
+  eq(pickTwin({ card_number: '1' }, [], 100), null);
 });

@@ -265,3 +265,24 @@ export function subsetIds(setId, sets) {
 
 // Indirizzo della foto di TCGdex: low per le miniature, high per la foto grande
 export const dexImage = (base, size = 'low') => `${base}/${size}.webp`;
+
+// Nome della carta per il confronto: senza maiuscole, accenti, spazi e trattini («Charizard-ex» = «Charizard ex»)
+export const nameKey = (s) => plain(s).replace(/[^a-z0-9]+/g, '');
+
+/**
+ * Gemella occidentale di una carta giapponese, coreana o cinese (deciso con Mattia), tra le carte con lo
+ * stesso nome dell'espansione occidentale: cands = [{ localId, image }], official = carte del set occidentale.
+ * Prima quelle con la foto, poi stessa posizione (fuori serie con fuori serie), poi il numero più vicino.
+ * È un'approssimazione: le due espansioni hanno numeri diversi. null se non ce n'è nessuna.
+ */
+export function pickTwin(card, cands, official) {
+  const num = (s) => (/^\d+$/.test(String(s ?? '').trim()) ? Number(s) : null);
+  const n = num(card.card_number);
+  const secret = isSecret(card);
+  const score = (x) => {
+    const v = num(x.localId);
+    const xSecret = v != null && Number(official) > 0 && v > Number(official);
+    return (x.image ? 0 : 1e7) + (xSecret === secret ? 0 : 1e6) + (v == null || n == null ? 5e5 : Math.abs(v - n));
+  };
+  return [...(cands ?? [])].sort((a, b) => score(a) - score(b))[0] ?? null;
+}

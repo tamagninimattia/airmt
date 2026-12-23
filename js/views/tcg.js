@@ -152,6 +152,7 @@ function openCard(card) {
       if (card) {
         // espansione o famiglia di lingue cambiata: l'abbinamento a TCGdex si rifà
         if ('tcgdex_set' in card && groupKey(card) !== groupKey(row)) row.tcgdex_set = null;
+        if ('tcgdex_west' in card && groupKey(card) !== groupKey(row)) row.tcgdex_west = null;
         R.photos.delete(card.id);
         const [saved] = await rows(sb.from('tcg_raw').update(row).eq('id', card.id).select('*'));
         R.cards = R.cards.map((c) => (c.id === card.id ? saved : c));
@@ -382,32 +383,50 @@ function paintThumb(id) {
   const b = R.thumbs.get(id);
   if (!b) return;
   const p = R.photos.get(id);
-  b.className = 'tcg-thumb' + (!p || p.loading ? ' loading' : p.image ? '' : ' none');
-  b.title = !p || p.loading ? 'Cerco la foto…' : p.image ? 'Foto' : 'Foto non trovata';
+  b.className = 'tcg-thumb' + (!p || p.loading ? ' loading' : p.image ? (p.western ? ' west' : '') : ' none');
+  b.title = !p || p.loading ? 'Cerco la foto…' : p.image ? (p.western ? 'Foto della versione occidentale' : 'Foto') : 'Foto non trovata';
   b.replaceChildren(p?.image ? h('img', { src: M.dexImage(p.image, 'low'), alt: '', loading: 'lazy', decoding: 'async' }) : p && !p.loading ? '?' : '');
 }
 
-// Espansione di TCGdex di un gruppo: quella salvata (la più usata nel gruppo), altrimenti cercata e salvata
-function groupSet(key, cards) {
+// Espansione di TCGdex di un gruppo: quella salvata (la più usata nel gruppo), altrimenti cercata e salvata.
+// field: tcgdex_set (l'espansione della carta) o tcgdex_west (gemella occidentale di un'espansione asiatica)
+function groupSet(key, cards, field = 'tcgdex_set') {
   const counts = new Map();
-  for (const c of cards) if (c.tcgdex_set) counts.set(c.tcgdex_set, (counts.get(c.tcgdex_set) ?? 0) + 1);
+  for (const c of cards) if (c[field]) counts.set(c[field], (counts.get(c[field]) ?? 0) + 1);
   if (counts.size) return Promise.resolve([...counts].sort((a, b) => b[1] - a[1])[0][0]);
-  if (!R.groups.has(key)) {
-    R.groups.set(key, D.findSet(cards).then(async (id) => {
-      if (id) await linkGroup(cards, id).catch(() => {});   // senza la colonna (SQL non eseguito) si ricerca ogni volta
+  const k = key + '|' + field;
+  if (!R.groups.has(k)) {
+    const find = field === 'tcgdex_west' ? D.findWestSet : D.findSet;
+    R.groups.set(k, find(cards).then(async (id) => {
+      if (id) await linkGroup(cards, id, field).catch(() => {});   // senza la colonna (SQL non eseguito) si ricerca ogni volta
       return id;
     }));
-    R.groups.get(key).catch(() => R.groups.delete(key));
+    R.groups.get(k).catch(() => R.groups.delete(k));
   }
-  return R.groups.get(key);
+  return R.groups.get(k);
 }
 
 // Salva l'espansione di TCGdex sulle carte del gruppo che non l'hanno o l'hanno diversa
-async function linkGroup(cards, id) {
-  const ids = cards.filter((c) => c.tcgdex_set !== id).map((c) => c.id);
+async function linkGroup(cards, id, field = 'tcgdex_set') {
+  const ids = cards.filter((c) => c[field] !== id).map((c) => c.id);
   if (!ids.length) return;
-  await rows(sb.from('tcg_raw').update({ tcgdex_set: id }).in('id', ids));
-  for (const c of R.cards) if (ids.includes(c.id)) c.tcgdex_set = id;
+  await rows(sb.from('tcg_raw').update({ [field]: id }).in('id', ids));
+  for (const c of R.cards) if (ids.includes(c.id)) c[field] = id;
+}
+
+// Carte giapponesi, coreane e cinesi senza foto: la foto della gemella occidentale, se c'è
+async function westernPhoto(c, key, group, own) {
+  if (!M.isAsian(c.language) || own.image || own.error) return own;
+  let westId;
+  try { westId = await groupSet(key, group, 'tcgdex_west'); } catch { return own; }
+  if (!westId) return { ...own, westMissing: 'espansione' };
+  try {
+    const t = await D.findTwin(c, westId);
+    if (!t.image) return { ...own, westId, westMissing: 'gemella', westSetName: t.setName };
+    return { ...own, image: t.image, western: true, westId, westSetName: t.setName, twin: t.twin };
+  } catch {
+    return own;
+  }
 }
 
 // Cerca le foto delle carte che non le hanno ancora
@@ -435,14 +454,18 @@ async function loadPhotos() {
     let setId;
     try { setId = await groupSet(k, groups.get(k)); } catch { setId = undefined; }
     for (const c of todo.filter((x) => groupKey(x) === k)) {
-      if (setId === undefined) { finish(c, { error: true }); continue; }
-      if (!setId) { finish(c, { missing: 'espansione' }); continue; }
-      try {
-        const r = await D.findPhoto(c, setId);
-        finish(c, { ...r, setId, missing: r.missing ?? (r.image ? undefined : 'foto') });
-      } catch {
-        finish(c, { error: true, setId });
+      let own;
+      if (setId === undefined) own = { error: true };
+      else if (!setId) own = { missing: 'espansione' };
+      else {
+        try {
+          const r = await D.findPhoto(c, setId);
+          own = { ...r, setId, missing: r.missing ?? (r.image ? undefined : 'foto') };
+        } catch {
+          own = { error: true, setId };
+        }
       }
+      finish(c, await westernPhoto(c, k, groups.get(k), own));
     }
   }));
 }
@@ -464,6 +487,13 @@ async function openPhoto(c) {
     foto: 'TCGdex ha la carta ma non ancora la sua foto.'
   };
   const lang = M.languageLabel(c.language).toLowerCase();
+  const asian = M.isAsian(c.language);
+  // gemella occidentale: il motivo per cui manca la foto della carta diventa un'informazione, non un errore
+  const ownWhy = p.missing && why[p.missing];
+  const westWhy = {
+    espansione: `Non trovo nemmeno l'espansione occidentale di «${c.set_name}»: sceglila con «Espansione occidentale».`,
+    gemella: `Nell'espansione occidentale ${p.westSetName ?? p.westId ?? ''} non trovo la carta «${c.card_name}» con la foto: controlla il nome (scritto come in occidente) o scegli un'altra espansione occidentale.`
+  };
   box.replaceChildren(
     p.image
       ? h('a', { class: 'tcg-photo-img', href: M.dexImage(p.image, 'high'), target: '_blank', rel: 'noopener', title: 'Apri la foto' },
@@ -473,30 +503,39 @@ async function openPhoto(c) {
       h('h2', null, c.card_name),
       h('p', null, `${c.set_name}${c.set_code ? ' (' + c.set_code + ')' : ''} · ${M.formatNumber(c)}`),
       h('p', null, M.languageLabel(c.language), ' · ', condBadge(c.condition)),
-      p.image && p.setName ? h('p', { class: 'muted' }, `Su TCGdex: ${p.setName}`) : null,
+      p.image && p.setName && !p.western ? h('p', { class: 'muted' }, `Su TCGdex: ${p.setName}`) : null,
       p.fallback ? h('p', { class: 'hint' }, `Foto in inglese: in ${lang} TCGdex non ce l'ha.`) : null,
+      p.western ? h('p', { class: 'hint west-note' }, `Foto della versione occidentale (${p.westSetName ?? p.westId}, n. ${p.twin}), ` +
+        `indicativa: TCGdex non ha la foto della carta in ${lang}.`) : null,
+      p.western && p.missing === 'espansione' ? h('p', { class: 'hint' }, `Espansione ${lang} non trovata su TCGdex: se c'è, sceglila con «Espansione ${lang}».`) : null,
       p.error ? h('p', { class: 'form-error' }, 'TCGdex non risponde: controlla la connessione e riprova più tardi.') : null,
-      p.missing ? h('p', { class: 'form-error' }, why[p.missing]) : null,
+      p.missing && !p.western ? h('p', { class: 'form-error' }, ownWhy) : null,
+      p.westMissing ? h('p', { class: 'form-error' }, westWhy[p.westMissing]) : null,
       h('div', { class: 'actions' },
-        h('button', { type: 'button', class: p.missing === 'espansione' ? '' : 'quiet', onclick: () => chooseSet(c, box, dlg) }, 'Cambia espansione'),
+        h('button', { type: 'button', class: p.missing === 'espansione' && !p.western ? '' : 'quiet', onclick: () => chooseSet(c, box, dlg) },
+          asian ? 'Espansione ' + lang : 'Cambia espansione'),
+        asian ? h('button', { type: 'button', class: p.westMissing === 'espansione' ? '' : 'quiet', onclick: () => chooseSet(c, box, dlg, 'tcgdex_west') },
+          'Espansione occidentale') : null,
         h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Chiudi')),
       h('p', { class: 'hint' }, 'Foto: ', h('a', { href: 'https://tcgdex.dev', target: '_blank', rel: 'noopener' }, 'TCGdex'))));
 }
 
-// Elenco delle espansioni di TCGdex (nella lingua della carta, le più recenti prima) per abbinarne una a
-// tutte le carte con la stessa espansione e famiglia di lingue
-async function chooseSet(c, box, dlg) {
+// Elenco delle espansioni di TCGdex (le più recenti prima) per abbinarne una a tutte le carte con la stessa
+// espansione e famiglia di lingue. field: tcgdex_set (nella lingua della carta) o tcgdex_west (espansione
+// occidentale della gemella di una carta asiatica, con i nomi in italiano)
+async function chooseSet(c, box, dlg, field = 'tcgdex_set') {
+  const west = field === 'tcgdex_west';
   box.replaceChildren(h('p', { class: 'muted' }, 'Carico le espansioni di TCGdex…'));
   let sets;
   try {
-    sets = [...(await D.setList(M.dexLang(c.language)))].reverse();
+    sets = [...(await D.setList(west ? 'it' : M.dexLang(c.language)))].reverse();
   } catch (e) {
     box.replaceChildren(h('p', { class: 'form-error' }, 'Espansioni non caricate: ' + e.message + '.'),
       h('div', { class: 'actions' }, h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Chiudi')));
     return;
   }
   const group = R.cards.filter((x) => groupKey(x) === groupKey(c));
-  const current = c.tcgdex_set ?? R.photos.get(c.id)?.setId ?? null;
+  const current = c[field] ?? R.photos.get(c.id)?.[west ? 'westId' : 'setId'] ?? null;
   const search = h('input', { type: 'search', placeholder: 'Cerca per nome o sigla (sv03.5, swsh12…)', 'aria-label': 'Cerca un\'espansione',
                               value: c.set_name, autocomplete: 'off' });
   const list = h('ul', { class: 'tcg-sets' });
@@ -513,14 +552,14 @@ async function chooseSet(c, box, dlg) {
   async function pick(s) {
     error.hidden = true;
     try {
-      await linkGroup(group.map((x) => ({ ...x, tcgdex_set: null })), s.id);
+      await linkGroup(group.map((x) => ({ ...x, [field]: null })), s.id, field);
     } catch (e) {
       error.textContent = 'Espansione non salvata: ' + e.message +
-        '. Se la colonna tcgdex_set non c\'è ancora, esegui su Supabase l\'SQL più recente di contabilita_schema.sql.';
+        '. Se la colonna ' + field + ' non c\'è ancora, esegui su Supabase l\'SQL più recente di contabilita_schema.sql.';
       error.hidden = false;
       return;
     }
-    R.groups.delete(groupKey(c));
+    R.groups.delete(groupKey(c) + '|' + field);
     for (const x of group) R.photos.delete(x.id);
     dlg.close();
     const n = group.length;
@@ -528,8 +567,10 @@ async function chooseSet(c, box, dlg) {
     drawRaw();
   }
   box.replaceChildren(h('div', { class: 'tcg-choose' },
-    h('h2', null, 'Espansione su TCGdex'),
-    h('p', { class: 'hint' }, `Vale per ${group.length === 1 ? 'questa carta' : 'le ' + group.length + ' carte'} di «${c.set_name}» in ${M.isAsian(c.language) ? M.languageLabel(c.language).toLowerCase() : 'lingue occidentali'}.`),
+    h('h2', null, west ? 'Espansione occidentale su TCGdex' : 'Espansione su TCGdex'),
+    h('p', { class: 'hint' }, west
+      ? `Vale per ${group.length === 1 ? 'questa carta' : 'le ' + group.length + ' carte'} di «${c.set_name}» in ${M.languageLabel(c.language).toLowerCase()}: quando TCGdex non ne ha la foto, si usa quella della versione occidentale, cercata per nome.`
+      : `Vale per ${group.length === 1 ? 'questa carta' : 'le ' + group.length + ' carte'} di «${c.set_name}» in ${M.isAsian(c.language) ? M.languageLabel(c.language).toLowerCase() : 'lingue occidentali'}.`),
     search, list, error,
     h('div', { class: 'actions' }, h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Annulla'))));
   fill();

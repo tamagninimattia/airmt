@@ -996,3 +996,6 @@ ul.tcg-setlist .set-count { font-size: .85rem; font-variant-numeric: tabular-num
   ul.tcg-setlist { max-height: 16rem; }
 }
 table.tcg-table td.c-name { white-space: normal; }
+/* foto della versione occidentale di una carta asiatica: angolo segnato */
+.tcg-thumb.west { position: relative; }
+.tcg-thumb.west::after { content: ""; position: absolute; right: 0; bottom: 0; border: 6px solid transparent; border-right-color: var(--warn-ink); border-bottom-color: var(--warn-ink); }
