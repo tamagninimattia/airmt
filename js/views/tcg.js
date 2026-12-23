@@ -542,7 +542,7 @@ export function exampleWorkbook(XLSX) {
     }
   }
   cards['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: 1000, c: M.IMPORT_COLUMNS.length - 1 } });
-  cards['!cols'] = [{ wch: 28 }, { wch: 10 }, { wch: 10 }, { wch: 28 }, { wch: 10 }, { wch: 12 }, { wch: 26 }, { wch: 12 }];
+  cards['!cols'] = [{ wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 28 }, { wch: 28 }, { wch: 22 }, { wch: 22 }];
   const values = XLSX.utils.aoa_to_sheet([
     ['Lingua', 'Sigla', '', 'Condizioni', 'Sigla'],
     ...Array.from({ length: Math.max(M.LANGUAGES.length, M.CONDITIONS.length) }, (_, i) => [
@@ -563,40 +563,86 @@ async function downloadExample() {
   }
 }
 
-// Espansioni di TCGdex delle righe importate: tcgdex_set dal codice o dal nome nella famiglia della lingua,
-// alt_set dal nome nell'altra famiglia (giapponese: dalla sigla, come SV2a). Codice proposto se manca.
-async function linkImported(items) {
-  const own = new Map(), alt = new Map();
-  for (const x of items.filter((i) => !i.errors.length)) {
+// Famiglia di espansioni -> lingua di una carta finta per findSet (occidentali: nomi in italiano e in inglese)
+const FAMILY_LANG = { int: 'IT', ja: 'JP', ko: 'KO', 'zh-tw': 'ZH' };
+
+// Espansione dal codice (identificativo o sigla) o, se non si trova, dal nome; null se nessuna
+async function resolveSet(code, name, family, total) {
+  let s = code ? await setByCode(code, family).catch(() => null) : null;
+  if (!s && name) {
+    const id = await D.findSet([{ set_name: name, set_code: null, set_total: total, language: FAMILY_LANG[family] ?? 'IT' }]).catch(() => null);
+    if (id) s = (await familySets(family).catch(() => [])).find((x) => x.id === id) ?? null;
+  }
+  return s;
+}
+
+// Nome inglese di un'espansione: occidentale da TCGdex, asiatica dalla tabella JP_SETS o da una carta già in
+// collezione; null se non c'è (allora va scritto)
+function englishSetName(s, family) {
+  if (family === 'int' || JP_SETS[s.id]) return s.name;
+  return R.cards.find((c) => c.tcgdex_set === s.id && M.dexFamily(c.language) === family && c.set_name)?.set_name ?? null;
+}
+
+// Nome inglese di una carta: occidentale dalla stessa carta in inglese; asiatica dall'altra versione se c'è,
+// altrimenti dal numero del Pokédex (westName); null se non si trova (allenatori ed energie senza altra versione)
+async function englishCardName({ language, set, number, altSet, altNumber }) {
+  const lang = M.dexLang(language);
+  if (!M.isAsian(language)) {
+    const x = await D.cardIn('en', set, number).catch(() => null) ?? (lang !== 'en' ? await D.cardIn(lang, set, number).catch(() => null) : null);
+    return x?.name ?? null;
+  }
+  if (altSet && altNumber) {
+    for (const l of ['en', 'it']) {
+      const x = await D.cardIn(l, altSet, altNumber).catch(() => null);
+      if (x) return x.name;
+    }
+  }
+  const x = await D.cardIn(lang, set, number).catch(() => null);
+  if (!x) return null;
+  const dex = await D.cardDex(lang, x.id).catch(() => null);
+  const species = dex?.dexId ? await D.speciesName(dex.dexId).catch(() => null) : null;
+  return M.westName(x.name, species);
+}
+
+// Righe importate completate da TCGdex (deciso con Mattia: nel file bastano codice e numero): espansione,
+// nome inglese dell'espansione e della carta se mancano, totale ufficiale, sigla stampata, altra versione.
+// Quello che non si trova diventa un errore della riga (i nomi servono) o un avviso (espansione senza foto).
+async function linkImported(items, progress = () => {}) {
+  const good = items.filter((i) => !i.errors.length);
+  const memo = new Map();
+  const once = (k, fn) => { if (!memo.has(k)) memo.set(k, fn()); return memo.get(k); };
+  let done = 0;
+  const one = async (x) => {
     const r = x.row;
-    const k = `${M.dexFamily(r.language)}|${M.setKey(r.set_name)}|${r.set_code ?? ''}`;
-    if (!own.has(k)) own.set(k, D.findSet([r]).catch(() => null));
-    x.ownKey = k;
+    const code = r.set_code;
+    const fam = M.dexFamily(r.language);
+    const s = await once(`o|${fam}|${code ?? ''}|${M.setKey(r.set_name)}`, () => resolveSet(code, r.set_name, fam, r.set_total));
+    if (s) {
+      r.tcgdex_set = s.id;
+      if (!r.set_name) r.set_name = englishSetName(s, fam) ?? '';
+      if (!r.set_total && s.official) r.set_total = String(s.official);
+      r.set_code = M.isAsian(r.language) ? s.id
+        : await once(`c|${s.id}`, () => D.setCards('en', s.id).then((d) => d?.code ?? null).catch(() => null)) ?? code ?? s.id.toUpperCase();
+    }
     if (r.alt_set_name) {
-      const fam = M.altFamily(r.language);
-      const ka = `${fam}|${M.setKey(r.alt_set_name)}`;
-      if (!alt.has(ka)) {
-        const asian = fam !== 'int';
-        alt.set(ka, D.findSet([{ set_name: r.alt_set_name, set_code: asian ? r.alt_set_name : null, language: asian ? 'JP' : 'IT' }]).catch(() => null));
-      }
-      x.altKey = ka;
+      const af = M.altFamily(r.language);
+      const a = await once(`a|${af}|${r.alt_set_name}`, () => resolveSet(r.alt_set_name, r.alt_set_name, af, null));
+      if (a) { r.alt_set = a.id; r.alt_set_name = englishSetName(a, af) ?? r.alt_set_name; }
     }
-  }
-  const codes = new Map();
-  for (const x of items.filter((i) => !i.errors.length)) {
-    const r = x.row;
-    r.tcgdex_set = await own.get(x.ownKey);
-    if (r.tcgdex_set && !r.set_code) {
-      if (M.isAsian(r.language)) r.set_code = r.tcgdex_set;
-      else {
-        if (!codes.has(r.tcgdex_set)) codes.set(r.tcgdex_set, D.setCards('en', r.tcgdex_set).then((s) => s?.code ?? null).catch(() => null));
-        r.set_code = await codes.get(r.tcgdex_set);
-      }
+    if (!r.card_name && r.tcgdex_set) {
+      r.card_name = await englishCardName({ language: r.language, set: r.tcgdex_set, number: r.card_number,
+                                            altSet: r.alt_set, altNumber: r.alt_number }) ?? '';
     }
-    r.alt_set = x.altKey ? await alt.get(x.altKey) : null;
-    x.warn = [!r.tcgdex_set ? 'espansione non trovata su TCGdex (sceglila poi dalla carta)' : '',
-              r.alt_set_name && !r.alt_set ? 'espansione dell\'altra versione non trovata' : ''].filter(Boolean).join('; ');
-  }
+    if (!s && !r.set_name) x.errors.push(`Codice «${code}» non trovato su TCGdex: controllalo o scrivi il nome nella colonna Espansione.`);
+    else if (!r.set_name) x.errors.push('Nome inglese dell\'espansione non in tabella: scrivilo nella colonna Espansione.');
+    if (!r.card_name && (s || r.set_name)) x.errors.push('Nome della carta non trovato su TCGdex: scrivilo nella colonna Carta.');
+    x.warn = [s ? '' : r.set_name ? 'espansione non trovata su TCGdex (niente foto finché non la scegli dalla carta)' : '',
+              r.alt_set_name && !r.alt_set ? 'altra versione non trovata su TCGdex' : ''].filter(Boolean).join('; ');
+    x.dup = x.errors.length ? 0 : M.dupCount(r, R.cards);
+    progress(++done, good.length);
+  };
+  const queue = [...good];
+  await Promise.all(Array.from({ length: 6 }, async () => { while (queue.length) await one(queue.shift()); }));
 }
 
 function openImport() {
@@ -618,8 +664,9 @@ function openImport() {
     try {
       const { error: err, items } = M.importItems(await readFile(file), R.cards);
       if (err) throw new Error(err);
-      body.replaceChildren(h('p', { class: 'muted' }, 'Cerco le espansioni su TCGdex…'));
-      await linkImported(items);
+      const status = h('p', { class: 'muted' }, 'Cerco espansioni e nomi su TCGdex…');
+      body.replaceChildren(status);
+      await linkImported(items, (d, n) => { status.textContent = `Cerco espansioni e nomi su TCGdex… ${d} di ${n}`; });
       preview(file.name, items);
     } catch (e) {
       body.replaceChildren(drop, picker);
@@ -665,7 +712,7 @@ function openImport() {
           box.addEventListener('change', () => { box.checked ? picked.add(x) : picked.delete(x); count(); });
           return h('tr', { class: x.errors.length ? 'bad' : x.dup ? 'dup' : null },
             h('td', null, box), h('td', { class: 'num muted' }, x.line),
-            h('td', null, x.row.set_name + (x.row.set_code ? ` (${x.row.set_code})` : '')),
+            h('td', null, (x.row.set_code ? x.row.set_code + ' · ' : '') + (x.row.set_name || '')),
             h('td', { class: x.row.tcgdex_set ? 'muted' : 'warn-text' }, x.errors.length ? '' : x.row.tcgdex_set ?? 'non trovata'),
             h('td', { class: 'num' }, x.row.card_number ? M.formatNumber(x.row) : ''),
             h('td', null, x.row.card_name),
@@ -706,7 +753,7 @@ function openImport() {
     h('h2', null, 'Importa da Excel'),
     h('p', { class: 'hint' },
       h('a', { href: '#', onclick: (ev) => { ev.preventDefault(); downloadExample(); } }, 'Scarica il file di esempio'),
-      ' (colonne Espansione, Codice, Numero, Carta, Lingua, Condizioni e, facoltative, Espansione altra versione e Numero altra versione)'),
+      ' (bastano Codice, Numero, Lingua e Condizioni: i nomi in inglese si compilano da TCGdex; Espansione e Carta servono solo per correggerli, Codice e Numero altra versione sono facoltativi)'),
     body, error, actions);
   dlg.addEventListener('close', () => dlg.remove());
   document.body.append(dlg);

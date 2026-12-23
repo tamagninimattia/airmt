@@ -70,7 +70,9 @@ test('TCG import: il file di esempio si legge senza errori', () => {
   eq(r.error, null);
   eq(r.items.map((x) => x.errors), [[], [], []]);
   eq(r.items.map((x) => [x.row.card_number, x.row.set_total, x.row.language, x.row.condition]),
-     [['135', '131', 'IT', 'NM'], ['20', '131', 'IT', 'LP'], ['201', '165', 'JP', 'MT']]);
+     [['135', null, 'IT', 'NM'], ['20', '131', 'IT', 'LP'], ['201', null, 'JP', 'MT']]);
+  eq([r.items[0].row.set_name, r.items[0].row.card_name, r.items[0].row.set_code, r.items[2].row.alt_set_name, r.items[2].row.alt_number],
+     ['', '', 'PRE', 'MEW', '199'], 'nomi da TCGdex dopo');
 });
 
 test('TCG import: totale e codice dall\'espansione nota, date di Excel, errori, copie già presenti', () => {
@@ -85,7 +87,7 @@ test('TCG import: totale e codice dall\'espansione nota, date di Excel, errori, 
   const [a, b, c] = r.items;
   eq([a.row.card_number, a.row.set_total, a.row.set_code, a.dup, a.errors], ['25', '165', 'MEW', 1, []]);
   eq([b.row.card_number, b.row.set_total, b.errors], ['1', '12', []]);
-  eq(c.errors.length, 3, 'nome mancante, lingua e condizioni sconosciute: ' + c.errors.join(' '));
+  eq(c.errors.length, 2, 'lingua e condizioni sconosciute (il nome si cerca dopo): ' + c.errors.join(' '));
   ok(importItems([{ line: 1, cells: ['Carta', 'Numero'] }]).error.includes('Espansione'), 'colonne mancanti');
 });
 
@@ -214,10 +216,14 @@ test('TCG indirizzo della foto ed elenco delle espansioni', () => {
 
 test('TCG import: altra versione facoltativa', () => {
   const table = [{ line: 1, cells: [...IMPORT_COLUMNS] },
-    { line: 2, cells: ['151', 'SV2a', '201/165', 'Charizard ex', 'JP', 'NM', '151', '199/165'] },
-    { line: 3, cells: ['151', 'SV2a', '202/165', 'Mew ex', 'JP', 'NM', '151', ''] }];
+    { line: 2, cells: ['SV2a', '201/165', 'JP', 'NM', '151', 'Charizard ex', 'MEW', '199/165'] },
+    { line: 3, cells: ['SV2a', '202/165', 'JP', 'NM', '', '', 'MEW', ''] },
+    { line: 4, cells: ['', '5', 'IT', 'NM', '', '', '', ''] },
+    { line: 5, cells: ['sv03.5', '25', 'IT', 'NM', '', '', '', ''] }];
   const r = importItems(table, []);
-  eq([r.items[0].errors, r.items[0].row.alt_set_name, r.items[0].row.alt_number], [[], '151', '199']);
+  eq([r.items[0].errors, r.items[0].row.alt_set_name, r.items[0].row.alt_number], [[], 'MEW', '199']);
+  ok(r.items[2].errors.some((e) => e.includes('codice dell\'espansione')), 'né codice né nome');
+  eq([r.items[3].errors, r.items[3].row.set_code, r.items[3].row.card_number], [[], 'SV03.5', '25'], 'solo codice e numero');
   ok(r.items[1].errors.some((e) => e.includes('numero dell\'altra versione')));
   eq(importItems([{ line: 1, cells: ['Espansione', 'Numero', 'Carta', 'Lingua', 'Condizioni'] }]).error, 'il file non ha righe sotto le intestazioni', 'colonne facoltative');
 });

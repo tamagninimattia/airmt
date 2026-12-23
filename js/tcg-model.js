@@ -52,13 +52,13 @@ export function isSecret(card) {
 // Controlli prima del salvataggio: { errors, row } con la riga da salvare. needDex: l'espansione va scelta
 // dall'elenco di TCGdex (nella finestra della carta; l'importazione la cerca da sola e può non trovarla).
 // Altra versione facoltativa: espansione e numero insieme (del numero vale la parte prima della barra).
-export function validateCard(input, { needDex = false } = {}) {
+export function validateCard(input, { needDex = false, namesLater = false } = {}) {
   const errors = [];
   const text = (v) => String(v ?? '').trim();
   const setName = text(input.set_name), cardName = text(input.card_name);
   if (needDex && !text(input.tcgdex_set)) errors.push('Scegli l\'espansione dall\'elenco di TCGdex.');
-  else if (!setName) errors.push('Scrivi il nome dell\'espansione.');
-  if (!cardName) errors.push('Scrivi il nome della carta.');
+  else if (!setName && !namesLater) errors.push('Scrivi il nome dell\'espansione.');
+  if (!cardName && !namesLater) errors.push('Scrivi il nome della carta.');
   const num = parseNumber(input.number);
   if (num.error) errors.push(num.error);
   if (!LANGUAGES.some((l) => l.code === input.language)) errors.push('Scegli la lingua.');
@@ -142,25 +142,27 @@ export function knownSets(cards) {
 // Importazione da Excel (deciso con Mattia): file di esempio da compilare e lettura delle righe
 // ---------------------------------------------------------------------
 
-// Colonne del file, nell'ordine del file di esempio
-// (le ultime due facoltative: altra versione, occidentale per le carte asiatiche e giapponese per le altre)
-export const IMPORT_COLUMNS = ['Espansione', 'Codice', 'Numero', 'Carta', 'Lingua', 'Condizioni',
-  'Espansione altra versione', 'Numero altra versione'];
+// Colonne del file, nell'ordine del file di esempio (deciso con Mattia: bastano codice e numero, i nomi in
+// inglese si compilano da TCGdex; Espansione e Carta servono solo per correggerli o se il codice manca).
+// Le ultime due sono facoltative: altra versione (codice o nome), occidentale per le carte asiatiche e
+// giapponese per le altre.
+export const IMPORT_COLUMNS = ['Codice', 'Numero', 'Lingua', 'Condizioni', 'Espansione', 'Carta',
+  'Codice altra versione', 'Numero altra versione'];
 export const IMPORT_EXAMPLE = [
-  ['Evoluzioni Prismatiche', 'PRE', '135/131', 'Umbreon ex', 'IT', 'NM', '', ''],
-  ['Evoluzioni Prismatiche', 'PRE', '20/131', 'Eevee', 'Italiano', 'LP', '', ''],
-  ['Pokémon Card 151', 'SV2a', '201/165', 'Charizard ex', 'JP', 'Mint', '151', '199']
+  ['PRE', '135', 'IT', 'NM', '', '', '', ''],
+  ['PRE', '20/131', 'Italiano', 'LP', 'Prismatic Evolutions', 'Eevee', '', ''],
+  ['SV2a', '201', 'JP', 'Mint', '', '', 'MEW', '199']
 ];
 
 // Intestazioni accettate (senza maiuscole, accenti e spazi in più)
 const HEADERS = {
-  set_name: ['espansione', 'nome espansione', 'set', 'nome set'],
   set_code: ['codice', 'codice espansione', 'codice set', 'sigla'],
   number: ['numero', 'numero carta', 'n', 'n.', 'num', 'num.'],
-  card_name: ['carta', 'nome carta', 'nome'],
   language: ['lingua'],
   condition: ['condizioni', 'condizione', 'stato'],
-  alt_set_name: ['espansione altra versione', 'altra espansione', 'espansione altra'],
+  set_name: ['espansione', 'nome espansione', 'set', 'nome set'],
+  card_name: ['carta', 'nome carta', 'nome'],
+  alt_set_name: ['codice altra versione', 'espansione altra versione', 'altra espansione', 'espansione altra'],
   alt_number: ['numero altra versione', 'altro numero', 'numero altra']
 };
 const key = (s) => plain(s).replace(/\s+/g, ' ').trim();
@@ -187,23 +189,31 @@ function numberCell(v) {
   return String(v ?? '').trim();
 }
 
+// Copie già in collezione con stessa espansione, numero, lingua e condizioni
+export function dupCount(row, existing = []) {
+  const same = (a, b) => (a.tcgdex_set && b.tcgdex_set ? a.tcgdex_set === b.tcgdex_set : key(a.set_name) === key(b.set_name))
+    && localKey(a.card_number) === localKey(b.card_number) && a.language === b.language && a.condition === b.condition;
+  return existing.filter((c) => same(c, row)).length;
+}
+
 /**
  * Righe lette dal file ({ line, cells }, la prima con le intestazioni) -> { error, items }.
- * Ogni item: { line, row, errors, dup }, con row pronta da salvare se errors è vuoto. Senza totale nel numero
- * vale quello dell'espansione già nota (dalle carte salvate o dalle righe prima nel file). dup = copie già
- * in collezione con stessa espansione, numero, lingua e condizioni (le copie si possono avere: solo un avviso).
+ * Ogni item: { line, row, errors, dup }. Servono Numero, Lingua, Condizioni e almeno uno tra Codice ed
+ * Espansione; i nomi mancanti (espansione e carta) si compilano dopo da TCGdex (linkImported nella vista),
+ * che può aggiungere errori. Senza totale nel numero vale quello dell'espansione già nota (dalle carte salvate
+ * o dalle righe prima nel file), altrimenti quello ufficiale di TCGdex. dup = copie già in collezione (solo un avviso).
  */
 export function importItems(table, existing = []) {
   if (!table.length) return { error: 'il file è vuoto', items: [] };
   const head = table[0].cells.map(key);
   const col = {};
   for (const [field, names] of Object.entries(HEADERS)) col[field] = head.findIndex((x) => names.includes(x));
-  const missing = Object.entries(col).filter(([f, i]) => i < 0 && !['set_code', 'alt_set_name', 'alt_number'].includes(f)).map(([f]) =>
-    IMPORT_COLUMNS[Object.keys(HEADERS).indexOf(f)]);
+  const missing = [['number', 'Numero'], ['language', 'Lingua'], ['condition', 'Condizioni']].filter(([f]) => col[f] < 0).map(([, n]) => n);
+  if (col.set_code < 0 && col.set_name < 0) missing.unshift('Codice (o Espansione)');
   if (missing.length) return { error: `mancano le colonne ${missing.join(', ')} (usa il file di esempio)`, items: [] };
   const sets = knownSets(existing);
-  const same = (a, b) => key(a.set_name) === key(b.set_name) && key(a.card_number) === key(b.card_number)
-    && key(a.set_total) === key(b.set_total) && a.language === b.language && a.condition === b.condition;
+  const byCode = new Map();
+  for (const c of existing) if (c.set_code && c.set_total) byCode.set(key(c.set_code), c.set_total);
   const items = table.slice(1).map(({ line, cells }) => {
     const cell = (f) => (col[f] < 0 ? '' : cells[col[f]] ?? '');
     const errors = [];
@@ -211,20 +221,24 @@ export function importItems(table, existing = []) {
     const language = readLanguage(langText), condition = readCondition(condText);
     if (langText && !language) errors.push(`Lingua «${langText}» sconosciuta.`);
     if (condText && !condition) errors.push(`Condizioni «${condText}» sconosciute: usa MT, NM, EX, GD, LP, PL o PO.`);
-    const setName = String(cell('set_name')).trim();
+    const setName = String(cell('set_name')).trim(), setCode = String(cell('set_code')).trim();
+    if (!setName && !setCode) errors.push('Manca il codice dell\'espansione.');
     let num = numberCell(cell('number'));
-    const known = sets.get(setName);
-    if (num && !num.includes('/') && known?.total) num = `${num}/${known.total}`;
-    const v = validateCard({ set_name: setName, set_code: String(cell('set_code')).trim() || known?.code || '',
+    const known = setName ? sets.get(setName) : null;
+    const total = known?.total ?? (setCode ? byCode.get(key(setCode)) : null);
+    if (num && !num.includes('/') && total) num = `${num}/${total}`;
+    const v = validateCard({ set_name: setName, set_code: setCode || known?.code || '',
       number: num, card_name: String(cell('card_name')).trim(), language: language ?? '', condition: condition ?? '',
-      alt_set_name: String(cell('alt_set_name')).trim(), alt_number: numberCell(cell('alt_number')) });
+      alt_set_name: String(cell('alt_set_name')).trim(), alt_number: numberCell(cell('alt_number')) }, { namesLater: true });
     // lingua e condizioni sconosciute hanno già il loro messaggio
     for (const e of v.errors) {
       if ((e.startsWith('Scegli la lingua') && langText) || (e.startsWith('Scegli le condizioni') && condText)) continue;
-      errors.push(e.replace('Scegli la lingua.', 'Manca la lingua.').replace('Scegli le condizioni.', 'Mancano le condizioni.'));
+      errors.push(e.replace('Scegli la lingua.', 'Manca la lingua.').replace('Scegli le condizioni.', 'Mancano le condizioni.')
+        .replace('Scegli l\'espansione dell\'altra versione.', 'Manca il codice dell\'altra versione.'));
     }
-    if (!errors.length) sets.set(v.row.set_name, { code: v.row.set_code ?? known?.code ?? null, total: v.row.set_total ?? known?.total ?? null });
-    return { line, row: v.row, errors, dup: errors.length ? 0 : existing.filter((c) => same(c, v.row)).length };
+    if (!errors.length && setName) sets.set(v.row.set_name, { code: v.row.set_code ?? known?.code ?? null, total: v.row.set_total ?? known?.total ?? null });
+    if (!errors.length && setCode && v.row.set_total) byCode.set(key(setCode), v.row.set_total);
+    return { line, row: v.row, errors, dup: errors.length ? 0 : dupCount(v.row, existing) };
   });
   return { error: items.length ? null : 'il file non ha righe sotto le intestazioni', items };
 }
