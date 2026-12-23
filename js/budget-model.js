@@ -39,6 +39,8 @@ export function channelName(causale, accounts) {
  * kind: 'ricavo' | 'costo' | 'finanziaria' per lo scostamento (null = niente scostamento)
  * edit: { table, id } se il budget si modifica a mano; calc: spiegazione se è calcolato
  * total: 'sum' (somma dei mesi), 'first' (gennaio), 'last' (dicembre), 'none'
+ * toggle (righe head e sub): chiave del gruppo che si può chiudere; group (righe del gruppo): la stessa chiave.
+ *   Gruppi (deciso con Mattia): «Ricavi per canale», «Costi per canale» e ogni gruppo delle causali finanziarie
  * prev: totale annuo di budget dell'anno prima (che a fine anno coincide con il consuntivo), solo per
  *   ricavi e costi e solo se prevBudget c'è; una voce che l'anno prima non aveva budget vale 0
  */
@@ -79,16 +81,17 @@ export function buildRows(data, { actual, budget }, { showZero = false, alignCou
 
   // --- budget per canale e Var +/- ---
   for (const kind of ['ricavo', 'costo']) {
-    rows.push({ key: 'head-ch-' + kind, type: 'head', label: kind === 'ricavo' ? 'Ricavi per canale' : 'Costi per canale' });
+    const group = 'ch-' + kind;
+    rows.push({ key: 'head-ch-' + kind, type: 'head', label: kind === 'ricavo' ? 'Ricavi per canale' : 'Costi per canale', toggle: group });
     for (const c of sortByOrder(data.causali.filter((x) => x.kind === kind), 'code')) {
       const b = get(budget.channels, c.id);
       const a = get(actual.causali, c.id);
       const v = get(budget.adjustments, c.id);
       if (!show(b, a, v)) continue;
       rows.push({ key: 'ch-' + c.id, type: 'line', label: 'di cui ' + channelName(c, data.accounts), code: c.code,
-                  kind, budget: b, actual: a, inactive: !c.active, total: 'sum' });
+                  kind, budget: b, actual: a, inactive: !c.active, total: 'sum', group });
       rows.push({ key: 'var-' + c.id, type: 'var', label: 'Var +/-', code: c.code, budget: v,
-                  edit: { table: 'channel_adjustments', id: c.id }, total: 'sum' });
+                  edit: { table: 'channel_adjustments', id: c.id }, total: 'sum', group });
     }
   }
   rows.push({ key: 'var-check', type: 'check', label: 'Verifica Variazioni (deve fare 0)', budget: budget.varCheck, total: 'sum' });
@@ -100,14 +103,15 @@ export function buildRows(data, { actual, budget }, { showZero = false, alignCou
   for (const [grp, items] of groupBy(fin, (c) => c.grp || 'Senza gruppo')) {
     const visible = items.filter((c) => show(get(budget.causali, c.id), get(actual.causali, c.id)));
     if (!visible.length) continue;
-    rows.push({ key: 'sub-fin-' + grp, type: 'sub', label: grp });
+    const group = 'fin-' + grp;
+    rows.push({ key: 'sub-fin-' + grp, type: 'sub', label: grp, toggle: group });
     for (const c of visible) {
       rows.push({ key: 'fin-' + c.id, type: 'line', label: c.description, code: c.code, kind: 'finanziaria',
                   budget: get(budget.causali, c.id), actual: get(actual.causali, c.id),
                   // anche le calcolate si possono scrivere a mano, mese per mese (manual: dove il valore è scritto)
                   edit: { table: 'budget_causali', id: c.id },
                   manual: c.budget_rule ? (budget.overrides?.get(c.id) ?? new Array(12).fill(null)).map((v) => v != null) : null,
-                  rule: c.budget_rule || null, calc: c.budget_rule ? ruleLabel(c.budget_rule) : null, inactive: !c.active, total: 'sum' });
+                  rule: c.budget_rule || null, calc: c.budget_rule ? ruleLabel(c.budget_rule) : null, inactive: !c.active, total: 'sum', group });
     }
   }
 

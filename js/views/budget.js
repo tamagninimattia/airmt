@@ -34,6 +34,7 @@ export async function render(root, { session, params }) {
     // Progr. con anche i movimenti provvisori: solo da vedere, Var e controlli restano sul confermato
     withProv: computeActual({ ...data, entries: [...data.entries, ...provisional] }),
     showProv: loadShowProv(),
+    collapsed: loadCollapsed(),   // gruppi di righe chiusi (deciso con Mattia), ricordati nel browser
     suggested: suggestAdjustments(data),   // dipende solo dal Giornale: si calcola una volta
     expanded: loadExpanded(year, cur),
     showZero: false,
@@ -49,6 +50,19 @@ function loadShowProv() {
 }
 function saveShowProv(on) {
   try { localStorage.setItem('budget.provvisori', on ? '1' : '0'); } catch { /* ignorato */ }
+}
+
+// Gruppi di righe chiusi: «Ricavi per canale», «Costi per canale» e i gruppi delle causali finanziarie
+function loadCollapsed() {
+  try { return new Set(JSON.parse(localStorage.getItem('budget.gruppi.chiusi') || '[]')); } catch { return new Set(); }
+}
+function toggleGroup(key) {
+  if (S.collapsed.has(key)) S.collapsed.delete(key); else S.collapsed.add(key);
+  try { localStorage.setItem('budget.gruppi.chiusi', JSON.stringify([...S.collapsed])); } catch { /* ignorato */ }
+  const open = !S.collapsed.has(key);
+  for (const tr of S.root.querySelectorAll('tr[data-group]')) if (tr.dataset.group === key) tr.hidden = !open;
+  const btn = [...S.root.querySelectorAll('button.group-toggle')].find((b) => b.dataset.group === key);
+  if (btn) { btn.setAttribute('aria-expanded', String(open)); btn.querySelector('.chev').textContent = open ? '▾' : '▸'; }
 }
 
 function recompute() {
@@ -119,7 +133,15 @@ function draw() {
 
 function rowEl(row, ncols) {
   if (row.type === 'head' || row.type === 'sub') {
-    return h('tr', { class: row.type }, h('th', { colspan: ncols, scope: 'colgroup' }, h('span', null, row.label)));
+    if (!row.toggle) return h('tr', { class: row.type }, h('th', { colspan: ncols, scope: 'colgroup' }, h('span', null, row.label)));
+    // gruppo che si apre e si chiude con un clic sul titolo (deciso con Mattia); accanto, quante righe contiene
+    const open = !S.collapsed.has(row.toggle);
+    const n = S.rows.filter((r) => r.group === row.toggle && r.type !== 'var').length;
+    return h('tr', { class: row.type }, h('th', { colspan: ncols, scope: 'colgroup' },
+      h('span', null, h('button', { type: 'button', class: 'group-toggle', 'data-group': row.toggle, 'aria-expanded': String(open),
+        title: 'Apri o chiudi il gruppo', onclick: () => toggleGroup(row.toggle) },
+        h('span', { class: 'chev', 'aria-hidden': 'true' }, open ? '▾' : '▸'), ' ' + row.label,
+        h('span', { class: 'group-n' }, ` ${n}`)))));
   }
   const reg = { budget: [], actual: [], scost: [], total: [], sync: [], add: [] };
   const cells = [labelCell(row)];
@@ -163,7 +185,8 @@ function rowEl(row, ncols) {
     cells.push(...reg.prev);
   }
   S.cells.set(row.key, reg);
-  return h('tr', { class: row.type + (row.inactive ? ' inactive' : '') }, cells);
+  return h('tr', { class: row.type + (row.inactive ? ' inactive' : '') + (row.contingency ? ' contingency' : ''),
+                   'data-group': row.group, hidden: row.group ? S.collapsed.has(row.group) : null }, cells);
 }
 
 function labelCell(row) {
@@ -174,7 +197,6 @@ function labelCell(row) {
       ? h('a', { class: 'name', href: '#/partitario/' + S.data.year + '/' + encodeURIComponent(row.accountId),
                  title: 'Apri il partitario di ' + row.label }, row.label)
       : h('span', { class: 'name' + (row.calc ? ' calc-name' : ''), title: row.calc || row.label }, row.label),
-    row.contingency && h('span', { class: 'badge' }, 'imprevisti'),
     row.noChannel && h('span', { class: 'badge warn-badge', title: 'Senza canale standard il budget di questa voce non muove nessun conto: impostalo nelle Impostazioni.' }, 'senza canale'),
     row.edit && row.type === 'line' && h('button', { type: 'button', class: 'row-menu',
       'aria-label': 'Compila i mesi di ' + row.label, title: 'Copia su tutti i mesi o dividi il totale annuo',
@@ -394,7 +416,8 @@ function onKey(ev, input, row, m) {
   }
   if (ev.key !== 'Enter') return;
   ev.preventDefault();
-  const column = [...S.root.querySelectorAll(`input.cell[data-m="${m}"]`)];
+  // le righe dei gruppi chiusi si saltano
+  const column = [...S.root.querySelectorAll(`input.cell[data-m="${m}"]`)].filter((i) => !i.closest('tr').hidden);
   const next = column[column.indexOf(input) + (ev.shiftKey ? -1 : 1)];
   if (next) next.focus();
   else input.blur();

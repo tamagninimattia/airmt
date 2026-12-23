@@ -40,6 +40,9 @@
   --cat-blu: #338ced; --cat-arancio: #e76624; --cat-acqua: #00a888; --cat-giallo: #d28e05;
   --cat-magenta: #e24d8b; --cat-verde: #0aac23; --cat-viola: #9887ef; --cat-rosso: #eb6263;
   --input-cell-calc: #cce5ff;         /* causale calcolata, valore non scritto a mano */
+  --month-closed: #5cb88a;            /* intestazione di un mese chiuso: più scuro di --input-cell-reached (deciso con Mattia) */
+  --contingency-bg: #fde2e1;          /* riga degli imprevisti nel Budget (deciso con Mattia) */
+  --contingency-ink: #9b1c1c;
   --on-input-cell: #1f1e1d;
   --on-input-cell-error: #b3261e;
   --c-actual: #3987e5;                /* grafici: palette validata per lo sfondo scuro */
@@ -408,7 +411,8 @@ table.grid th.month { text-align: center; }
 table.grid th.month button { all: unset; cursor: pointer; font-weight: 600; color: var(--ink); padding: .1rem .3rem; border-radius: 4px; text-transform: capitalize; }
 table.grid th.month button:focus-visible { outline: 3px solid var(--focus); }
 table.grid th.month.current button { color: var(--accent-text); }
-table.grid th.month.closed button { color: var(--muted); }
+table.grid thead th.month.closed { background: var(--month-closed); }
+table.grid th.month.closed button, table.grid th.month.closed .tag { color: var(--on-input-cell); }
 table.grid .tag { margin-left: .3rem; font-size: .72rem; color: var(--muted); }
 table.grid td.num { text-align: right; min-width: 5.5rem; }
 table.grid td.a { color: var(--muted); }
@@ -851,3 +855,15 @@ table.list.match td.num { width: auto; white-space: nowrap; }
 table.list.match tr.prov td:not(.act):not(.warn) { color: var(--prov); }
 .match-body .head-checks { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
 .match-act { display: inline-flex; gap: .6rem; align-items: center; }
+
+/* Budget: riga degli imprevisti in evidenza (deciso con Mattia) */
+table.grid tr.contingency th, table.grid tr.contingency td { background: var(--contingency-bg); color: var(--contingency-ink); font-weight: 600; }
+table.grid tr.contingency .name, table.grid tr.contingency td.calc, table.grid tr.contingency td.good,
+table.grid tr.contingency td.bad, table.grid tr.contingency td.a { color: var(--contingency-ink); }
+table.grid tr.contingency .row-menu { color: var(--contingency-ink); }
+
+/* Budget: gruppi di righe che si aprono e si chiudono (deciso con Mattia) */
+table.grid button.group-toggle { all: unset; cursor: pointer; font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; }
+table.grid button.group-toggle:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 3px; }
+table.grid button.group-toggle .chev { display: inline-block; width: .9rem; }
+table.grid button.group-toggle .group-n { color: var(--muted); font-weight: 400; }
