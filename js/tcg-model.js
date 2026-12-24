@@ -476,6 +476,29 @@ export function westName(jpName, species) {
     + (mega && m?.[1] ? ' ' + m[1] : '') + (m?.[2] ? ' ' + m[2] : '');
 }
 
+// Prefissi giapponesi che diventano parole inglesi davanti alla specie (Team Rocket's e Mega li mette westName)
+const JP_PREFIXES = [['輝く', 'Shining '], ['ひかる', 'Shining '], ['わるい', 'Dark '], ['ガラル', 'Galarian '],
+  ['アローラ', 'Alolan '], ['ヒスイ', 'Hisuian '], ['パルデア', 'Paldean ']];
+let speciesIndex = null;
+/**
+ * Nome inglese di una carta giapponese dal solo nome (per l'elenco delle carte di un'espansione): la specie più
+ * lunga contenuta nel nome, tradotta con species ([numero, giapponese, inglese], JP_SPECIES), più prefissi
+ * (Shining, Dark, Galarian…) e le parti latine di westName (Mega, X/Y, ex, V, VMAX…). null se non c'è una specie
+ * (allenatori, strumenti, energie). Un proprietario diverso dal Team Rocket («エリカの») non si traduce.
+ */
+export function jpEnglishName(jpName, species) {
+  const s = String(jpName ?? '').normalize('NFKC').trim();
+  if (!s) return null;
+  if (!speciesIndex || speciesIndex.src !== species) {
+    speciesIndex = { src: species, list: [...(species ?? [])].sort((a, b) => b[1].length - a[1].length) };
+  }
+  const hit = speciesIndex.list.find(([, ja]) => s.includes(ja.normalize('NFKC')));
+  if (!hit) return null;
+  const before = s.slice(0, s.indexOf(hit[1].normalize('NFKC')));
+  const prefix = JP_PREFIXES.filter(([p]) => before.includes(p)).map(([, e]) => e).join('');
+  return prefix + westName(s, hit[2]);
+}
+
 // Nome della specie dalle carte inglesi con lo stesso numero del Pokédex: il nome più frequente, a parità il più corto
 export function speciesFrom(names) {
   const count = new Map();
@@ -566,4 +589,39 @@ export function pickWestern(jp, cands, { order = [], official = new Map(), jpPos
   const sure = !otherEra && (matches.length === 1 || oneName(same.length ? same : matches)
     || (Boolean(affinity) && oneName(matches.filter((e) => inAff(e) === 0))));
   return { best: matches[0], sure, matches };
+}
+
+// ---------------------------------------------------------------------
+// Elenco delle carte di un'espansione nella finestra «Aggiungi carta» (deciso con Mattia): numero e nome
+// occidentale, da scegliere con una ricerca
+// ---------------------------------------------------------------------
+
+/**
+ * Righe dell'elenco: [{ localId, name, orig, image, only }] nell'ordine dell'espansione. own e en = carte di
+ * TCGdex ([localId, image, nome]) nella lingua della carta e in inglese (null per l'inglese o le asiatiche).
+ * name = nome inglese (dalla carta inglese con lo stesso numero o, per le asiatiche, da english(nome)); orig = nome
+ * nella lingua della carta se diverso. Se nella lingua della carta l'espansione non ha carte (Neo Revelation in
+ * italiano) valgono le inglesi, con only = true.
+ */
+export function cardRows(own, en, english = () => null) {
+  const enBy = new Map((en ?? []).map(([n, img, name]) => [localKey(n), { img, name }]));
+  const base = own?.length ? own : en ?? [];
+  const only = !own?.length && Boolean(en?.length);
+  return base.map(([localId, image, name]) => {
+    const e = own?.length && en ? enBy.get(localKey(localId)) : null;
+    const west = only ? name : en ? e?.name ?? null : english(name);
+    return { localId, name: west ?? name, orig: west && (nameKey(west) || west) !== (nameKey(name) || name) ? name : null, image: image ?? null, only };
+  });
+}
+
+// Ricerca nell'elenco: un numero trova la carta con quel numero (senza zeri davanti) e quelle che cominciano così;
+// altrimenti tutte le parole nel nome inglese o originale
+export function matchCardRow(row, query) {
+  const q = String(query ?? '').trim();
+  if (!q) return true;
+  const num = q.split('/')[0].trim();
+  if (/^[a-z]{0,4}\d+[a-z]?$/i.test(num) && localKey(row.localId).startsWith(localKey(num))) return true;
+  const words = plain(q).split(/\s+/).filter(Boolean);
+  const hay = plain(`${row.localId} ${row.name} ${row.orig ?? ''}`);
+  return words.every((w) => hay.includes(w));
 }

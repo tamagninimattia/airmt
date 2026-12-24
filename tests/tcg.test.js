@@ -4,8 +4,9 @@ import { parseNumber, formatNumber, isSecret, validateCard, sortCards, matchCard
   readLanguage, readCondition, importItems, IMPORT_COLUMNS, IMPORT_EXAMPLE,
   dexLang, dexFamily, setKey, pickSet, localKey, subsetIds, dexImage, setOrder, setOrderChanges, nameKey,
   setIdOf, isPocket, cardResults, ptcgImage, isPlaceholder, altFamily, photoPlan, shownSource, newSources, seenAfter,
-  validUrl, mergeSetLists, matchSet, rankSets, westName, speciesFrom, cardSig, sameCard, pickWestern, looseMatches } from '../js/tcg-model.js';
+  validUrl, mergeSetLists, matchSet, rankSets, westName, speciesFrom, cardSig, sameCard, pickWestern, looseMatches, jpEnglishName, cardRows, matchCardRow } from '../js/tcg-model.js';
 import { JP_SETS } from '../js/tcg-jp-sets.js';
+import { JP_SPECIES } from '../js/tcg-jp-names.js';
 
 test('TCG numero della carta: con e senza totale, anche con lettere', () => {
   eq(parseNumber('103/120'), { number: '103', total: '120', error: null });
@@ -343,4 +344,32 @@ test('TCG altra versione di ripiego: carta giapponese vecchia senza illustratore
   eq(pickWestern(en, [jp, other]).matches.length, 0, 'l\'abbinamento normale non la trova');
   eq(looseMatches(en, [jp, other]).map((e) => e.id), ['neo3-023'], 'con l\'illustratore sono carte diverse');
   eq(looseMatches({ ...en, category: 'Trainer' }, [jp]), []);
+});
+
+test('TCG nomi inglesi delle carte giapponesi dal dizionario delle specie', () => {
+  eq(jpEnglishName('リザードンex', JP_SPECIES), 'Charizard ex');
+  eq(jpEnglishName('メガリザードンXex', JP_SPECIES), 'Mega Charizard X ex');
+  eq(jpEnglishName('ロケット団のソーナンス', JP_SPECIES), 'Team Rocket\'s Wobbuffet');
+  eq(jpEnglishName('輝くギャラドス', JP_SPECIES), 'Shining Gyarados');
+  eq(jpEnglishName('ミュウツー', JP_SPECIES), 'Mewtwo', 'la specie più lunga: Mewtwo, non Mew');
+  eq(jpEnglishName('ガラルニャース', JP_SPECIES), 'Galarian Meowth');
+  eq(jpEnglishName('ヒトカゲ', JP_SPECIES), 'Charmander');
+  eq(jpEnglishName('ポケモンいれかえ', JP_SPECIES), null, 'allenatore');
+  eq(JP_SPECIES.length >= 1025, true);
+});
+
+test('TCG elenco delle carte di un\'espansione: nome inglese, originale, solo inglese, ricerca', () => {
+  const it = [['1', 'img1', 'Bulbasaur'], ['49', null, 'Gyarados di Misty']];
+  const en = [['1', 'e1', 'Bulbasaur'], ['49', 'e49', 'Misty\'s Gyarados']];
+  eq(cardRows(it, en).map((r) => [r.localId, r.name, r.orig, r.only]), [['1', 'Bulbasaur', null, false], ['49', 'Misty\'s Gyarados', 'Gyarados di Misty', false]]);
+  const neo = cardRows([], [['65', 'g', 'Shining Gyarados']]);
+  eq([neo[0].name, neo[0].only, neo[0].image], ['Shining Gyarados', true, 'g']);
+  const jp = cardRows([['201', null, 'リザードンex'], ['209', null, 'ポケモンいれかえ']], null, (n) => jpEnglishName(n, JP_SPECIES));
+  eq(jp.map((r) => [r.name, r.orig]), [['Charizard ex', 'リザードンex'], ['ポケモンいれかえ', null]]);
+  const rows = cardRows([['001', null, 'Pikachu'], ['010', null, 'Raichu'], ['100', null, 'Pichu']], null, (n) => n);
+  eq(rows.filter((r) => matchCardRow(r, '1')).map((r) => r.localId), ['001', '010', '100']);
+  eq(rows.filter((r) => matchCardRow(r, '10')).map((r) => r.localId), ['010', '100']);
+  eq(rows.filter((r) => matchCardRow(r, '100/198')).map((r) => r.localId), ['100']);
+  eq(rows.filter((r) => matchCardRow(r, 'rai')).map((r) => r.localId), ['010']);
+  eq(jp.filter((r) => matchCardRow(r, 'charizard')).length, 1);
 });

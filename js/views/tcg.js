@@ -7,6 +7,7 @@ import * as M from '../tcg-model.js';
 import { loadXlsx, readFile } from '../import-view.js';
 import * as D from '../tcgdex.js';
 import { JP_SETS } from '../tcg-jp-sets.js';
+import { JP_SPECIES } from '../tcg-jp-names.js';
 
 export const TCG_TABS = {
   raw: 'Carte singole Raw',
@@ -231,10 +232,22 @@ function usedSets(field, family) {
   }
   return [...count].sort((a, b) => b[1] - a[1]).map(([id]) => ({ id }));
 }
+// Carte di un'espansione in una lingua, comprese le sotto-espansioni (Galleria Galar): [[localId, image, nome, setId]]
+async function allCards(lang, setId) {
+  const main = await D.setCards(lang, setId);
+  const out = (main?.cards ?? []).map((c) => [...c, setId]);
+  for (const id of M.subsetIds(setId, await D.setList(lang).catch(() => []))) {
+    const sub = await D.setCards(lang, id).catch(() => null);
+    out.push(...(sub?.cards ?? []).map((c) => [...c, id]));
+  }
+  return out;
+}
 
-// Finestra per aggiungere (card null) o modificare una carta. L'espansione si sceglie dall'elenco di TCGdex
-// nella lingua della carta; l'altra versione (facoltativa) dall'elenco dell'altra famiglia. «Salva e aggiungi
-// un'altra» tiene espansione, lingua e condizioni e svuota numero e nome.
+// Finestra per aggiungere (card null) o modificare una carta (deciso con Mattia): lingua, espansione (ricerca
+// nell'elenco di TCGdex), carta (ricerca per numero o nome occidentale tra le carte dell'espansione in quella
+// lingua) e condizioni; a destra l'anteprima della foto che si vedrà. Se non è quella giusta, «Non è lei?»
+// apre sotto foto da mostrare, altra versione, indirizzo della foto e nomi. «Salva e aggiungi un'altra» tiene
+// espansione, lingua e condizioni.
 function openCard(card) {
   clearMsg();
   const field = (id, label, input, hint) => h('div', { class: 'field' }, h('label', { for: id }, label), input, hint ?? '');
@@ -246,13 +259,13 @@ function openCard(card) {
   const altFam = () => M.altFamily(language.value);
   const fromLast = last && last.family === family();
   let official = card ? card.set_total : fromLast ? last.official : null;
+  let chosenCode = card?.set_code ?? (fromLast ? last.set_code ?? null : null);   // codice stampato (SV2a, MEW)
   const setName = h('input', { id: 'tcg-set', autocomplete: 'off', value: card?.set_name ?? (fromLast ? last.set_name : '') });
-  const setCode = h('input', { id: 'tcg-code', autocomplete: 'off', placeholder: 'MEW, SV2a…', value: card?.set_code ?? (fromLast ? last.set_code ?? '' : '') });
-  const number = h('input', { id: 'tcg-num', autocomplete: 'off', placeholder: '103', value: card ? M.formatNumber(card) : '' });
-  const numHint = h('p', { class: 'hint' });
   const name = h('input', { id: 'tcg-name', autocomplete: 'off', value: card?.card_name ?? '' });
   const altNumber = h('input', { id: 'tcg-alt-num', autocomplete: 'off', placeholder: '199', value: card?.alt_number ?? '' });
   const altHint = h('p', { class: 'hint' });
+  const setHint = h('p', { class: 'hint' });
+  const cardHint = h('p', { class: 'hint' });
   let condition = card?.condition ?? recall('condizioni', 'NM');
   const condBox = h('div', { class: 'cond-pick', role: 'radiogroup', 'aria-label': 'Condizioni' });
   const drawConds = () => condBox.replaceChildren(...M.CONDITIONS.map((c) =>
@@ -261,20 +274,19 @@ function openCard(card) {
                   onclick: () => { condition = c.code; drawConds(); } }, c.code)));
   drawConds();
   const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
-
-  // codice dell'espansione (deciso con Mattia: si scrivono codice e numero, il resto si compila da solo)
-  const codeHint = h('p', { class: 'hint' });
-  const setHint = h('p', { class: 'hint' });
-  let chosenCode = null;   // codice dell'espansione scelta, scritto nel campo quando lo si lascia
+  // foto: indirizzo scritto a mano e scelta di quella da mostrare (vuota = automatica)
+  let photoUrl = card?.photo_url ?? '';
+  let choice = card?.photo_choice ?? '';
 
   // espansione scelta: nome inglese (per le giapponesi dalla tabella JP_SETS; se manca, quello già usato in
-  // collezione o da scrivere), codice ufficiale e totale
+  // collezione o da scrivere), codice stampato e totale; poi l'elenco delle sue carte
   const own = setPicker({ id: 'tcg-dex', family: family(), used: usedSets('tcgdex_set', family()),
     current: card?.tcgdex_set ? { id: card.tcgdex_set, name: card.set_name, names: [card.set_name] }
       : fromLast ? { id: last.id, name: last.set_name, names: [last.set_name] } : null,
     onPick: async (s) => {
       setHint.textContent = '';
-      if (!s) { official = null; chosenCode = null; lookupOwn(); return; }
+      clearCard();
+      if (!s) { official = null; chosenCode = null; return; }
       const asian = M.isAsian(language.value);
       const mine = R.cards.find((c) => c.tcgdex_set === s.id && M.dexFamily(c.language) === family());
       if (!asian || JP_SETS[s.id]) setName.value = s.name;
@@ -282,93 +294,133 @@ function openCard(card) {
         setName.value = mine?.set_name ?? '';
         if (!setName.value) setHint.textContent = 'Nome inglese non in tabella: scrivilo, varrà per le prossime carte di questa espansione.';
       }
-      official = s.official != null ? String(s.official) : mine?.set_total ?? null;
+      official = s.official ? String(s.official) : mine?.set_total ?? null;
       chosenCode = asian ? s.id : mine?.set_code ?? null;
       if (!chosenCode && !asian) {
         const det = await D.setCards('en', s.id).catch(() => null) ?? await D.setCards('it', s.id).catch(() => null);
         if (own.get()?.id !== s.id) return;
         chosenCode = det?.code ?? s.id.toUpperCase();
       }
-      if (document.activeElement !== setCode) setCode.value = chosenCode;
-      codeHint.textContent = '';
-      lookupOwn();
+      cardInput.focus();
     } });
-  const alt = setPicker({ id: 'tcg-alt', family: altFam(), used: usedSets('alt_set', altFam()),
-    current: card?.alt_set ? { id: card.alt_set, name: card.alt_set_name ?? card.alt_set, names: [card.alt_set_name ?? card.alt_set] } : null,
-    onPick: () => { if (!autoPicking) { altAuto = false; altNote = ''; } lookupAlt(); } });
-  // altra versione trovata da sola per le carte asiatiche (deciso con Mattia), finché non la si sceglie a mano
-  let altAuto = !card?.alt_set, autoPicking = false, altNote = '';
 
-  // codice scritto: espansione cercata su TCGdex (identificativo o sigla ufficiale)
-  let codeRun = 0;
-  async function codeChanged() {
-    const mine = ++codeRun;
-    const code = setCode.value.trim();
-    if (!code) { codeHint.textContent = ''; return; }
-    const s = await setByCode(code, family()).catch(() => undefined);
-    if (mine !== codeRun) return;
-    if (s === undefined) codeHint.textContent = 'TCGdex non risponde: riprova o cerca l\'espansione nell\'elenco.';
-    else if (!s) codeHint.textContent = 'Codice non trovato su TCGdex: controllalo o cerca l\'espansione nell\'elenco.';
-    else { codeHint.textContent = ''; if (own.get()?.id !== s.id) own.select(s); }
-  }
-  setCode.addEventListener('blur', () => { if (chosenCode && own.get()) setCode.value = chosenCode; });
-
-  // numero con il totale ufficiale dell'espansione, se non è scritto
-  const numberText = () => {
-    const raw = number.value.trim();
-    return raw && !raw.includes('/') && official ? `${raw}/${official}` : raw;
-  };
-  // nome della carta proposto in inglese: si sostituisce solo se è vuoto o se l'aveva proposto l'app
+  // ---- carta: ricerca per numero o nome tra le carte dell'espansione nella lingua della carta ----
+  let setRows = null, rowsKey = null, rowsLoad = null;
+  let picked = card?.card_number ? { localId: card.card_number, name: card.card_name, setId: card.tcgdex_set } : null;
+  const label = (r) => `${r.localId} · ${r.name}`;
+  const cardInput = h('input', { id: 'tcg-card', type: 'search', autocomplete: 'off', placeholder: 'Numero o nome (65, Gyarados…)',
+                                 value: card ? `${M.formatNumber(card)} · ${card.card_name}` : '' });
+  const cardList = h('ul', { class: 'tcg-sets tcg-set-drop', hidden: true });
+  // nome proposto in inglese: si sostituisce solo se è vuoto o se l'aveva proposto l'app
   let autoName = null;
   const fillName = (v) => {
     if (!v || (name.value.trim() && name.value !== autoName)) return;
     name.value = v;
     autoName = v;
   };
-  const altReady = () => Boolean(alt.get() && M.parseNumber(altNumber.value).number);
-  // la carta su TCGdex con quel numero: nome inglese (le carte asiatiche dall'altra versione o dal Pokédex) e foto
-  let ownRun = 0, altRun = 0;
-  async function lookupOwn() {
-    const mine = ++ownRun;
-    const s = own.get(), n = M.parseNumber(number.value).number;
-    if (!s || !n) { numHint.textContent = s && official ? `Carte del set: ${official}. Basta il numero, il totale si aggiunge da solo.` : ''; return; }
-    numHint.textContent = 'Cerco la carta su TCGdex…';
+  function loadRows() {
+    const s = own.get();
+    if (!s) return Promise.resolve([]);
+    const key = `${language.value}|${s.id}`;
+    if (rowsKey === key && rowsLoad) return rowsLoad;
+    rowsKey = key;
     const lang = M.dexLang(language.value);
-    let x = await D.cardIn(lang, s.id, n).catch(() => undefined);
-    // carta occidentale che TCGdex ha solo in inglese (le espansioni vecchie in italiano, come Neo Revelation,
-    // hanno l'elenco ma non le carte): nome e altra versione dalla carta inglese
-    let onlyEn = false;
-    if (!x && !M.isAsian(language.value) && lang !== 'en') {
-      x = await D.cardIn('en', s.id, n).catch(() => (x === undefined ? undefined : null));
-      onlyEn = Boolean(x);
-    }
-    if (mine !== ownRun) return;
-    if (x === undefined) { numHint.textContent = 'TCGdex non risponde: la carta si salva lo stesso.'; return; }
-    if (!x) { numHint.textContent = `Su TCGdex il numero ${n} non c'è in questa espansione${official ? ` (${official} carte)` : ''}.`; return; }
-    const photo = onlyEn ? ' (su TCGdex solo in inglese)' : x.image ? '' : ' (senza foto)';
-    if (!M.isAsian(language.value)) {
-      const en = lang === 'en' ? x : await D.cardIn('en', s.id, n).catch(() => null);
-      if (mine !== ownRun) return;
-      numHint.textContent = `Su TCGdex: ${en?.name ?? x.name}, n. ${x.localId}${photo}.`;
-      fillName(en?.name ?? x.name);
-      if (altAuto) findAlt(x);
+    rowsLoad = (async () => {
+      let list;
+      if (M.isAsian(language.value)) {
+        const ownCards = await allCards(lang, s.id);
+        list = M.cardRows(ownCards, null, (n) => M.jpEnglishName(n, JP_SPECIES)).map((r, i) => ({ ...r, setId: ownCards[i][3] }));
+      } else {
+        const [ownCards, en] = await Promise.all([allCards(lang, s.id), lang === 'en' ? null : allCards('en', s.id).catch(() => [])]);
+        const base = ownCards.length ? ownCards : en ?? [];
+        list = M.cardRows(ownCards, en, (n) => n).map((r, i) => ({ ...r, setId: base[i][3] }));
+      }
+      if (rowsKey === key) setRows = list;
+      return list;
+    })();
+    rowsLoad.catch(() => { if (rowsKey === key) { rowsKey = null; rowsLoad = null; } });
+    return rowsLoad;
+  }
+  let listRun = 0;
+  async function fillList() {
+    const mine = ++listRun;
+    if (!own.get()) { cardList.hidden = false; cardList.replaceChildren(h('li', { class: 'muted' }, 'Scegli prima l\'espansione.')); return; }
+    cardList.hidden = false;
+    if (!setRows) cardList.replaceChildren(h('li', { class: 'muted' }, 'Carico le carte dell\'espansione…'));
+    let all;
+    try { all = await loadRows(); } catch (e) {
+      if (mine === listRun) cardList.replaceChildren(h('li', { class: 'muted' }, 'Carte non caricate: ' + e.message + '.'));
       return;
     }
-    numHint.textContent = `Su TCGdex: ${x.name}, n. ${x.localId}${photo}.`;
-    if (altAuto) findAlt(x);
-    if (altReady()) return;   // il nome viene dall'altra versione
-    const dex = await D.cardDex(lang, x.id).catch(() => null);
-    const species = dex?.dexId ? await D.speciesName(dex.dexId).catch(() => null) : null;
-    if (mine !== ownRun || altReady()) return;
-    const w = M.westName(x.name, species);
-    if (w) {
-      numHint.textContent = `Su TCGdex: ${x.name} (${w}, dal Pokédex), n. ${x.localId}${photo}.`;
-      fillName(w);
-    } else numHint.textContent += ' Nome inglese non trovato (allenatore o energia): scrivilo o indica l\'altra versione.';
+    if (mine !== listRun) return;
+    let q = cardInput.value.trim();
+    if (picked && q === label(picked)) q = '';
+    if (card && q === `${M.formatNumber(card)} · ${card.card_name}`) q = '';
+    const shown = all.filter((r) => M.matchCardRow(r, q)).slice(0, 80);
+    cardList.replaceChildren(...(shown.length ? shown.map((r) => h('li', null,
+      h('button', { type: 'button', class: picked && M.localKey(r.localId) === M.localKey(picked.localId) ? 'on' : null,
+                    onmousedown: (ev) => ev.preventDefault(), onclick: () => pickCard(r) },
+        h('strong', null, r.localId), ' ', r.name, r.orig ? h('span', { class: 'muted' }, ` · ${r.orig}`) : '')))
+      : [h('li', { class: 'muted' }, all.length ? 'Nessuna carta: prova con il numero.' : 'TCGdex non ha le carte di questa espansione.')]));
   }
-  // altra versione dai dati di gioco (deciso con Mattia): per le asiatiche l'occidentale (findWestern), per le
-  // occidentali la giapponese (findJapanese); sicura si compila, incerta si sceglie tra le possibili
-  let westRun = 0;
+  function pickCard(r) {
+    picked = r;
+    cardInput.value = label(r);
+    cardList.hidden = true;
+    const asian = M.isAsian(language.value);
+    cardHint.textContent = r.only ? 'Su TCGdex questa espansione c\'è solo in inglese: nome e foto vengono dalla carta inglese.' : '';
+    if (!asian || r.orig) fillName(r.name);
+    else if (!name.value.trim() || name.value === autoName) {
+      name.value = '';
+      autoName = null;
+    }
+    if (altAuto) findAlt({ id: `${r.setId}-${r.localId}` });
+    else refreshPreview();
+  }
+  function clearCard() {
+    picked = null;
+    setRows = null; rowsKey = null; rowsLoad = null;
+    cardInput.value = '';
+    cardHint.textContent = '';
+    if (name.value === autoName) { name.value = ''; autoName = null; }
+    if (altAuto) { alt.clear(); altNumber.value = ''; altHint.textContent = ''; altResults.replaceChildren(); }
+    refreshPreview();
+  }
+  cardInput.addEventListener('focus', fillList);
+  cardInput.addEventListener('input', () => { if (!cardInput.value.trim()) { picked = null; refreshPreview(); } fillList(); });
+  cardInput.addEventListener('blur', () => { cardList.hidden = true; if (picked) cardInput.value = label(picked); });
+  cardInput.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' && !cardList.hidden) {
+      ev.preventDefault();
+      cardList.querySelector('button')?.click();
+    }
+    if (ev.key === 'Escape' && !cardList.hidden) { ev.preventDefault(); ev.stopPropagation(); cardList.hidden = true; }
+    if (ev.key === 'ArrowDown' && !cardList.hidden) { ev.preventDefault(); cardList.querySelector('button')?.focus(); }
+  });
+  cardList.addEventListener('keydown', (ev) => {
+    const b = ev.target.closest('button');
+    if (!b) return;
+    const items = [...cardList.querySelectorAll('button')];
+    const i = items.indexOf(b);
+    if (ev.key === 'ArrowDown') { ev.preventDefault(); items[i + 1]?.focus(); }
+    if (ev.key === 'ArrowUp') { ev.preventDefault(); (items[i - 1] ?? cardInput).focus(); }
+    if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); cardList.hidden = true; cardInput.focus(); }
+  });
+  cardList.addEventListener('focusout', (ev) => { if (!cardList.contains(ev.relatedTarget) && ev.relatedTarget !== cardInput) cardList.hidden = true; });
+  // numero con il totale ufficiale dell'espansione
+  const numberText = () => {
+    if (!picked) return '';
+    if (card && picked.localId === card.card_number && M.localKey(picked.setId ?? '') === M.localKey(card.tcgdex_set ?? '')) return M.formatNumber(card);
+    return official ? `${picked.localId}/${official}` : picked.localId;
+  };
+
+  // ---- altra versione: trovata da sola (findWestern o findJapanese) finché non la si sceglie a mano ----
+  const alt = setPicker({ id: 'tcg-alt', family: altFam(), used: usedSets('alt_set', altFam()),
+    current: card?.alt_set ? { id: card.alt_set, name: card.alt_set_name ?? card.alt_set, names: [card.alt_set_name ?? card.alt_set] } : null,
+    onPick: () => { if (!autoPicking) { altAuto = false; altNote = ''; } lookupAlt(); } });
+  let altAuto = !card?.alt_set, autoPicking = false, altNote = '';
+  const altResults = h('div', { class: 'tcg-card-results' });
+  let westRun = 0, altRun = 0;
   async function findAlt(x) {
     const mine = ++westRun;
     const asian = M.isAsian(language.value), lang = M.dexLang(language.value);
@@ -378,13 +430,19 @@ function openCard(card) {
     altNote = '';
     altResults.replaceChildren();
     altHint.textContent = `Cerco la ${what}…`;
+    refreshPreview();
     const r = await (asian ? D.findWestern(lang, x.id) : D.findJapanese(lang, x.id)).catch(() => null);
     if (mine !== westRun || !altAuto) return;
-    if (!r?.matches.length) { altHint.textContent = `${what[0].toUpperCase() + what.slice(1)} non trovata in automatico: indicala a mano${asian ? ' o cerca per nome' : ''}.`; return; }
+    if (!r?.matches.length) {
+      altHint.textContent = `${what[0].toUpperCase() + what.slice(1)} non trovata in automatico: indicala a mano${asian ? ' o cerca per nome' : ''}.`;
+      if (asian && !name.value.trim()) more.open = true;
+      return;
+    }
     if (r.sure) { await setAltFrom(r.best, 'Trovata in automatico.'); return; }
     altHint.textContent = r.matches.length === 1 ? `Possibile ${what} (dati incompleti su TCGdex): sceglila se è quella giusta.`
       : `${r.matches.length} versioni possibili: scegli quella giusta.`;
     showWestChoices(r.matches);
+    if (asian) more.open = true;
   }
   async function setAltFrom(e, note) {
     const sid = M.setIdOf(e.id);
@@ -415,8 +473,9 @@ function openCard(card) {
   }
   async function lookupAlt() {
     const mine = ++altRun;
+    refreshPreview();
     const s = alt.get(), n = M.parseNumber(altNumber.value).number;
-    if (!s || !n) { altHint.textContent = ''; return; }
+    if (!s || !n) { if (!altAuto || !s) altHint.textContent = altNote; return; }
     altHint.textContent = 'Cerco la carta su TCGdex…';
     let x = null;
     for (const l of familyLangs(altFam())) {
@@ -429,38 +488,130 @@ function openCard(card) {
     if (x && M.isAsian(language.value)) fillName(x.name);
   }
   const later = (fn) => { let t = null; return () => { clearTimeout(t); t = setTimeout(fn, 350); }; };
-  setCode.addEventListener('input', later(codeChanged));
-  number.addEventListener('input', later(lookupOwn));
   altNumber.addEventListener('input', () => { altAuto = false; altNote = ''; });
   altNumber.addEventListener('input', later(lookupAlt));
-  language.addEventListener('change', () => {
-    own.setFamily(family());
-    alt.setFamily(altFam());
-    altSearchBtn.hidden = !M.isAsian(language.value);
-    codeChanged();
-    lookupOwn();
-  });
-
-  // altra versione proposta per nome (carte asiatiche): ricerca nelle espansioni occidentali, promo comprese
-  const altResults = h('div', { class: 'tcg-card-results' });
   const altSearchBtn = h('button', { type: 'button', class: 'quiet', hidden: !M.isAsian(language.value),
-                                     onclick: () => searchAlt(name.value, altResults, (x, setInfo) => {
+                                     onclick: () => searchAlt(name.value || picked?.name, altResults, (x, setInfo) => {
+                                       altAuto = false;
+                                       altNote = '';
                                        altNumber.value = x.localId;
                                        alt.select({ id: setInfo.id, name: setInfo.name, names: [setInfo.name] });
                                        altResults.replaceChildren();
                                      }) }, 'Cerca per nome');
 
+  // ---- anteprima: la foto che si vedrà (lingua della carta, altra versione, indirizzo; vedi photoPlan) ----
+  const preview = h('div', { class: 'tcg-add-preview' });
+  const choicesBox = h('div');
+  let photos = null, previewRun = 0;
+  const draft = () => ({ language: language.value, tcgdex_set: own.get()?.id ?? null, card_number: picked?.localId ?? null,
+                         alt_set: alt.get()?.id ?? null, alt_number: M.parseNumber(altNumber.value).number ?? null,
+                         photo_url: photoUrl || null, photo_choice: choice || null });
+  const sourceText = (s, x) => {
+    if (s === 'own') return `Foto in ${M.languageLabel(language.value).toLowerCase()}${x.ptcg ? ' (pokemontcg.io)' : ''}`;
+    if (s === 'alt') return `Foto ${(DEX_LABEL[x.lang] ?? x.lang).toLowerCase()}${x.same ? ' della stessa carta' : `: ${x.setName} n. ${x.number}`}${x.ptcg ? ' (pokemontcg.io)' : ''}`;
+    return 'Foto dal tuo indirizzo';
+  };
+  async function refreshPreview() {
+    const mine = ++previewRun;
+    const d = draft();
+    if (!d.tcgdex_set || !d.card_number) {
+      photos = null;
+      preview.replaceChildren(h('div', { class: 'tcg-add-img empty' }, '?'), h('p', { class: 'muted' }, 'Scegli espansione e carta: qui vedrai la foto.'));
+      drawChoices();
+      return;
+    }
+    preview.replaceChildren(h('div', { class: 'tcg-add-img empty loading' }, ''), h('p', { class: 'muted' }, 'Cerco la foto…'));
+    let p;
+    try { p = await resolvePhotos(d); } catch { p = null; }
+    if (mine !== previewRun) return;
+    photos = p;
+    const shown = p ? M.shownSource(p.avail, choice || null) : null;
+    const img = shown ? p[shown] : null;
+    preview.replaceChildren(
+      img ? h('img', { class: 'tcg-add-img', src: img.big, alt: 'Anteprima della carta', onerror: (ev) => { ev.target.src = img.src; } })
+        : h('div', { class: 'tcg-add-img empty' }, '?'),
+      h('p', { class: img ? 'muted' : 'hint' }, img ? sourceText(shown, img)
+        : p?.error ? 'TCGdex non risponde: riprova più tardi.' : 'Nessuna foto: scegline un\'altra con «Non è lei?».'),
+      img && shown === 'alt' && M.isAsian(language.value) === false && !img.same ? h('p', { class: 'hint' }, 'Manca la foto occidentale: questa è la versione giapponese.') : '');
+    drawChoices();
+  }
+  function drawChoices() {
+    const p = photos;
+    const titles = { own: 'Lingua della carta', alt: 'Altra versione', url: 'Indirizzo' };
+    const sub = (s) => {
+      if (!p) return 'scegli prima la carta';
+      const x = p[s];
+      if (x?.src) return sourceText(s, x).replace(/^Foto /, '');
+      if (x?.error) return 'TCGdex non risponde';
+      if (s === 'own') return x?.missing === 'foto' ? 'TCGdex ha la carta ma non la foto' : 'TCGdex non ha la carta in questa lingua';
+      if (s === 'alt') return x?.missing === 'none' ? 'indica l\'altra versione qui sotto' : 'nessuna foto';
+      return photoUrl ? 'l\'immagine non si carica da questo indirizzo' : 'scrivi l\'indirizzo qui sotto';
+    };
+    const radio = (value, title, text, enabled, mini) => {
+      const r = h('input', { type: 'radio', name: 'tcg-add-shown', value, checked: choice === value, disabled: !enabled });
+      r.addEventListener('change', () => { choice = value; refreshPreview(); });
+      return h('label', { class: 'tcg-choice' + (enabled ? '' : ' off') }, r,
+        mini ? h('img', { src: mini, alt: '', class: 'tcg-choice-img' }) : h('span', { class: value ? 'tcg-choice-img none' : 'tcg-choice-img' }, value ? '?' : ''),
+        h('span', null, h('strong', null, title), h('br'), h('span', { class: 'muted' }, text)));
+    };
+    choicesBox.replaceChildren(h('fieldset', { class: 'tcg-choices' },
+      h('legend', null, 'Foto da mostrare'),
+      radio('', 'Automatica', 'la prima disponibile: lingua della carta, altra versione, indirizzo', true, null),
+      ...M.PHOTO_SOURCES.map((s) => radio(s, titles[s], sub(s), Boolean(p?.avail[s]), p?.[s]?.src ?? null))));
+  }
+  // indirizzo della foto scritto a mano: si prova prima di usarlo
+  const urlInput = h('input', { id: 'tcg-url', type: 'url', placeholder: 'https://…', value: photoUrl, autocomplete: 'off' });
+  const urlHint = h('p', { class: 'hint' });
+  async function useUrl() {
+    const u = M.validUrl(urlInput.value);
+    if (!urlInput.value.trim()) { photoUrl = ''; if (choice === 'url') choice = ''; urlHint.textContent = ''; refreshPreview(); return; }
+    if (!u) { urlHint.textContent = 'Scrivi un indirizzo che inizia con http:// o https://.'; return; }
+    urlHint.textContent = 'Provo l\'indirizzo…';
+    if (!await probe(u)) {
+      urlHint.textContent = 'L\'immagine non si carica da questo indirizzo: serve il link diretto all\'immagine (tasto destro sulla foto, «Copia indirizzo immagine»), e alcuni siti non permettono di mostrarla altrove.';
+      return;
+    }
+    photoUrl = u;
+    choice = 'url';
+    urlHint.textContent = '';
+    refreshPreview();
+  }
+  urlInput.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); useUrl(); } });
+
+  language.addEventListener('change', () => {
+    own.setFamily(family());
+    alt.setFamily(altFam());
+    altSearchBtn.hidden = !M.isAsian(language.value);
+    // stessa famiglia (italiano e inglese): la carta resta, si cercano nomi e foto nella nuova lingua
+    const keep = picked;
+    setRows = null; rowsKey = null; rowsLoad = null;
+    if (keep && own.get()) {
+      loadRows().then((list) => {
+        const r = list.find((x) => M.localKey(x.localId) === M.localKey(keep.localId));
+        if (r) pickCard(r); else clearCard();
+      }).catch(() => refreshPreview());
+    } else clearCard();
+  });
+
   async function save(again) {
     error.hidden = true;
     const s = own.get(), a = alt.get();
-    const { errors, row } = M.validateCard({ set_name: setName.value, set_code: setCode.value, number: numberText(),
+    if (!picked) {
+      error.textContent = 'Scegli la carta dall\'elenco.';
+      error.hidden = false;
+      return;
+    }
+    const { errors, row } = M.validateCard({ set_name: setName.value, set_code: chosenCode ?? '', number: numberText(),
       card_name: name.value, language: language.value, condition, tcgdex_set: s?.id,
       alt_set: a?.id, alt_set_name: a ? (a.name ?? a.id) : '', alt_number: altNumber.value }, { needDex: true });
     // codice come stampato (SV2a), non tutto maiuscolo
-    if (chosenCode && s && row.set_code === chosenCode.toUpperCase()) row.set_code = chosenCode;
+    if (chosenCode && row.set_code === chosenCode.toUpperCase()) row.set_code = chosenCode;
+    row.photo_url = photoUrl || null;
+    row.photo_choice = choice || null;
     if (errors.length) {
       error.textContent = errors.join(' ');
       error.hidden = false;
+      if (!name.value.trim() || !setName.value.trim()) more.open = true;
       return;
     }
     try {
@@ -487,37 +638,56 @@ function openCard(card) {
     remember('condizioni', row.condition);
     drawRaw();
     if (again) {
-      number.value = '';
+      picked = null;
+      cardInput.value = '';
+      cardHint.textContent = '';
       name.value = '';
       autoName = null;
+      altAuto = true;
+      altNote = '';
+      alt.clear();
       altNumber.value = '';
-      numHint.textContent = '';
       altHint.textContent = '';
-      say(`${row.card_name} aggiunta. Scrivi la prossima carta.`);
-      number.focus();
+      altResults.replaceChildren();
+      photoUrl = '';
+      urlInput.value = '';
+      choice = '';
+      more.open = false;
+      refreshPreview();
+      say(`${row.card_name} aggiunta. Scegli la prossima carta.`);
+      cardInput.focus();
     } else {
       dlg.close();
       say(card ? `${row.card_name}: modifiche salvate.` : `${row.card_name} aggiunta.`);
     }
   }
 
-  const form = h('form', { method: 'dialog', novalidate: true },
-    h('h2', null, card ? 'Modifica carta' : 'Aggiungi carta'),
-    h('div', { class: 'tcg-form' },
-      field('tcg-lang', 'Lingua', language),
-      h('div', { class: 'field' }, h('span', { class: 'label' }, 'Condizioni'), condBox),
-      field('tcg-code', 'Codice espansione', setCode, codeHint),
-      field('tcg-num', 'Numero', number, numHint),
-      h('div', { class: 'field wide' }, h('label', { for: 'tcg-dex' }, 'Espansione (oppure cercala nell\'elenco di TCGdex)'), own.el),
-      field('tcg-set', 'Nome dell\'espansione', setName, setHint),
-      field('tcg-name', 'Nome carta', name)),
+  const more = h('details', { class: 'tcg-more' },
+    h('summary', null, 'Non è lei? Scegli un\'altra immagine'),
+    choicesBox,
     h('fieldset', { class: 'tcg-alt' },
-      h('legend', null, 'Altra versione (facoltativa)'),
+      h('legend', null, 'Altra versione'),
       h('div', { class: 'tcg-form' },
         h('div', { class: 'field wide' }, h('label', { for: 'tcg-alt' }, 'Espansione'), alt.el),
         field('tcg-alt-num', 'Numero', altNumber, altHint),
         h('div', { class: 'field tcg-alt-search' }, altSearchBtn)),
       altResults),
+    h('div', { class: 'tcg-form' },
+      h('div', { class: 'field wide' }, h('label', { for: 'tcg-url' }, 'Indirizzo della foto (se non c\'è altrove)'),
+        h('div', { class: 'tcg-url' }, urlInput, h('button', { type: 'button', class: 'quiet', onclick: useUrl }, 'Usa')), urlHint),
+      field('tcg-name', 'Nome della carta (in inglese)', name),
+      field('tcg-set', 'Nome dell\'espansione (in inglese)', setName, setHint)));
+  const form = h('form', { method: 'dialog', novalidate: true },
+    h('h2', null, card ? 'Modifica carta' : 'Aggiungi carta'),
+    h('div', { class: 'tcg-add' },
+      h('div', { class: 'tcg-add-fields' },
+        field('tcg-lang', 'Lingua', language),
+        h('div', { class: 'field' }, h('label', { for: 'tcg-dex' }, 'Espansione'), own.el),
+        h('div', { class: 'field' }, h('label', { for: 'tcg-card' }, 'Carta'),
+          h('div', { class: 'tcg-set-pick' }, cardInput, cardList), cardHint),
+        h('div', { class: 'field' }, h('span', { class: 'label' }, 'Condizioni'), condBox)),
+      preview),
+    more,
     error,
     h('div', { class: 'actions' },
       h('button', { type: 'submit' }, 'Salva'),
@@ -529,8 +699,9 @@ function openCard(card) {
   dlg.addEventListener('close', () => dlg.remove());
   document.body.append(dlg);
   dlg.showModal();
-  (card ? name : own.get() ? number : setCode).focus();
-  if (card || own.get()) { lookupOwn(); lookupAlt(); }
+  refreshPreview();
+  if (card) lookupAlt();
+  (own.get() ? cardInput : own.input).focus();
 }
 
 // Ricerca per nome nelle espansioni occidentali (inglese, poi italiano), con le miniature: un clic sceglie
