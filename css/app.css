@@ -1137,16 +1137,16 @@ li.tcg-slot.status-delivering .slab-grip { color: var(--tcg-deliv-muted); }
 .label-graad { color: var(--graad-ink); padding-left: 2cqw;
                background: radial-gradient(circle at 1px 1px, var(--graad-dot) 1px, transparent 1.6px) 0 0 / 2.2cqw 2.2cqw,
                            linear-gradient(20deg, var(--graad-green) 0%, color-mix(in srgb, var(--graad-green) 35%, var(--graad-paper)) 28%, var(--graad-paper) 58%);
-               grid-template-columns: 15cqw auto minmax(0, 1fr) auto;
+               grid-template-columns: 16cqw auto minmax(0, 1fr) auto;
                grid-template-areas: "grade lang set logo" "grade num set logo" "desc name name cert"; }
 .label-graad .lb-cert { justify-self: center; color: var(--graad-muted); }
-.label-graad::before, .label-graad::after { content: ""; position: absolute; left: 2cqw; top: 50%; width: 15cqw; height: 17cqw; transform: translateY(-50%);
+.label-graad::before, .label-graad::after { content: ""; position: absolute; left: 2cqw; top: 50%; width: 16cqw; height: 19.5cqw; transform: translateY(-50%);
                                             clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
 .label-graad::before { background: var(--graad-ink); }
 .label-graad::after { background: var(--graad-paper); transform: translateY(-50%) scale(.86); }
 .label-graad .lb-grade, .label-graad .lb-desc { justify-self: center; text-align: center; z-index: 2; }
 .label-graad .lb-grade { align-self: end; font-size: max(11px, 7cqw); }
-.label-graad .lb-desc { align-self: start; font-size: max(5px, 1.9cqw); max-width: 11cqw; letter-spacing: 0; }
+.label-graad .lb-desc { align-self: start; font-size: max(5px, 1.9cqw); max-width: 12cqw; letter-spacing: 0; white-space: normal; line-height: 1.05; }
 .label-graad .lb-lang, .label-graad .lb-num { color: var(--graad-muted); font-size: max(6px, 3cqw); }
 .label-graad .lb-set { display: flex; flex-direction: column; text-transform: uppercase; }
 .label-graad .lb-set b { font-size: max(8px, 4.2cqw); }

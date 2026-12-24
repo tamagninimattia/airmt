@@ -358,9 +358,11 @@ test('TCG gradate: controlli di casa e voto al posto delle condizioni', () => {
 
 test('TCG gradate: dicitura del voto sull\'etichetta', () => {
   eq([gradeName('PSA', 10), gradeName('PSA', 8.5), gradeName('PSA', 1.5), gradeName('BGS', 10), gradeName('BGS', 9.5),
-    gradeName('GRAAD', 8.3), gradeName('AiGrading', 7), gradeName('PSA', null)],
+    gradeName('AiGrading', 8.3), gradeName('AiGrading', 7), gradeName('PSA', null)],
   ['GEM MT', 'NM-MT+', 'FR', 'PRISTINE', 'GEM MINT', 'NM-MT', 'NEAR MINT', '']);
   eq(['10', '9.5', '8.5', '4', '1'].map((g) => gradeName('Collect Aura', g)), ['Gem Mint', 'Mint+', 'Near Mint+', 'Average', 'Very Poor']);
+  eq(['10', '8.5', '7.5', '6', '6.5', '1'].map((g) => gradeName('GRAAD', g)), ['Gem Mint', 'Near Mint-Mint+', 'Near Mint+', 'Ex-Mt', 'Ex-Mt+', 'PR']);
+  eq([gradeName('GRAAD', 8.3), gradeName('PSA', 8.3)], ['Near Mint-Mint', 'NM-MT'], 'decimali non mezzi: il mezzo voto sotto');
 });
 
 test('TCG foto da indirizzo: bordo bianco attorno alla carta tolto, al massimo il 12% per lato', () => {

@@ -594,19 +594,25 @@ export function sortOrderChanges(ids, cards) {
   return ids.map((id, i) => ({ id, sort_order: i + 1 })).filter((r) => byId.get(r.id)?.sort_order !== r.sort_order);
 }
 
-// Dicitura del voto sull'etichetta: PSA e Collect Aura con la loro scala (mezzo voto = «+»), le altre case con quella di Beckett
+// Dicitura del voto sull'etichetta: PSA, Collect Aura e GRAAD con la loro scala (mezzo voto fuori tabella = «+»), le altre con quella di Beckett
 const PSA_NAMES = { 10: 'GEM MT', 9: 'MINT', 8: 'NM-MT', 7: 'NM', 6: 'EX-MT', 5: 'EX', 4: 'VG-EX', 3: 'VG', 2: 'GOOD', 1.5: 'FR', 1: 'PR' };
 // Collect Aura (scala data da Mattia; mezzi voti fuori tabella: il voto intero con «+»)
 const CA_NAMES = { 10: 'Gem Mint', 9.5: 'Mint+', 9: 'Mint', 8: 'Near Mint', 7: 'Excellent', 6: 'Very Good', 5: 'Good',
   4: 'Average', 3: 'Fair', 2: 'Poor', 1: 'Very Poor' };
+// GRAAD (scala data da Mattia; mezzi voti fuori tabella: il voto intero con «+»)
+const GRAAD_NAMES = { 10: 'Gem Mint', 9.5: 'Mint+', 9: 'Mint', 8.5: 'Near Mint-Mint+', 8: 'Near Mint-Mint', 7.5: 'Near Mint+',
+  7: 'Near Mint', 6: 'Ex-Mt', 5: 'Ex', 4: 'VG-Ex', 3: 'VG', 2: 'Good', 1: 'PR' };
 const BGS_NAMES = { 10: 'PRISTINE', 9.5: 'GEM MINT', 9: 'MINT', 8.5: 'NM-MT+', 8: 'NM-MT', 7.5: 'NEAR MINT+', 7: 'NEAR MINT',
   6.5: 'EX-NM+', 6: 'EX-NM', 5.5: 'EXCELLENT+', 5: 'EXCELLENT', 4.5: 'VG-EX+', 4: 'VG-EX', 3.5: 'VG+', 3: 'VG',
   2.5: 'GOOD+', 2: 'GOOD', 1.5: 'FAIR', 1: 'POOR' };
 export function gradeName(grader, grade) {
   const n = Number(grade);
   if (!Number.isFinite(n)) return '';
-  if (grader === 'PSA') return PSA_NAMES[n] ?? (PSA_NAMES[Math.floor(n)] ? PSA_NAMES[Math.floor(n)] + '+' : '');
-  if (grader === 'Collect Aura') return CA_NAMES[n] ?? (CA_NAMES[Math.floor(n)] ? CA_NAMES[Math.floor(n)] + '+' : '');
+  // voto in tabella; altrimenti il mezzo voto sotto (8,3 -> 8); un mezzo voto fuori tabella = il voto intero con «+»
+  const named = (t) => t[n] ?? t[Math.floor(n * 2) / 2] ?? (t[Math.floor(n)] ? t[Math.floor(n)] + '+' : '');
+  if (grader === 'PSA') return named(PSA_NAMES);
+  if (grader === 'Collect Aura') return named(CA_NAMES);
+  if (grader === 'GRAAD') return named(GRAAD_NAMES);
   // decimali diversi da ,5 (es. 8,3): la dicitura del voto intero sotto
   return BGS_NAMES[n] ?? BGS_NAMES[Math.floor(n * 2) / 2] ?? '';
 }
