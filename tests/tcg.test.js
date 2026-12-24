@@ -297,3 +297,41 @@ test('TCG ricerca delle espansioni: codice uguale per primo (M-P tra tante con �
   eq(rankSets(list, 'mega promo')[0].id, 'M-P');
   eq(rankSets([s('sv03', 'Obsidian Flames'), s('sv03.5', '151')], 'sv03.5')[0].id, 'sv03.5');
 });
+
+test('TCG foto nuove: l\'altra versione conta per lingua (arriva l\'inglese al posto della giapponese)', () => {
+  const seen = seenAfter({ own: false, alt: true }, null, 'ja');
+  eq(seen, 'alt:ja');
+  eq(newSources({ own: false, alt: true }, seen, 'ja'), [], 'stessa foto: niente avviso');
+  eq(newSources({ own: false, alt: true }, seen, 'en'), ['alt'], 'inglese al posto della giapponese');
+  eq(seenAfter({ own: true, alt: true }, seen, 'en'), 'own,alt:en,alt:ja');
+  eq(newSources({ own: false, alt: true }, 'alt:en,alt:ja', 'ja'), [], 'l\'inglese sparita per la rete: la giapponese era già vista');
+  eq(newSources({ own: false, alt: true }, 'alt', 'en'), [], '«alt» delle righe vecchie vale per tutte');
+});
+
+test('TCG versione giapponese di una carta occidentale: senza segno di regolamento non è un\'altra epoca', () => {
+  const p = (o) => cardSig({ category: 'Pokemon', illustrator: 'Saboteri', hp: 80, dexId: [4], attacks: [{ damage: 30 }], rarity: 'Promo', ...o });
+  const mep = p({ id: 'mep-038', localId: '038', name: 'Charmander', regulationMark: 'J' });
+  const mp = p({ id: 'M-P-102', localId: '102', name: 'ヒトカゲ' });
+  eq(pickWestern(mep, [mp]).sure, false, 'di base senza segno vale un\'altra epoca');
+  const r = pickWestern(mep, [mp], { looseReg: true });
+  eq([r.best.id, r.sure], ['M-P-102', true]);
+  // con una candidata dello stesso segno, quella viene prima
+  const j = p({ id: 'M2-010', localId: '010', name: 'ヒトカゲ', regulationMark: 'J' });
+  eq(pickWestern(mep, [mp, j], { looseReg: true }).best.id, 'M2-010');
+});
+
+test('TCG versione giapponese: nomi giapponesi diversi non sono la stessa carta (i tre fossili di 151)', () => {
+  const f = (o) => cardSig({ category: 'Trainer', trainerType: 'Item', illustrator: 'AYUMI ODASHIMA', rarity: 'Common', regulationMark: 'G', ...o });
+  const dome = f({ id: 'sv03.5-152', localId: '152', name: 'Antique Dome Fossil', effect: '60 HP' });
+  const list = [f({ id: 'SV2a-154', localId: '154', name: '古びたかいの化石', effect: 'HP60' }),
+                f({ id: 'SV2a-155', localId: '155', name: '古びたこうらの化石', effect: 'HP60' }),
+                f({ id: 'SV2a-156', localId: '156', name: '古びたひみつのコハク', effect: 'HP60' })];
+  const r = pickWestern(dome, list, { looseReg: true, affinity: 'SV2a' });
+  eq([r.sure, r.matches.length], [false, 3]);
+  // ristampe con lo stesso nome giapponese: sicura
+  const p = (o) => cardSig({ category: 'Pokemon', illustrator: '5ban Graphics', hp: 330, attacks: [{ damage: '180+' }], rarity: 'Double rare', regulationMark: 'G', ...o });
+  const obf = p({ id: 'sv03-125', localId: '125', name: 'Charizard ex', dexId: [6] });
+  const two = [p({ id: 'SV4a-115', localId: '115', name: 'リザードンex', dexId: [6] }), p({ id: 'SV3-066', localId: '066', name: 'リザードンex' })];
+  const g = pickWestern(obf, two, { looseReg: true, affinity: 'SV3' });
+  eq([g.best.id, g.sure], ['SV3-066', true]);
+});

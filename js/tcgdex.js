@@ -27,9 +27,9 @@ function store(key, data) {
 async function fetchRetry(url) {
   for (let i = 0; ; i++) {
     let res;
-    try { res = await fetch(url); } catch (e) { if (i >= 3) throw e; }
-    if (res && (res.ok || res.status === 404 || (res.status !== 429 && res.status < 500) || i >= 3)) return res;
-    await new Promise((r) => setTimeout(r, 800 * 2 ** i));
+    try { res = await fetch(url); } catch (e) { if (i >= 4) throw e; }
+    if (res && (res.ok || res.status === 404 || (res.status !== 429 && res.status < 500) || i >= 4)) return res;
+    await new Promise((r) => setTimeout(r, 1000 * 2 ** i));
   }
 }
 
@@ -125,17 +125,27 @@ export const speciesName = (dexId) => get(`/en/cards?dexId=eq:${encodeURICompone
 export const cardFull = (lang, id) => get(`/${lang}/cards/${encodeURIComponent(id)}`, `tcg.dex.cf3.${lang}.${id}`,
   (c) => (c ? M.cardSig(c) : null));
 
-// Carte inglesi con i filtri di TCGdex (illustratore, PS, Pokédex, tipo di allenatore): id, senza TCG Pocket
-const enCards = (query) => get(`/en/cards?${query}`, `tcg.dex.f.${query}`,
+// Carte di una lingua con i filtri di TCGdex (illustratore, PS, Pokédex, tipo di allenatore): id, senza TCG Pocket
+const dexCards = (lang, query) => get(`/${lang}/cards?${query}`, lang === 'en' ? `tcg.dex.f.${query}` : `tcg.dex.f.${lang}.${query}`,
   (list) => (Array.isArray(list) ? list.map((c) => c.id).filter((id) => !M.isPocket(id)) : []));
 
 /**
- * Versione occidentale della carta giapponese (coreana, cinese) jpId: { best, sure, matches } (pickWestern),
- * con best e matches = dati di cardSig. Candidate: carte inglesi dello stesso illustratore e segno di
- * regolamento con gli stessi PS e numero del Pokédex (Pokémon) o dello stesso tipo (allenatori, energie), al
- * più vicine per posizione nel set, al massimo 40. Se resta incerta (o le candidate sono troppe) si usa l'espansione occidentale gemella (westAffinity).
+ * L'altra versione di una carta (deciso con Mattia): per una giapponese (coreana, cinese) la carta inglese
+ * (findWestern), per un'occidentale la giapponese (findJapanese). { best, sure, matches } (pickWestern), con best
+ * e matches = dati di cardSig. Candidate: carte della lingua cercata (to) dello stesso illustratore e segno di
+ * regolamento con gli stessi PS e numero del Pokédex (Pokémon) o dello stesso tipo (allenatori, energie), le più
+ * vicine per posizione nel set, al massimo 40. Se resta incerta (o le candidate sono troppe) si usa l'espansione
+ * gemella (setAffinity). Sulle carte giapponesi di TCGdex il segno di regolamento spesso manca (M-P 102 sì, la
+ * MEP 038 ha la J): cercando una giapponese, una carta senza segno non è di un'altra epoca (looseReg).
  */
-export async function findWestern(lang, jpId, { useAffinity = true } = {}) {
+export const findWestern = (lang, id, o) => findVersion(lang, id, 'en', o);
+// Per le carte occidentali (en o it) i dati di gioco si leggono dalla carta inglese, se c'è
+export async function findJapanese(lang, id, o) {
+  const src = lang !== 'en' && (await cardFull('en', id).catch(() => null)) ? 'en' : lang;
+  return findVersion(src, id, 'ja', o);
+}
+
+async function findVersion(lang, jpId, to, { useAffinity = true } = {}) {
   const jp = await cardFull(lang, jpId);
   if (!jp?.illustrator) return { best: null, sure: false, matches: [] };
   const q = [`illustrator=${encodeURIComponent(jp.illustrator)}`];
@@ -147,19 +157,24 @@ export async function findWestern(lang, jpId, { useAffinity = true } = {}) {
     if (jp.trainerType) q.push(`trainerType=eq:${encodeURIComponent(jp.trainerType)}`);
   }
   // prima le carte della stessa epoca, poi (se non ce n'è nessuna) senza segno, poi senza Pokédex
-  const tries = [jp.reg ? [...q, `regulationMark=eq:${encodeURIComponent(jp.reg)}`] : null, q,
+  const tries = [jp.reg && to === 'en' ? [...q, `regulationMark=eq:${encodeURIComponent(jp.reg)}`] : null, q,
                  q.filter((x) => !x.startsWith('dexId='))].filter(Boolean);
   let ids = [];
   for (const t of tries) {
-    ids = await enCards(t.join('&'));
+    ids = await dexCards(to, t.join('&'));
     if (ids.length) break;
   }
-  const sets = await setList('en').catch(() => []);
+  // alle carte giapponesi di TCGdex a volte manca il Pokédex (SV3 066, Charizard ex): si cercano anche senza
+  if (to === 'ja' && q.some((x) => x.startsWith('dexId='))) {
+    const more = await dexCards(to, q.filter((x) => !x.startsWith('dexId=')).join('&')).catch(() => []);
+    ids = [...new Set([...ids, ...more])];
+  }
+  const sets = await setList(to).catch(() => []);
   const jpSet = M.setIdOf(jpId);
   const jpCards = await setCards(lang, jpSet).catch(() => null);
   const jpNum = /^\d+$/.test(jp.localId ?? '') ? Number(jp.localId) : null;
   const opts = { order: sets.map((s) => s.id), official: new Map(sets.map((s) => [s.id, s.cardCount?.official])),
-                 jpPos: jpNum != null && jpCards?.official ? jpNum / jpCards.official : null };
+                 jpPos: jpNum != null && jpCards?.official ? jpNum / jpCards.official : null, looseReg: to === 'ja' };
   // troppe candidate: si guardano le 40 più vicine per posizione nel set (normale, full art, oro)
   const many = ids.length > 40;
   if (many && opts.jpPos != null) {
@@ -170,10 +185,16 @@ export async function findWestern(lang, jpId, { useAffinity = true } = {}) {
     };
     ids = [...ids].sort((a, b) => near(a) - near(b));
   }
-  const cands = (await Promise.all(ids.slice(0, 40).map((id) => cardFull('en', id).catch(() => null)))).filter(Boolean);
+  // 8 alla volta: tante richieste insieme fanno rifiutare TCGdex
+  const cands = [];
+  const top = ids.slice(0, 40);
+  for (let i = 0; i < top.length; i += 8) {
+    cands.push(...(await Promise.all(top.slice(i, i + 8).map((id) => cardFull(to, id).catch(() => null)))).filter(Boolean));
+  }
   let r = M.pickWestern(jp, cands, opts);
-  if ((many || (!r.sure && r.matches.length > 1)) && useAffinity) {
-    const affinity = await westAffinity(lang, jpSet).catch(() => null);
+  // più candidate, anche ristampe con lo stesso nome (OBF 125 = SV3 066, ristampata in SV4a): vale la gemella
+  if ((many || r.matches.length > 1) && useAffinity) {
+    const affinity = await setAffinity(lang, jpSet, to).catch(() => null);
     if (affinity) r = M.pickWestern(jp, cands, { ...opts, affinity });
     // con l'elenco tagliato è sicura solo nell'espansione gemella
     if (many) r = { ...r, sure: r.sure && Boolean(affinity) && M.setIdOf(r.best.id) === affinity };
@@ -182,22 +203,22 @@ export async function findWestern(lang, jpId, { useAffinity = true } = {}) {
 }
 
 /**
- * Espansione occidentale gemella di un'espansione giapponese: quella dove vanno i primi Pokémon del set
- * abbinati con certezza (SV2a -> sv03.5). Resta nel browser come le altre copie; null se non si trova.
+ * Espansione gemella nell'altra lingua (to): quella dove vanno i primi Pokémon del set abbinati con certezza
+ * (SV2a -> sv03.5 e viceversa). Resta nel browser come le altre copie; null se non si trova.
  */
 const affinityRuns = new Map();
-export function westAffinity(lang, jpSet) {
-  const key = `tcg.dex.aff.${lang}.${jpSet}`;
+export function setAffinity(lang, jpSet, to = 'en') {
+  const key = to === 'en' ? `tcg.dex.aff.${lang}.${jpSet}` : `tcg.dex.aff.${lang}.${jpSet}.${to}`;
   const hit = cached(key);
   if (hit) return Promise.resolve(hit);
-  if (!affinityRuns.has(key)) affinityRuns.set(key, computeAffinity(lang, jpSet, key));
+  if (!affinityRuns.has(key)) affinityRuns.set(key, computeAffinity(lang, jpSet, to, key));
   return affinityRuns.get(key);
 }
-async function computeAffinity(lang, jpSet, key) {
+async function computeAffinity(lang, jpSet, to, key) {
   const set = await setCards(lang, jpSet).catch(() => null);
   const count = new Map();
   for (const [localId] of (set?.cards ?? []).slice(0, 6)) {
-    const r = await findWestern(lang, `${jpSet}-${localId}`, { useAffinity: false }).catch(() => null);
+    const r = await findVersion(lang, `${jpSet}-${localId}`, to, { useAffinity: false }).catch(() => null);
     if (r?.sure && r.best.category === 'Pokemon') {
       const id = M.setIdOf(r.best.id);
       count.set(id, (count.get(id) ?? 0) + 1);

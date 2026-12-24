@@ -344,10 +344,11 @@ function openCard(card) {
       if (mine !== ownRun) return;
       numHint.textContent = `Su TCGdex: ${en?.name ?? x.name}, n. ${x.localId}${photo}.`;
       fillName(en?.name ?? x.name);
+      if (altAuto) findAlt(x);
       return;
     }
     numHint.textContent = `Su TCGdex: ${x.name}, n. ${x.localId}${photo}.`;
-    if (altAuto) findWest(x);
+    if (altAuto) findAlt(x);
     if (altReady()) return;   // il nome viene dall'altra versione
     const dex = await D.cardDex(lang, x.id).catch(() => null);
     const species = dex?.dexId ? await D.speciesName(dex.dexId).catch(() => null) : null;
@@ -358,25 +359,28 @@ function openCard(card) {
       fillName(w);
     } else numHint.textContent += ' Nome inglese non trovato (allenatore o energia): scrivilo o indica l\'altra versione.';
   }
-  // versione occidentale dai dati di gioco (findWestern): sicura si compila, incerta si sceglie tra le possibili
+  // altra versione dai dati di gioco (deciso con Mattia): per le asiatiche l'occidentale (findWestern), per le
+  // occidentali la giapponese (findJapanese); sicura si compila, incerta si sceglie tra le possibili
   let westRun = 0;
-  async function findWest(x) {
+  async function findAlt(x) {
     const mine = ++westRun;
+    const asian = M.isAsian(language.value), lang = M.dexLang(language.value);
+    const what = asian ? 'versione occidentale' : 'versione giapponese';
     alt.clear();
     altNumber.value = '';
     altNote = '';
     altResults.replaceChildren();
-    altHint.textContent = 'Cerco la versione occidentale…';
-    const r = await D.findWestern(M.dexLang(language.value), x.id).catch(() => null);
+    altHint.textContent = `Cerco la ${what}…`;
+    const r = await (asian ? D.findWestern(lang, x.id) : D.findJapanese(lang, x.id)).catch(() => null);
     if (mine !== westRun || !altAuto) return;
-    if (!r?.matches.length) { altHint.textContent = 'Versione occidentale non trovata in automatico: indicala a mano o cerca per nome.'; return; }
+    if (!r?.matches.length) { altHint.textContent = `${what[0].toUpperCase() + what.slice(1)} non trovata in automatico: indicala a mano${asian ? ' o cerca per nome' : ''}.`; return; }
     if (r.sure) { await setAltFrom(r.best, 'Trovata in automatico.'); return; }
     altHint.textContent = `${r.matches.length} versioni possibili: scegli quella giusta.`;
     showWestChoices(r.matches);
   }
   async function setAltFrom(e, note) {
     const sid = M.setIdOf(e.id);
-    const set = (await familySets('int').catch(() => [])).find((s) => s.id === sid) ?? { id: sid, name: sid, names: [sid] };
+    const set = (await familySets(altFam()).catch(() => [])).find((s) => s.id === sid) ?? { id: sid, name: sid, names: [sid] };
     altNote = note;
     altNumber.value = e.localId;
     autoPicking = true;
@@ -385,7 +389,7 @@ function openCard(card) {
     altResults.replaceChildren();
   }
   async function showWestChoices(list) {
-    const names = new Map((await familySets('int').catch(() => [])).map((s) => [s.id, s.name]));
+    const names = new Map((await familySets(altFam()).catch(() => [])).map((s) => [s.id, s.name]));
     altResults.replaceChildren(h('ul', { class: 'tcg-cards' }, list.slice(0, 24).map((e) => {
       const sname = names.get(M.setIdOf(e.id)) ?? M.setIdOf(e.id);
       return h('li', null, h('button', { type: 'button', title: `${e.name} · ${sname} · ${e.localId}`,
@@ -672,17 +676,21 @@ async function linkImported(items, progress = () => {}) {
       const a = await once(`a|${af}|${r.alt_set_name}`, () => resolveSet(r.alt_set_name, r.alt_set_name, af, null));
       if (a) { r.alt_set = a.id; r.alt_set_name = englishSetName(a, af) ?? r.alt_set_name; }
     }
-    // carta asiatica senza altra versione nel file: versione occidentale trovata dai dati di gioco (findWestern)
+    // senza altra versione nel file: trovata dai dati di gioco (deciso con Mattia), per le carte asiatiche
+    // l'occidentale (findWestern), per le occidentali la giapponese (findJapanese)
     let westWarn = '';
-    if (s && !r.alt_set_name && M.isAsian(r.language)) {
-      const jp = await D.cardIn(M.dexLang(r.language), s.id, r.card_number).catch(() => null);
-      const w = jp ? await once(`w|${jp.id}`, () => D.findWestern(M.dexLang(r.language), jp.id).catch(() => null)) : null;
+    if (s && !r.alt_set_name) {
+      const asian = M.isAsian(r.language), lang = M.dexLang(r.language);
+      const card = await D.cardIn(lang, s.id, r.card_number).catch(() => null)
+        ?? (asian ? null : await D.cardIn('en', s.id, r.card_number).catch(() => null));
+      const w = card ? await once(`w|${card.id}|${asian}`, () => (asian ? D.findWestern(lang, card.id) : D.findJapanese(lang, card.id)).catch(() => null)) : null;
+      const what = asian ? 'occidentale' : 'giapponese';
       if (w?.sure) {
         r.alt_set = M.setIdOf(w.best.id);
         r.alt_number = w.best.localId;
-        r.alt_set_name = (await familySets('int').catch(() => [])).find((x) => x.id === r.alt_set)?.name ?? r.alt_set;
-      } else if (jp) {
-        westWarn = w?.matches.length ? `${w.matches.length} versioni occidentali possibili: sceglila dalla carta` : 'versione occidentale non trovata in automatico';
+        r.alt_set_name = (await familySets(M.altFamily(r.language)).catch(() => [])).find((x) => x.id === r.alt_set)?.name ?? r.alt_set;
+      } else if (card) {
+        westWarn = w?.matches.length ? `${w.matches.length} versioni ${asian ? 'occidentali' : 'giapponesi'} possibili: sceglila dalla carta` : `versione ${what} non trovata in automatico`;
       }
     }
     if (!r.card_name && r.tcgdex_set) {
@@ -932,8 +940,8 @@ async function loadPhotos() {
       try { res = await resolvePhotos(c); } catch { res = { own: { error: true }, alt: { error: true }, url: { missing: 'none' }, avail: {}, error: true }; }
       R.photos.set(c.id, res);
       if (!res.error) {
-        const news = M.newSources(res.avail, c.photo_seen);
-        if (c.photo_seen == null) queueSeen(c, M.seenAfter(res.avail, null));
+        const news = M.newSources(res.avail, c.photo_seen, res.alt.lang);
+        if (c.photo_seen == null) queueSeen(c, M.seenAfter(res.avail, null, res.alt.lang));
         else if (news.length) R.news.set(c.id, news);
       }
       paintThumb(c.id);
@@ -964,7 +972,7 @@ function drawNews() {
 function markSeen(c) {
   const p = R.photos.get(c.id);
   R.news.delete(c.id);
-  if (p && !p.loading) queueSeen(c, M.seenAfter(p.avail, c.photo_seen));
+  if (p && !p.loading) queueSeen(c, M.seenAfter(p.avail, c.photo_seen, p.alt?.lang));
   paintThumb(c.id);
 }
 

@@ -380,20 +380,28 @@ export function shownSource(avail, choice) {
   return PHOTO_SOURCES.find((s) => avail[s]) ?? null;
 }
 
-// Foto già viste, salvate come testo «own,alt»; null = mai controllate
-export const parseSeen = (text) => (text == null ? null : new Set(String(text).split(',').filter((s) => PHOTO_SOURCES.includes(s))));
-// Foto comparse dopo l'ultimo controllo (solo lingua della carta e altra versione: l'indirizzo lo scrive Mattia)
-export function newSources(avail, seenText) {
+// Foto già viste, salvate come testo «own,alt:en» (l'altra versione con la lingua della foto: ja, en, it);
+// null = mai controllate. «alt» senza lingua (righe vecchie) vale per qualsiasi altra versione.
+export const parseSeen = (text) => (text == null ? null
+  : new Set(String(text).split(',').filter((s) => PHOTO_SOURCES.includes(s) || /^alt:[a-z-]+$/.test(s))));
+// Segni delle foto disponibili: own e alt:<lingua> (altLang = lingua della foto dell'altra versione)
+const seenKeys = (avail, altLang) => [avail.own ? 'own' : null, avail.alt ? (altLang ? `alt:${altLang}` : 'alt') : null].filter(Boolean);
+/**
+ * Foto comparse dopo l'ultimo controllo (solo lingua della carta e altra versione: l'indirizzo lo scrive Mattia).
+ * L'altra versione conta per lingua (deciso con Mattia): se al posto della giapponese arriva l'inglese è nuova.
+ */
+export function newSources(avail, seenText, altLang = null) {
   const seen = parseSeen(seenText);
   if (!seen) return [];
-  return ['own', 'alt'].filter((s) => avail[s] && !seen.has(s));
+  return seenKeys(avail, altLang).filter((k) => !seen.has(k) && !(k.startsWith('alt') && seen.has('alt')))
+    .map((k) => (k === 'own' ? 'own' : 'alt'));
 }
 // Testo da salvare dopo il controllo: le foto viste prima più quelle disponibili ora (una foto che sparisce
 // per un problema di rete non torna «nuova»)
-export function seenAfter(avail, seenText) {
+export function seenAfter(avail, seenText, altLang = null) {
   const seen = parseSeen(seenText) ?? new Set();
-  for (const s of ['own', 'alt']) if (avail[s]) seen.add(s);
-  return ['own', 'alt'].filter((s) => seen.has(s)).join(',');
+  for (const k of seenKeys(avail, altLang)) seen.add(k);
+  return [...seen].sort((a, b) => (a === 'own' ? -1 : b === 'own' ? 1 : a.localeCompare(b))).join(',');
 }
 
 // Indirizzo della foto scritto a mano: solo http o https
@@ -517,12 +525,14 @@ export function sameCard(jp, e) {
  * oro; jpPos della carta giapponese, official: id dell'espansione -> carte), poi la prima uscita (order).
  * sure: una sola carta possibile, o tutte quelle con la stessa rarità (o, nell'espansione gemella, tutte)
  * hanno lo stesso nome (ristampe della stessa carta); senza carte della stessa epoca mai sicura.
+ * Vale anche al contrario (carta occidentale, candidate giapponesi): looseReg = una candidata senza segno di
+ * regolamento conta come della stessa epoca (su TCGdex alle giapponesi spesso manca).
  */
-export function pickWestern(jp, cands, { order = [], official = new Map(), jpPos = null, affinity = null } = {}) {
+export function pickWestern(jp, cands, { order = [], official = new Map(), jpPos = null, affinity = null, looseReg = false } = {}) {
   const pos = new Map(order.map((id, i) => [id, i]));
   const at = (e) => pos.get(setIdOf(e.id)) ?? Infinity;
   let matches = (cands ?? []).filter((e) => !isPocket(e.id) && sameCard(jp, e));
-  const sameReg = matches.filter((e) => jp.reg && e.reg === jp.reg);
+  const sameReg = matches.filter((e) => jp.reg && (e.reg === jp.reg || (looseReg && !e.reg)));
   const otherEra = Boolean(jp.reg) && !sameReg.length;
   if (sameReg.length) matches = sameReg;
   if (jp.category !== 'Pokemon') {
@@ -537,9 +547,12 @@ export function pickWestern(jp, cands, { order = [], official = new Map(), jpPos
   const dist = (e) => (jpPos != null && rel(e) != null ? Math.abs(rel(e) - jpPos) : 9);
   const inAff = (e) => (affinity && setIdOf(e.id) === affinity ? 0 : 1);
   const rar = (e) => (e.rarity === jp.rarity ? 0 : 1);
-  matches.sort((a, b) => (rar(a) - rar(b)) || (inAff(a) - inAff(b)) || (dist(a) - dist(b)) || (at(a) - at(b) || 0) || natural(a.id, b.id));
+  const regOf = (e) => (jp.reg && e.reg === jp.reg ? 0 : 1);
+  matches.sort((a, b) => (rar(a) - rar(b)) || (regOf(a) - regOf(b)) || (inAff(a) - inAff(b)) || (dist(a) - dist(b)) || (at(a) - at(b) || 0) || natural(a.id, b.id));
   if (!matches.length) return { best: null, sure: false, matches };
-  const oneName = (list) => list.length > 0 && new Set(list.map((e) => nameKey(e.name))).size === 1;
+  // i nomi giapponesi non hanno lettere latine: senza, vale il nome così com'è (NFKC)
+  const nk = (n) => nameKey(n) || String(n ?? '').normalize('NFKC').replace(/\s+/g, '');
+  const oneName = (list) => list.length > 0 && new Set(list.map((e) => nk(e.name))).size === 1;
   const same = matches.filter((e) => e.rarity === jp.rarity);
   const sure = !otherEra && (matches.length === 1 || oneName(same.length ? same : matches)
     || (Boolean(affinity) && oneName(matches.filter((e) => inAff(e) === 0))));
