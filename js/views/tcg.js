@@ -56,15 +56,24 @@ function drawRaw() {
   const search = h('input', { type: 'search', class: 'tcg-search', placeholder: 'Cerca: espansione, numero, nome, lingua, condizioni',
                               'aria-label': 'Cerca tra le carte', value: R.query, autocomplete: 'off' });
   const list = h('div', { class: 'tcg-list' });
-  search.addEventListener('input', () => { R.query = search.value; fillList(list); });
+  // cercando in fondo all'elenco si torna all'inizio dei risultati, sotto la barra fissa
+  search.addEventListener('input', () => {
+    R.query = search.value;
+    fillList(list);
+    const bar = search.closest('.tcg-tools'), gap = list.getBoundingClientRect().top - (bar?.getBoundingClientRect().bottom ?? 0);
+    if (gap < 0) window.scrollBy(0, gap);
+  });
   R.newsBox = h('div', { class: 'alert-box tcg-news', hidden: true, role: 'status' });
   R.root.replaceChildren(h('div', { class: 'tcg' },
     h('div', { class: 'tcg-head' },
       h('h1', null, TCG_TABS.raw),
-      h('span', { class: 'muted tcg-count' }, R.cards.length === 1 ? '1 carta' : `${R.cards.length} carte`),
-      h('button', { type: 'button', class: 'push', onclick: () => openCard(null) }, 'Aggiungi carta')),
+      h('span', { class: 'muted tcg-count' }, R.cards.length === 1 ? '1 carta' : `${R.cards.length} carte`)),
     h('div', { class: 'tcg-body' },
-      h('div', { class: 'tcg-main' }, R.newsBox, R.cards.length ? search : '', list),
+      h('div', { class: 'tcg-main' }, R.newsBox,
+        // ricerca e «Aggiungi carta» fissi in alto mentre si scorre l'elenco (deciso con Mattia)
+        h('div', { class: 'tcg-tools' }, R.cards.length ? search : '',
+          h('button', { type: 'button', onclick: () => openCard(null) }, 'Aggiungi carta')),
+        list),
       R.cards.length ? setsPanel(list) : '')));
   fillList(list);
   drawNews();

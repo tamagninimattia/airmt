@@ -896,7 +896,11 @@ body:not(.in-tcg) [data-app="tcg"]:not(.app-switch a) { display: none !important
 .tcg-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: .5rem 1rem; margin-bottom: .75rem; }
 .tcg-head h1 { margin: 0; }
 .tcg-head .push { margin-left: auto; }
-.tcg-search { max-width: 40rem; margin-bottom: .75rem; }
+/* ricerca e «Aggiungi carta» fissi in alto mentre si scorre (deciso con Mattia) */
+.tcg-tools { position: sticky; top: 0; z-index: 5; display: flex; gap: .6rem; align-items: center; background: var(--paper);
+             padding: calc(.6rem + env(safe-area-inset-top)) 0 .6rem; margin: -.6rem 0 .15rem; }
+.tcg-tools .tcg-search { flex: 1 1 auto; min-width: 0; max-width: 40rem; margin: 0; }
+.tcg-tools button { flex: none; }
 .icon-btn { all: unset; cursor: pointer; padding: .15rem .4rem; border-radius: 5px; color: var(--muted); }
 .icon-btn:hover { color: var(--ink); background: var(--surface-muted); }
 .icon-btn:focus-visible { outline: 3px solid var(--focus); }
@@ -917,10 +921,6 @@ body:not(.in-tcg) [data-app="tcg"]:not(.app-switch a) { display: none !important
 .cond-pick button.cond.on { opacity: 1; box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--ink); }
 .cond-pick button.cond:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 .tcg { min-width: 0; }
-@media (max-width: 40rem) {
-  .tcg-head button { flex: 1; }
-  .tcg-head .push { margin-left: 0; }
-}
 /* TCG: elenco a raccoglitore (deciso con Mattia): gruppi per espansione e lingua, slot con la foto grande */
 .tcg-group + .tcg-group { margin-top: .9rem; }
 .tcg-group-head { all: unset; box-sizing: border-box; display: flex; align-items: baseline; gap: .55rem; width: 100%; cursor: pointer;
