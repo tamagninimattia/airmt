@@ -27,7 +27,6 @@ export async function fillNav(currentId = null) {
   if (!box) return;
   let sets = [];
   try { sets = sortSets(await rows(sb.from('tcg_mastersets').select('id, name, language, sort_order'))); } catch { sets = []; }
-  box.hidden = !sets.length;
   box.replaceChildren(...sets.map((s) => h('a', { href: '#/tcg/mastersets/' + s.id, 'data-route': 'tcg/mastersets/' + s.id,
     'aria-current': s.id === currentId ? 'page' : null }, `${s.name} `, h('span', { class: 'muted' }, s.language))));
   if (currentId) document.querySelector('#nav a[data-route="tcg/mastersets"]')?.removeAttribute('aria-current');

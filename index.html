@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=202612242300">
+<link rel="stylesheet" href="css/app.css?v=202612242330">
 <link rel="manifest" href="manifest.webmanifest?v=5">
 <link rel="icon" href="icons/favicon-32.png?v=3" type="image/png" sizes="32x32">
 <link rel="icon" href="icons/favicon-16.png?v=3" type="image/png" sizes="16x16">
@@ -40,9 +40,13 @@
     <a href="#/interessi" data-route="interessi" data-app="airtm"><svg class="ico" aria-hidden="true"><use href="#i-interessi"/></svg>Interessi</a>
     <a href="#/tcg/raw" data-route="tcg/raw" data-app="tcg"><svg class="ico" aria-hidden="true"><use href="#i-carta"/></svg>Carte singole Raw</a>
     <a href="#/tcg/gradate" data-route="tcg/gradate" data-app="tcg"><svg class="ico" aria-hidden="true"><use href="#i-gradata"/></svg>Carte singole gradate</a>
+    <!-- Mastersets: gruppo che si apre con un clic, come le Impostazioni (deciso con Mattia); le sotto-voci dei masterset le scrive js/views/tcg-master.js -->
+    <button type="button" class="nav-group" id="nav-masters" data-app="tcg" aria-expanded="false" aria-controls="nav-master-sub"><svg class="ico" aria-hidden="true"><use href="#i-masterset"/></svg>Mastersets<span class="chev" aria-hidden="true">▸</span></button>
+    <div class="nav-sub" id="nav-master-sub" data-app="tcg" role="group" aria-labelledby="nav-masters" hidden>
+      <a href="#/tcg/mastersets" data-route="tcg/mastersets">Tutti i masterset</a>
+      <div id="nav-master" class="nav-master"></div>
+    </div>
     <a href="#/tcg/sealed" data-route="tcg/sealed" data-app="tcg"><svg class="ico" aria-hidden="true"><use href="#i-sealed"/></svg>Prodotti sealed</a>
-    <a href="#/tcg/mastersets" data-route="tcg/mastersets" data-app="tcg"><svg class="ico" aria-hidden="true"><use href="#i-masterset"/></svg>Mastersets</a>
-    <div class="nav-sub" id="nav-master" data-app="tcg" role="group" aria-label="Masterset" hidden></div>
     <button type="button" class="nav-group" id="nav-settings" data-app="airtm" aria-expanded="false" aria-controls="nav-sub"><svg class="ico" aria-hidden="true"><use href="#i-impostazioni"/></svg>Impostazioni<span class="chev" aria-hidden="true">▸</span></button>
     <div class="nav-sub" id="nav-sub" data-app="airtm" role="group" aria-labelledby="nav-settings" hidden>
       <a href="#/chiusure" data-route="chiusure"><svg class="ico" aria-hidden="true"><use href="#i-chiusure"/></svg>Chiusure</a>
@@ -137,6 +141,6 @@
   };
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script type="module" src="js/app.js?v=202612242300"></script>
+<script type="module" src="js/app.js?v=202612242330"></script>
 </body>
 </html>

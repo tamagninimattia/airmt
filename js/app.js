@@ -72,6 +72,11 @@ function setSettingsNav(open) {
   $('nav-settings')?.setAttribute('aria-expanded', String(open));
   if ($('nav-sub')) $('nav-sub').hidden = !open;
 }
+// Menu laterale di TCG: i masterset si vedono solo con il gruppo «Mastersets» aperto (deciso con Mattia, come le Impostazioni)
+function setMastersNav(open) {
+  $('nav-masters')?.setAttribute('aria-expanded', String(open));
+  if ($('nav-master-sub')) $('nav-master-sub').hidden = !open;
+}
 
 async function route() {
   clearMsg();
@@ -112,6 +117,7 @@ async function route() {
     }
     // nelle pagine delle Impostazioni il gruppo del menu laterale è aperto, altrove chiuso
     setSettingsNav(SETTINGS_ROUTES.includes(name));
+    setMastersNav(name === 'tcg' && params[0] === 'mastersets');
     // telefono: l'icona Impostazioni della barra si accende nelle sue sotto-schede
     if (SETTINGS_ROUTES.includes(name)) $('fab-settings')?.setAttribute('aria-current', 'page');
     else $('fab-settings')?.removeAttribute('aria-current');
@@ -144,6 +150,7 @@ if (!configured) {
   syncLogoVideo = setupLogoVideo();
   $('menu-fab')?.addEventListener('click', () => setMenu(!document.body.classList.contains('fab-open')));
   $('nav-settings')?.addEventListener('click', () => setSettingsNav($('nav-settings').getAttribute('aria-expanded') !== 'true'));
+  $('nav-masters')?.addEventListener('click', () => setMastersNav($('nav-masters').getAttribute('aria-expanded') !== 'true'));
   $('fab-settings')?.addEventListener('click', () => setSettings(!document.body.classList.contains('fab-settings-open')));
   // un tocco fuori dal menu lo chiude; scegliendo una voce si chiude da solo
   document.addEventListener('click', (ev) => {

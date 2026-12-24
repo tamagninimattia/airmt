@@ -1215,8 +1215,9 @@ li.slab-empty { grid-column: 1 / -1; padding: 1.2rem; text-align: center; color:
                 border-radius: var(--radius); }
 
 /* TCG: masterset (deciso con Mattia): elenco con il completamento, slot piccoli, selezione di più carte */
-#nav .nav-sub#nav-master a { font-size: .9rem; }
-#nav .nav-sub#nav-master a .muted { font-size: .78rem; }
+.nav-master { display: flex; flex-direction: column; gap: .1rem; }
+#nav .nav-master a { font-size: .9rem; }
+#nav .nav-master a .muted { font-size: .78rem; }
 ul.ms-list { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: .8rem; }
 a.ms-card { display: flex; flex-direction: column; gap: .35rem; padding: .9rem 1rem; border-radius: var(--radius); background: var(--card);
             border: 1px solid var(--line); color: var(--ink); text-decoration: none; }
