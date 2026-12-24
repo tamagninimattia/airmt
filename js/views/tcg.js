@@ -262,10 +262,13 @@ function gridSortable(ul, onDone) {
     e.preventDefault();
     const li = grip.closest('li');
     const before = ids().join();
+    const pointer = e.pointerId;
     li.classList.add('dragging');
     document.body.classList.add('sorting');
-    grip.setPointerCapture(e.pointerId);
+    // eventi su tutta la pagina: spostando la carta il browser smette di mandarli alla maniglia (e il rilascio
+    // non arriverebbe, così l'ordine non si salvava)
     const move = (ev) => {
+      if (ev.pointerId !== pointer) return;
       if (ev.clientY < 70) window.scrollBy(0, -14);
       else if (ev.clientY > window.innerHeight - 70) window.scrollBy(0, 14);
       const over = [...ul.children].find((x) => {
@@ -278,17 +281,18 @@ function gridSortable(ul, onDone) {
       const kids = [...ul.children];
       ul.insertBefore(li, kids.indexOf(li) < kids.indexOf(over) ? over.nextSibling : over);
     };
-    const up = () => {
-      grip.removeEventListener('pointermove', move);
-      grip.removeEventListener('pointerup', up);
-      grip.removeEventListener('pointercancel', up);
+    const up = (ev) => {
+      if (ev.pointerId !== pointer) return;
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', up);
+      document.removeEventListener('pointercancel', up);
       li.classList.remove('dragging');
       document.body.classList.remove('sorting');
       if (ids().join() !== before) onDone(ids());
     };
-    grip.addEventListener('pointermove', move);
-    grip.addEventListener('pointerup', up);
-    grip.addEventListener('pointercancel', up);
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', up);
+    document.addEventListener('pointercancel', up);
   });
   ul.addEventListener('keydown', (e) => {
     const grip = e.target.closest('.slab-grip');
