@@ -400,11 +400,17 @@ function openCard(card) {
     const names = new Map((await familySets(altFam()).catch(() => [])).map((s) => [s.id, s.name]));
     altResults.replaceChildren(h('ul', { class: 'tcg-cards' }, list.slice(0, 24).map((e) => {
       const sname = names.get(M.setIdOf(e.id)) ?? M.setIdOf(e.id);
+      const none = () => h('span', { class: 'tcg-card-none' }, '?');
+      // pokemontcg.io ha solo carte inglesi: per una giapponese senza foto il suo indirizzo darebbe un'altra
+      // carta (neo3 23 è Skarmory, non lo Shining Gyarados giapponese neo3 023)
+      const src = e.image ? M.dexImage(e.image, 'low') : altFam() === 'int' ? M.ptcgImage(e.id) : null;
       return h('li', null, h('button', { type: 'button', title: `${e.name} · ${sname} · ${e.localId}`,
                                           onclick: () => { altAuto = false; setAltFrom(e, 'Scelta tra le possibili.'); } },
-        h('img', { src: e.image ? M.dexImage(e.image, 'low') : M.ptcgImage(e.id), alt: '', loading: 'lazy', decoding: 'async',
-                   onerror: (ev) => ev.target.replaceWith(h('span', { class: 'tcg-card-none' }, '?')) }),
-        h('span', { class: 'tcg-card-cap' }, h('strong', null, e.localId), ' ', sname, e.rarity ? ` · ${e.rarity}` : '')));
+        src ? h('img', { src, alt: '', loading: 'lazy', decoding: 'async',
+                         onerror: (ev) => ev.target.replaceWith(none()),
+                         onload: (ev) => { if (M.isPlaceholder(ev.target)) ev.target.replaceWith(none()); } }) : none(),
+        h('span', { class: 'tcg-card-cap' }, h('strong', null, e.localId), ' ', sname, e.rarity ? ` · ${e.rarity}` : '',
+          altFam() === 'ja' ? h('span', { class: 'muted' }, ` · ${e.name}`) : '')));
     })));
   }
   async function lookupAlt() {
