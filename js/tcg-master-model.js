@@ -140,3 +140,14 @@ export function badgeOf(label) {
   else if (parts.length) parts[0] = parts[0].replace(/^Reverse\b/, 'Rev.');
   return parts.join(' · ');
 }
+
+// Foto da pokeos (deciso con Mattia, per le espansioni che TCGdex non ha ancora, come il 30th Celebration
+// giapponese): dalla pagina dell'espansione (https://www.pokeos.com/it/tcg/jap/mega/556/celebration-collection)
+// si tiene «lingua/numero dell'espansione» (jap/556); null se l'indirizzo non è di pokeos
+export function parsePokeosUrl(text) {
+  const m = /^https?:\/\/(?:www\.)?pokeos\.com\/(?:[a-z]{2}\/)?tcg\/([a-z]+)\/[^/?#]+\/(\d+)(?:[/?#]|$)/i.exec(String(text ?? '').trim());
+  return m ? `${m[1].toLowerCase()}/${m[2]}` : null;
+}
+// Foto di una carta su pokeos: numero senza zeri davanti (001 -> 1)
+export const pokeosImage = (path, number) =>
+  `https://s3.pokeos.com/pokeos-uploads/tcg/${path}/${encodeURIComponent(String(number).replace(/^0+(?=.)/, ''))}.webp`;

@@ -1,6 +1,6 @@
 // TCG, masterset: varianti di TCGdex, categorie, carte da generare, cambio di categorie, ricerca e completamento
 import { test, eq, ok } from './runner.js';
-import { normVariant, cardVariants, allItems, categoriesOf, categoryOfKey, categoryChanges, sortMaster, progress, matchMaster, badgeOf } from '../js/tcg-master-model.js';
+import { normVariant, cardVariants, allItems, categoriesOf, categoryOfKey, categoryChanges, sortMaster, progress, matchMaster, badgeOf, parsePokeosUrl, pokeosImage } from '../js/tcg-master-model.js';
 
 test('Masterset varianti: normale e holo sono la carta base, reverse con il motivo', () => {
   const n = normVariant({ type: 'normal', size: 'standard' });
@@ -68,4 +68,14 @@ test('Masterset variante breve nello slot', () => {
 test('Masterset categorie: la stessa dicitura in campi diversi è una categoria sola', () => {
   const a = normVariant({ type: 'normal', stamp: ['pre-release'] }), b = normVariant({ type: 'holo', subtype: 'pre-release' });
   eq([a.cat, b.cat], ['carta base · pre-release', 'carta base · pre-release']);
+});
+
+test('Masterset foto da pokeos: espansione dall\'indirizzo della pagina, numero senza zeri', () => {
+  eq(parsePokeosUrl('https://www.pokeos.com/it/tcg/jap/mega/556/celebration-collection?page=2'), 'jap/556');
+  eq(parsePokeosUrl(' https://pokeos.com/tcg/en/sv/123 '), 'en/123');
+  eq(parsePokeosUrl('https://www.pokeos.com/it/tcg/jap'), null);
+  eq(parsePokeosUrl('https://example.com/tcg/jap/mega/556/x'), null);
+  eq(pokeosImage('jap/556', '001'), 'https://s3.pokeos.com/pokeos-uploads/tcg/jap/556/1.webp');
+  eq(pokeosImage('jap/556', 'G'), 'https://s3.pokeos.com/pokeos-uploads/tcg/jap/556/G.webp');
+  eq(pokeosImage('jap/556', '000'), 'https://s3.pokeos.com/pokeos-uploads/tcg/jap/556/0.webp');
 });

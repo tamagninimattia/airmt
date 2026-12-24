@@ -1070,7 +1070,7 @@ create table if not exists public.tcg_graded (
   alt_set_name text,
   alt_number   text,
   photo_url    text,
-  photo_choice text check (photo_choice in ('own', 'alt', 'url')),
+  photo_choice text,
   photo_seen   text,
   status       text not null default 'owned' check (status in ('owned', 'delivering', 'wish')),
   sort_order   integer,
@@ -1136,7 +1136,7 @@ create table if not exists public.tcg_master_cards (
   sort_order integer,
   status text not null default 'wish' check (status in ('owned', 'delivering', 'wish')),
   photo_url text,
-  photo_choice text check (photo_choice in ('own', 'alt', 'url')),
+  photo_choice text,
   created_at timestamptz not null default now(),
   unique (masterset_id, card_number, variant));
 create index if not exists idx_tcg_master_cards_set on public.tcg_master_cards (masterset_id);
@@ -1146,3 +1146,8 @@ drop policy if exists "own rows" on public.tcg_master_cards;
 create policy "own rows" on public.tcg_master_cards for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 grant select, insert, update, delete on public.tcg_master_cards to authenticated;
+-- foto da pokeos.com (deciso con Mattia): «lingua/numero dell'espansione» su pokeos (jap/556) e la scelta «pokeos»
+alter table public.tcg_mastersets add column if not exists pokeos_set text;
+alter table public.tcg_master_cards drop constraint if exists tcg_master_cards_photo_choice_check;
+alter table public.tcg_master_cards add constraint tcg_master_cards_photo_choice_check
+  check (photo_choice in ('own', 'pokeos', 'alt', 'url'));

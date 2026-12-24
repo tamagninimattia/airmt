@@ -5,7 +5,7 @@
 // cambiarne lo stato insieme, foto con le solite regole (lingua della carta, altra lingua occidentale, indirizzo).
 // Ogni masterset è una sotto-voce di «Mastersets» nel menu laterale (#nav-master).
 import { sb, rows, rowsAll } from '../db.js';
-import { h, say, clearMsg, confirmBox } from '../ui.js';
+import { h, say, clearMsg, confirmBox, promptBox } from '../ui.js';
 import * as M from '../tcg-model.js';
 import * as X from '../tcg-master-model.js';
 import * as D from '../tcgdex.js';
@@ -276,6 +276,7 @@ function draw() {
     h('div', { class: 'tcg-head' }, h('h1', null, set.name),
       h('span', { class: 'muted' }, `${set.set_code ? set.set_code + ' · ' : ''}${M.languageLabel(set.language)}`),
       h('span', { class: 'push' }),
+      h('button', { type: 'button', class: 'quiet', onclick: openPokeos, title: S.set.pokeos_set ? 'Foto da pokeos.com: ' + S.set.pokeos_set : null }, 'Foto da pokeos'),
       h('button', { type: 'button', class: 'quiet', onclick: openCategories }, 'Categorie'),
       h('button', { type: 'button', class: 'quiet danger', onclick: removeSet }, 'Elimina masterset')),
     S.head,
@@ -345,11 +346,19 @@ function slot(c) {
       sel));
 }
 
-// Foto di una carta: own (lingua della carta), alt (altra lingua occidentale), url (indirizzo scritto a mano)
+// Foto di una carta: own (lingua della carta), pokeos (dalla sua espansione su pokeos, se indicata), alt (altra lingua
+// occidentale), url (indirizzo scritto a mano). Una foto di pokeos vale finché non si scopre che non si carica
+// (la carta può non esserci, come le energie): allora si passa alla successiva.
+const SOURCES = ['own', 'pokeos', 'alt', 'url'];
+const pokeosMissing = new Set();
 function sources(c) {
   const p = S.photos?.get(M.localKey(c.card_number)) ?? {};
   const out = {};
   if (p.own) out.own = { src: M.dexImage(p.own, 'low'), big: M.dexImage(p.own, 'high') };
+  if (S.set.pokeos_set) {
+    const u = X.pokeosImage(S.set.pokeos_set, c.card_number);
+    if (!pokeosMissing.has(u)) out.pokeos = { src: u, big: u, pokeos: true };
+  }
   if (p.alt) out.alt = { src: M.dexImage(p.alt, 'low'), big: M.dexImage(p.alt, 'high') };
   if (c.photo_url) {
     const u = S.urls.get(c.photo_url);
@@ -363,7 +372,9 @@ function sources(c) {
   }
   return out;
 }
-const shownOf = (c, src) => (c.photo_choice && src[c.photo_choice] ? c.photo_choice : ['own', 'alt', 'url'].find((k) => src[k]) ?? null);
+const shownOf = (c, src) => (c.photo_choice && src[c.photo_choice] ? c.photo_choice : SOURCES.find((k) => src[k]) ?? null);
+const repaintNumber = (n) => { for (const x of S.cards) if (x.card_number === n) paint(x.id); };
+const pokeosGone = (u, n) => { if (!pokeosMissing.has(u)) { pokeosMissing.add(u); repaintNumber(n); } };
 
 function paint(id) {
   const b = S.thumbs.get(id);
@@ -373,8 +384,8 @@ function paint(id) {
   const src = sources(c);
   const k = shownOf(c, src);
   b.className = 'tcg-thumb big' + (k ? '' : ' none') + (k === 'alt' ? ' alt' : '');
-  b.title = k === 'alt' ? 'Foto in un\'altra lingua' : k === 'url' ? 'Foto dal tuo indirizzo' : k ? '' : 'Foto non trovata';
-  b.replaceChildren(k ? h('img', { src: src[k].src, alt: '', loading: 'lazy', decoding: 'async' })
+  b.title = k === 'alt' ? 'Foto in un\'altra lingua' : k === 'pokeos' ? 'Foto da pokeos' : k === 'url' ? 'Foto dal tuo indirizzo' : k ? '' : 'Foto non trovata';
+  b.replaceChildren(k ? h('img', { src: src[k].src, alt: '', loading: 'lazy', decoding: 'async', onerror: src[k].pokeos ? () => pokeosGone(src[k].src, c.card_number) : null })
     : h('span', { class: 'ms-nophoto' }, h('strong', null, c.card_number), h('span', null, c.card_name)));
 }
 
@@ -531,25 +542,28 @@ function openCard(c) {
 
   const current = () => {
     const src = sources({ ...c, photo_url: url || null });
-    return { src, shown: choice && src[choice] ? choice : ['own', 'alt', 'url'].find((k) => src[k]) ?? null };
+    return { src, shown: choice && src[choice] ? choice : SOURCES.find((k) => src[k]) ?? null };
   };
   function drawChoices() {
     const { src, shown } = current();
-    const why = { own: `TCGdex non ha la foto in ${lang}`, alt: M.isAsian(S.set.language) ? 'per le carte asiatiche si usa l\'indirizzo' : `TCGdex non ha la foto ${otherLabel}`,
+    const why = { own: `TCGdex non ha la foto in ${lang}`, pokeos: S.set.pokeos_set ? 'pokeos non ha la foto di questa carta' : 'indica la pagina dell\'espansione su pokeos con «Foto da pokeos»',
+                  alt: M.isAsian(S.set.language) ? 'per le carte asiatiche si usa l\'indirizzo' : `TCGdex non ha la foto ${otherLabel}`,
                   url: url ? 'la foto all\'indirizzo non si carica' : 'scrivi l\'indirizzo qui sotto' };
     const opt = (k, title, sub) => h('label', { class: 'tcg-choice' + (k && !src[k] ? ' off' : '') },
       h('input', { type: 'radio', name: 'ms-shown', value: k, checked: choice === k, disabled: Boolean(k && !src[k]),
                    onchange: () => { choice = k; drawChoices(); } }),
-      k && src[k] ? h('img', { src: src[k].src, alt: '', class: 'tcg-choice-img' }) : h('span', { class: 'tcg-choice-img none' }, k ? '?' : ''),
+      k && src[k] ? h('img', { src: src[k].src, alt: '', class: 'tcg-choice-img',
+                           onerror: src[k].pokeos ? () => { pokeosGone(src[k].src, c.card_number); drawChoices(); } : null }) : h('span', { class: 'tcg-choice-img none' }, k ? '?' : ''),
       h('span', null, h('strong', null, title), h('br'), h('span', { class: 'muted' }, k && !src[k] ? why[k] : sub)));
     choices.replaceChildren(h('legend', null, 'Foto da mostrare'),
-      opt('', 'Automatica', 'la prima disponibile: lingua della carta, altra lingua, indirizzo'),
+      opt('', 'Automatica', 'la prima disponibile: lingua della carta, pokeos, altra lingua, indirizzo'),
       opt('own', 'Lingua della carta', `in ${lang}`),
+      opt('pokeos', 'pokeos', 'dalla pagina dell\'espansione su pokeos.com'),
       opt('alt', 'Altra lingua', otherLabel),
       opt('url', 'Indirizzo', 'la foto all\'indirizzo qui sotto'));
     preview.replaceChildren(shown ? h('img', { class: 'tcg-add-img', src: src[shown].big ?? src[shown].src, alt: 'Foto della carta' })
       : h('div', { class: 'tcg-add-img none' }, '?'),
-      h('p', { class: 'muted' }, shown === 'own' ? `Foto in ${lang}` : shown === 'alt' ? `Foto ${otherLabel}` : shown === 'url' ? 'Foto dal tuo indirizzo' : 'Foto non trovata'));
+      h('p', { class: 'muted' }, shown === 'own' ? `Foto in ${lang}` : shown === 'alt' ? `Foto ${otherLabel}` : shown === 'pokeos' ? 'Foto da pokeos.com' : shown === 'url' ? 'Foto dal tuo indirizzo' : 'Foto non trovata'));
   }
   async function useUrl() {
     const u = urlInput.value.trim();
@@ -604,4 +618,27 @@ function openCard(c) {
   dlg.addEventListener('close', () => dlg.remove());
   document.body.append(dlg);
   dlg.showModal();
+}
+
+// «Foto da pokeos» (deciso con Mattia): l'indirizzo della pagina dell'espansione su pokeos.com; le foto delle carte
+// si prendono da lì quando TCGdex non le ha (pokeos le pubblica a un indirizzo fisso: lingua, espansione, numero)
+async function openPokeos() {
+  clearMsg();
+  const { set } = S;
+  const res = await promptBox({ title: 'Foto da pokeos',
+    lines: ['Incolla l\'indirizzo della pagina dell\'espansione su pokeos.com, ad esempio https://www.pokeos.com/it/tcg/jap/mega/556/celebration-collection. Le foto valgono quando TCGdex non ha quella della lingua della carta.'],
+    label: 'Indirizzo della pagina', value: set.pokeos_set ? `https://www.pokeos.com/it/tcg/${set.pokeos_set.replace('/', '/x/')}` : '',
+    ok: 'Salva', alt: set.pokeos_set ? { label: 'Togli', danger: true } : null, maxlength: 300 });
+  if (!res) return;
+  const value = res.alt ? null : X.parsePokeosUrl(res.value);
+  if (!res.alt && !value) { say('Indirizzo non riconosciuto: deve essere la pagina di un\'espansione su pokeos.com, con il suo numero (…/tcg/jap/mega/556/…).', true); return; }
+  try {
+    await rows(sb.from('tcg_mastersets').update({ pokeos_set: value }).eq('id', set.id).select('id'));
+  } catch (e) {
+    say('Pagina di pokeos non salvata: ' + e.message + '.' + SQL_HINT, true);
+    return;
+  }
+  set.pokeos_set = value;
+  draw();
+  say(value ? 'Foto da pokeos attive: le carte senza foto su TCGdex ora la prendono da pokeos.' : 'Foto da pokeos tolte.');
 }
