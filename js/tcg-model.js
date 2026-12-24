@@ -606,3 +606,27 @@ export function gradeName(grader, grade) {
   // decimali diversi da ,5 (es. 8,3): la dicitura del voto intero sotto
   return BGS_NAMES[n] ?? BGS_NAMES[Math.floor(n * 2) / 2] ?? '';
 }
+
+/**
+ * Bordo bianco (o trasparente) attorno alla carta in una foto da indirizzo (deciso con Mattia: le scansioni
+ * hanno spesso un margine bianco). data: pixel RGBA della foto (width × height). Una riga o colonna è bordo
+ * se almeno metà dei suoi pixel è quasi bianca (sopra 232 in tutti e tre i canali) o trasparente (le
+ * scansioni sono spesso un po' storte); si toglie al massimo il 12% per lato, così una carta chiara non viene
+ * mangiata, e quando c'è un bordo un altro 1% per lato.
+ * Restituisce { x, y, w, h } da tenere, o null se non c'è bordo da togliere.
+ */
+export function trimBox(data, width, height) {
+  const bg = (i) => data[i + 3] < 16 || (data[i] > 232 && data[i + 1] > 232 && data[i + 2] > 232);
+  const rowBg = (y) => { let n = 0; for (let x = 0; x < width; x++) if (bg((y * width + x) * 4)) n++; return n >= width * 0.5; };
+  const colBg = (x, y0, y1) => { let n = 0; for (let y = y0; y < y1; y++) if (bg((y * width + x) * 4)) n++; return n >= (y1 - y0) * 0.5; };
+  const maxY = Math.floor(height * 0.12), maxX = Math.floor(width * 0.12);
+  let top = 0, bottom = height, left = 0, right = width;
+  while (top < maxY && rowBg(top)) top++;
+  while (height - bottom < maxY && rowBg(bottom - 1)) bottom--;
+  while (left < maxX && colBg(left, top, bottom)) left++;
+  while (width - right < maxX && colBg(right - 1, top, bottom)) right--;
+  if (!top && !left && bottom === height && right === width) return null;
+  // scansione un po' storta: un altro 1% per lato, così non resta il filo bianco
+  const ix = Math.round(width * 0.01), iy = Math.round(height * 0.01);
+  return { x: left + ix, y: top + iy, w: right - left - 2 * ix, h: bottom - top - 2 * iy };
+}

@@ -1011,6 +1011,39 @@ function probe(src) {
   return probes.get(src);
 }
 
+// Foto da indirizzo senza il bordo bianco attorno alla carta (vedi trimBox): se il sito permette di leggerne i
+// pixel si ritaglia in un'immagine in memoria, altrimenti resta com'è. { src, big } o { missing: 'url' }.
+const trims = new Map();
+function urlPhoto(u) {
+  if (!trims.has(u)) {
+    trims.set(u, probe(u).then((ok) => (ok ? new Promise((resolve) => {
+      const same = { src: u, big: u };
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onerror = () => resolve(same);
+      img.onload = () => {
+        try {
+          const cv = document.createElement('canvas');
+          cv.width = img.naturalWidth;
+          cv.height = img.naturalHeight;
+          const ctx = cv.getContext('2d', { willReadFrequently: true });
+          ctx.drawImage(img, 0, 0);
+          const box = M.trimBox(ctx.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height);
+          if (!box) return resolve(same);
+          const out = document.createElement('canvas');
+          out.width = box.w;
+          out.height = box.h;
+          out.getContext('2d').drawImage(img, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h);
+          const src = out.toDataURL('image/webp', 0.92);
+          resolve({ src, big: src });
+        } catch { resolve(same); }   // pixel non leggibili (il sito non lo permette)
+      };
+      img.src = u;
+    }) : { missing: 'url' })));
+  }
+  return trims.get(u);
+}
+
 // Prima foto che si carica tra i tentativi: { src, big, lang, same, setName, number, name, ptcg } oppure
 // { missing: 'none' | 'numero' | 'foto' } o { error: true } se TCGdex non risponde
 async function trySource(attempts) {
@@ -1036,7 +1069,7 @@ async function trySource(attempts) {
 async function resolvePhotos(c) {
   const plan = M.photoPlan(c);
   const [own, alt, url] = await Promise.all([trySource(plan.own), trySource(plan.alt),
-    c.photo_url ? probe(c.photo_url).then((ok) => (ok ? { src: c.photo_url, big: c.photo_url } : { missing: 'url' })) : { missing: 'none' }]);
+    c.photo_url ? urlPhoto(c.photo_url) : { missing: 'none' }]);
   return { own, alt, url, avail: { own: Boolean(own.src), alt: Boolean(alt.src), url: Boolean(url.src) }, error: Boolean(own.error || alt.error) };
 }
 
@@ -1207,7 +1240,7 @@ async function openPhoto(id) {
         error.hidden = false;
         return;
       }
-      await update({ photo_url: u, photo_choice: 'url' }, { src: u, big: u });
+      await update({ photo_url: u, photo_choice: 'url' }, await urlPhoto(u));
     };
     urlInput.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); useUrl(); } });
     const altLine = c.alt_set ? `${c.alt_set_name ?? c.alt_set} (${c.alt_set}) n. ${c.alt_number}` : null;
