@@ -1213,3 +1213,47 @@ li.tcg-slot.status-delivering .slab-grip { color: var(--tcg-deliv-muted); }
 .slab-group.dragging > .tcg-group-bar { box-shadow: 0 6px 18px rgb(0 0 0 / .45); outline: 1px solid var(--accent); }
 li.slab-empty { grid-column: 1 / -1; padding: 1.2rem; text-align: center; color: var(--muted); border: 1px dashed var(--line);
                 border-radius: var(--radius); }
+
+/* TCG: masterset (deciso con Mattia): elenco con il completamento, slot piccoli, selezione di più carte */
+#nav .nav-sub#nav-master a { font-size: .9rem; }
+#nav .nav-sub#nav-master a .muted { font-size: .78rem; }
+ul.ms-list { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: .8rem; }
+a.ms-card { display: flex; flex-direction: column; gap: .35rem; padding: .9rem 1rem; border-radius: var(--radius); background: var(--card);
+            border: 1px solid var(--line); color: var(--ink); text-decoration: none; }
+a.ms-card:hover { border-color: var(--accent); }
+a.ms-card:focus-visible { outline: 3px solid var(--focus); }
+.ms-card-name { font-weight: 600; font-size: 1.05rem; }
+.ms-progress { display: flex; flex-direction: column; gap: .3rem; }
+.ms-head-progress .ms-progress { flex-direction: row; align-items: center; gap: .8rem; margin: -.2rem 0 .6rem; }
+.ms-head-progress .ms-bar { flex: 1 1 auto; max-width: 30rem; }
+.ms-bar { display: flex; height: .5rem; border-radius: 99px; background: var(--surface-muted); overflow: hidden; }
+.ms-bar-owned { background: var(--accent); }
+.ms-bar-deliv { background: var(--tcg-deliv-line); }
+.ms-progress-text { font-size: .88rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+ul.ms-grid { grid-template-columns: repeat(auto-fill, minmax(7.2rem, 1fr)); gap: .5rem; }
+li.tcg-slot.ms-slot { padding: .35rem; gap: .3rem; border-radius: 10px; }
+li.ms-slot .tcg-thumb.big { position: relative; border-radius: 5% / 3.6%; font-size: .75rem; }
+.ms-slot-info { display: flex; flex-direction: column; gap: .2rem; min-width: 0; font-size: .78rem; line-height: 1.25; }
+.ms-slot-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ms-badge { align-self: flex-start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 .35rem;
+            border-radius: 99px; border: 1px solid var(--line); color: var(--accent-text); font-size: .72rem; }
+li.ms-slot select.tcg-slot-status { font-size: .74rem; padding: .05rem .25rem; width: 100%; }
+li.ms-slot.status-delivering .ms-badge { color: var(--tcg-deliv-ink); border-color: var(--tcg-deliv-muted); }
+.ms-nophoto { display: flex; flex-direction: column; align-items: center; gap: .2rem; padding: .4rem; text-align: center; color: var(--muted); }
+.ms-nophoto strong { font-size: 1.1rem; color: var(--ink); }
+ul.ms-grid.selecting li.ms-slot { cursor: pointer; }
+ul.ms-grid.selecting li.ms-slot:not(.picked) .tcg-thumb.big { opacity: .75; }
+li.ms-slot.picked { outline: 3px solid var(--accent); outline-offset: -1px; }
+li.ms-slot.picked .tcg-thumb.big::after { content: "✓"; position: absolute; top: 4px; right: 4px; width: 1.4rem; height: 1.4rem; display: grid;
+            place-items: center; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-weight: 700; border: 0; }
+.ms-selbar { position: sticky; top: 3.6rem; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; margin: 0 0 .5rem;
+             padding: .5rem .7rem; border-radius: var(--radius); background: var(--surface-2); border: 1px solid var(--accent); }
+.ms-selbar .push { margin-left: auto; }
+.ms-sel-count { font-weight: 600; font-variant-numeric: tabular-nums; }
+.ms-cat-list { display: flex; flex-direction: column; gap: .35rem; margin: 1rem 0 .5rem; }
+.ms-cat-list label.check { margin: 0; }
+.ms-variant { margin-top: -.4rem; }
+@media (max-width: 40rem) {
+  ul.ms-grid { grid-template-columns: repeat(auto-fill, minmax(5.6rem, 1fr)); gap: .4rem; }
+  .ms-head-progress .ms-progress { flex-direction: column; align-items: stretch; }
+}

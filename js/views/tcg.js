@@ -8,6 +8,7 @@ import * as M from '../tcg-model.js';
 import * as D from '../tcgdex.js';
 import { JP_SETS } from '../tcg-jp-sets.js';
 import { JP_SPECIES } from '../tcg-jp-names.js';
+import * as MS from './tcg-master.js';
 
 export const TCG_TABS = {
   raw: 'Carte singole Raw',
@@ -25,6 +26,9 @@ export async function render(root, { params }) {
     location.replace('#/tcg/raw');
     return;
   }
+  // sotto-voci dei masterset nel menu laterale (in tutte le schede di TCG)
+  if (tab === 'mastersets') return MS.render(root, params[1] ?? null);
+  MS.fillNav();
   if (tab === 'raw' || tab === 'gradate') return renderCards(root, tab);
   root.replaceChildren(h('div', { class: 'tcg' }, h('h1', null, TCG_TABS[tab])));
 }
@@ -565,7 +569,7 @@ async function setByCode(code, family) {
  * sbaglia): campo di ricerca per nome, id o sigla (MEW) con l'elenco sotto. used: espansioni già nella
  * collezione ({ id, name }), proposte per prime. onPick(set o null).
  */
-function setPicker({ id, family, current, used = [], onPick }) {
+export function setPicker({ id, family, current, used = [], onPick }) {
   let sets = null, chosen = current ?? null, run = 0;
   const label = (s) => `${s.name} · ${s.id}`;
   const input = h('input', { id, type: 'search', autocomplete: 'off', placeholder: 'Cerca per nome o sigla (151, MEW, sv03.5…)',
@@ -1246,7 +1250,7 @@ function probe(src) {
 // Foto da indirizzo senza il bordo bianco attorno alla carta (vedi trimBox): se il sito permette di leggerne i
 // pixel si ritaglia in un'immagine in memoria, altrimenti resta com'è. { src, big } o { missing: 'url' }.
 const trims = new Map();
-function urlPhoto(u) {
+export function urlPhoto(u) {
   if (!trims.has(u)) {
     trims.set(u, probe(u).then((ok) => (ok ? new Promise((resolve) => {
       const same = { src: u, big: u };

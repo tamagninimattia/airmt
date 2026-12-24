@@ -1104,3 +1104,45 @@ create policy "own rows" on public.tcg_collections for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 grant select, insert, update, delete on public.tcg_collections to authenticated;
 alter table public.tcg_graded add column if not exists collection_id uuid references public.tcg_collections(id) on delete set null;
+
+-- TCG, masterset (deciso con Mattia, dicembre 2026): un'espansione in una lingua con le categorie di varianti
+-- scelte (categories) e le sue carte generate da TCGdex, una riga per carta e variante, separate dalle Raw
+create table if not exists public.tcg_mastersets (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  name text not null,
+  set_code text,
+  tcgdex_set text not null,
+  language text not null,
+  categories text[] not null default '{}',
+  sort_order integer,
+  created_at timestamptz not null default now(),
+  unique (user_id, tcgdex_set, language));
+create index if not exists idx_tcg_mastersets_user on public.tcg_mastersets (user_id);
+alter table public.tcg_mastersets enable row level security;
+drop policy if exists "own rows" on public.tcg_mastersets;
+create policy "own rows" on public.tcg_mastersets for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+grant select, insert, update, delete on public.tcg_mastersets to authenticated;
+
+create table if not exists public.tcg_master_cards (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  masterset_id uuid not null references public.tcg_mastersets(id) on delete cascade,
+  card_number text not null,
+  card_name text not null,
+  variant text not null,
+  variant_label text,
+  sort_order integer,
+  status text not null default 'wish' check (status in ('owned', 'delivering', 'wish')),
+  photo_url text,
+  photo_choice text check (photo_choice in ('own', 'alt', 'url')),
+  created_at timestamptz not null default now(),
+  unique (masterset_id, card_number, variant));
+create index if not exists idx_tcg_master_cards_set on public.tcg_master_cards (masterset_id);
+create index if not exists idx_tcg_master_cards_user on public.tcg_master_cards (user_id);
+alter table public.tcg_master_cards enable row level security;
+drop policy if exists "own rows" on public.tcg_master_cards;
+create policy "own rows" on public.tcg_master_cards for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+grant select, insert, update, delete on public.tcg_master_cards to authenticated;

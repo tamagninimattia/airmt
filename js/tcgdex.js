@@ -230,3 +230,12 @@ async function computeAffinity(lang, jpSet, to, key) {
   if (best) store(key, best);
   return best;
 }
+
+// Varianti di stampa di una carta (masterset): { variants_detailed: [{ type, subtype, foil, stamp, size }], variants }
+// ridotte a ciò che serve (niente prezzi); null se la carta non c'è
+export const cardPrints = (lang, id) => get(`/${lang}/cards/${encodeURIComponent(id)}`, `tcg.dex.pr.${lang}.${id}`,
+  (c) => (c ? {
+    variants_detailed: Array.isArray(c.variants_detailed)
+      ? c.variants_detailed.map((v) => ({ type: v.type, subtype: v.subtype, foil: v.foil, stamp: v.stamp, size: v.size })) : null,
+    variants: c.variants ?? null,
+  } : null));

@@ -40,7 +40,9 @@ export const BACKUP_TABLES = [
   { name: 'tcg_raw',             order: ['id'], label: 'carte singole raw di TCG' },
   { name: 'tcg_set_order',       order: ['set_name'], label: 'ordine delle espansioni di TCG' },
   { name: 'tcg_collections',     order: ['id'], label: 'sottocollezioni delle gradate di TCG' },
-  { name: 'tcg_graded',          order: ['id'], label: 'carte singole gradate di TCG' }
+  { name: 'tcg_graded',          order: ['id'], label: 'carte singole gradate di TCG' },
+  { name: 'tcg_mastersets',      order: ['id'], label: 'masterset di TCG' },
+  { name: 'tcg_master_cards',    order: ['id'], label: 'carte dei masterset di TCG' }
 ];
 export const isEureka = (name) => Boolean(BACKUP_TABLES.find((t) => t.name === name)?.eureka);
 
