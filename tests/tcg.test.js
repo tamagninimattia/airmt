@@ -360,6 +360,7 @@ test('TCG gradate: dicitura del voto sull\'etichetta', () => {
   eq([gradeName('PSA', 10), gradeName('PSA', 8.5), gradeName('PSA', 1.5), gradeName('BGS', 10), gradeName('BGS', 9.5),
     gradeName('GRAAD', 8.3), gradeName('AiGrading', 7), gradeName('PSA', null)],
   ['GEM MT', 'NM-MT+', 'FR', 'PRISTINE', 'GEM MINT', 'NM-MT', 'NEAR MINT', '']);
+  eq(['10', '9.5', '8.5', '4', '1'].map((g) => gradeName('Collect Aura', g)), ['Gem Mint', 'Mint+', 'Near Mint+', 'Average', 'Very Poor']);
 });
 
 test('TCG foto da indirizzo: bordo bianco attorno alla carta tolto, al massimo il 12% per lato', () => {
