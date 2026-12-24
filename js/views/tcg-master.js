@@ -23,13 +23,14 @@ const chunks = (list, n) => Array.from({ length: Math.ceil(list.length / n) }, (
 // Menu laterale: una sotto-voce per masterset sotto «Mastersets»
 // ---------------------------------------------------------------------
 export async function fillNav(currentId = null) {
-  const box = document.getElementById('nav-master');
-  if (!box) return;
+  // menu laterale e riquadro «Mastersets» della barra volante del telefono
+  const boxes = ['nav-master', 'fab-master-list'].map((id) => document.getElementById(id)).filter(Boolean);
+  if (!boxes.length) return;
   let sets = [];
   try { sets = sortSets(await rows(sb.from('tcg_mastersets').select('id, name, language, sort_order'))); } catch { sets = []; }
-  box.replaceChildren(...sets.map((s) => h('a', { href: '#/tcg/mastersets/' + s.id, 'data-route': 'tcg/mastersets/' + s.id,
+  for (const box of boxes) box.replaceChildren(...sets.map((s) => h('a', { href: '#/tcg/mastersets/' + s.id, 'data-route': 'tcg/mastersets/' + s.id,
     'aria-current': s.id === currentId ? 'page' : null }, `${s.name} `, h('span', { class: 'muted' }, s.language))));
-  if (currentId) document.querySelector('#nav a[data-route="tcg/mastersets"]')?.removeAttribute('aria-current');
+  if (currentId) for (const a of document.querySelectorAll('a[data-route="tcg/mastersets"]')) a.removeAttribute('aria-current');
 }
 
 export async function render(root, id) {

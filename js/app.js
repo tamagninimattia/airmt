@@ -60,12 +60,17 @@ let syncLogoVideo = () => {};
 function setMenu(open) {
   document.body.classList.toggle('fab-open', open);
   $('menu-fab')?.setAttribute('aria-expanded', String(open));
-  if (!open) setSettings(false);
+  if (!open) setPanel(null);
 }
-function setSettings(open) {
-  document.body.classList.toggle('fab-settings-open', open);
-  $('fab-settings')?.setAttribute('aria-expanded', String(open));
+// Riquadro a fianco della barra: Impostazioni (AirTM) o Mastersets (TCG); uno solo alla volta, null = nessuno
+const FAB_PANELS = { settings: 'fab-settings', masters: 'fab-masters' };
+function setPanel(name) {
+  for (const [k, id] of Object.entries(FAB_PANELS)) {
+    document.body.classList.toggle(`fab-${k}-open`, k === name);
+    $(id)?.setAttribute('aria-expanded', String(k === name));
+  }
 }
+const togglePanel = (name) => setPanel(document.body.classList.contains(`fab-${name}-open`) ? null : name);
 const SETTINGS_ROUTES = ['impostazioni', 'chiusure', 'apertura', 'importa', 'backup'];
 // Menu laterale: le sotto-schede delle Impostazioni si vedono solo con il gruppo aperto
 function setSettingsNav(open) {
@@ -85,7 +90,7 @@ async function route() {
   document.body.classList.toggle('auth', Boolean(session));   // con l'accesso compare il menu laterale
   document.body.classList.remove('booting');                    // ora si sa se c'è una sessione
   // gli elementi del guscio possono mancare se il browser tiene ancora un index.html vecchio: mai bloccarsi
-  for (const id of ['menu-fab', 'fab-bar', 'fab-panel', 'fab-dim']) if ($(id)) $(id).hidden = !session;
+  for (const id of ['menu-fab', 'fab-bar', 'fab-panel', 'fab-masters-panel', 'fab-dim']) if ($(id)) $(id).hidden = !session;
   syncLogoVideo();
   setMenu(false);
   if (!session) {
@@ -111,7 +116,7 @@ async function route() {
     // l'Apertura anno non è nel menu, ci si arriva dalle Chiusure, che restano evidenziate
     const navName = name === 'impostazioni' ? 'impostazioni/' + (params[0] || 'patrimoniali')
       : name === 'apertura' ? 'chiusure' : name === 'tcg' ? 'tcg/' + (params[0] || 'raw') : name;
-    for (const a of document.querySelectorAll('#nav a[data-route], #fab-bar a[data-route], #fab-panel a[data-route]')) {
+    for (const a of document.querySelectorAll('#nav a[data-route], #fab-bar a[data-route], .fab-panel a[data-route]')) {
       if (a.dataset.route === navName) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');
     }
@@ -121,6 +126,8 @@ async function route() {
     // telefono: l'icona Impostazioni della barra si accende nelle sue sotto-schede
     if (SETTINGS_ROUTES.includes(name)) $('fab-settings')?.setAttribute('aria-current', 'page');
     else $('fab-settings')?.removeAttribute('aria-current');
+    if (name === 'tcg' && params[0] === 'mastersets') $('fab-masters')?.setAttribute('aria-current', 'page');
+    else $('fab-masters')?.removeAttribute('aria-current');
     // Eureka occupa tutta la pagina (sul desktop senza il menu di AirTM); il selettore AirTM/Eureka segue
     document.body.classList.toggle('in-eureka', name === 'eureka');
     syncLogoVideo();
@@ -151,13 +158,14 @@ if (!configured) {
   $('menu-fab')?.addEventListener('click', () => setMenu(!document.body.classList.contains('fab-open')));
   $('nav-settings')?.addEventListener('click', () => setSettingsNav($('nav-settings').getAttribute('aria-expanded') !== 'true'));
   $('nav-masters')?.addEventListener('click', () => setMastersNav($('nav-masters').getAttribute('aria-expanded') !== 'true'));
-  $('fab-settings')?.addEventListener('click', () => setSettings(!document.body.classList.contains('fab-settings-open')));
+  $('fab-settings')?.addEventListener('click', () => togglePanel('settings'));
+  $('fab-masters')?.addEventListener('click', () => togglePanel('masters'));
   // un tocco fuori dal menu lo chiude; scegliendo una voce si chiude da solo
   document.addEventListener('click', (ev) => {
-    if (document.body.classList.contains('fab-open') && !ev.target.closest('#fab-bar, #fab-panel, #menu-fab')) setMenu(false);
+    if (document.body.classList.contains('fab-open') && !ev.target.closest('#fab-bar, .fab-panel, #menu-fab')) setMenu(false);
   });
   document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') setMenu(false); });
-  for (const id of ['fab-bar', 'fab-panel']) $(id)?.addEventListener('click', (ev) => { if (ev.target.closest('a')) setMenu(false); });
+  for (const id of ['fab-bar', 'fab-panel', 'fab-masters-panel']) $(id)?.addEventListener('click', (ev) => { if (ev.target.closest('a')) setMenu(false); });
 
   const logout = async () => {
     const { error } = await sb.auth.signOut();

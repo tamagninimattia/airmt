@@ -706,24 +706,20 @@ table.rec td:last-child { width: 40%; }
     opacity: 0; transform: translateY(.6rem); transition: opacity .18s, transform .18s;
   }
   .fab-bar .ico { width: 1.5rem; height: 1.5rem; }
-  .fab-bar [aria-current], .fab-bar #fab-settings[aria-expanded="true"] { color: var(--accent-text); background: var(--surface-muted); }
+  .fab-bar [aria-current], .fab-bar #fab-settings[aria-expanded="true"], .fab-bar #fab-masters[aria-expanded="true"] { color: var(--accent-text); background: var(--surface-muted); }
   .fab-bar a:focus-visible, .fab-bar button:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
   .fab-sep { width: 2rem; height: 1px; background: var(--line); margin: .2rem 0; }
   body.fab-open .fab-bar a, body.fab-open .fab-bar button { opacity: 1; transform: none; }
-  /* le icone compaiono dal basso verso l'alto, una dopo l'altra */
-  body.fab-open .fab-bar > :nth-child(9) { transition-delay: .05s; }
-  body.fab-open .fab-bar > :nth-child(8) { transition-delay: .09s; }
-  body.fab-open .fab-bar > :nth-child(7) { transition-delay: .13s; }
-  body.fab-open .fab-bar > :nth-child(6) { transition-delay: .17s; }
-  body.fab-open .fab-bar > :nth-child(5) { transition-delay: .21s; }
-  body.fab-open .fab-bar > :nth-child(3) { transition-delay: .26s; }
-  body.fab-open .fab-bar > :nth-child(1) { transition-delay: .31s; }
+  /* altre app (deciso con Mattia): solo le due diverse da quella aperta; in Eureka, schermata unica, nessuna voce */
+  body:not(.in-tcg):not(.in-eureka) .fab-bar [data-goto="airtm"], body.in-eureka .fab-bar [data-goto="eureka"],
+  body.in-tcg .fab-bar [data-goto="tcg"], body.in-eureka .fab-bar [data-app], body.in-eureka .fab-bar .fab-sep-app,
+  body.in-eureka .fab-panel { display: none !important; }
   /* Eureka sul telefono: a tutta pagina, il logo volante resta sopra */
   body.in-eureka main { padding: 0; }
   /* Eureka parte sotto la barra di stato dell'iPhone (nell'app dalla schermata Home) */
   body.in-eureka .eureka-frame { top: env(safe-area-inset-top); height: calc(100% - env(safe-area-inset-top)); }
 
-  /* Impostazioni: riquadro volante a sinistra della barra, con i nomi scritti per intero */
+  /* Impostazioni (AirTM) e Mastersets (TCG): riquadro volante a sinistra della barra, con i nomi scritti per intero */
   .fab-panel:not([hidden]) {
     display: flex; flex-direction: column; gap: .1rem;
     position: fixed; right: calc(1rem + var(--fab) + .6rem); bottom: calc(var(--fab-bottom) + var(--fab));
@@ -733,13 +729,11 @@ table.rec td:last-child { width: 40%; }
     opacity: 0; visibility: hidden; transform: translateX(.6rem) scale(.97); transform-origin: right bottom;
     transition: opacity .18s, transform .18s, visibility 0s .18s;
   }
-  body.fab-settings-open .fab-panel { opacity: 1; visibility: visible; transform: none; transition: opacity .18s, transform .18s, visibility 0s; }
+  body.fab-settings-open #fab-panel, body.fab-masters-open #fab-masters-panel { opacity: 1; visibility: visible; transform: none; transition: opacity .18s, transform .18s, visibility 0s; }
   .fab-panel a { display: flex; align-items: center; gap: .65rem; padding: .65rem .7rem; border-radius: 8px; color: var(--ink); text-decoration: none; }
   .fab-panel a .ico { color: var(--muted); }
   .fab-panel a[aria-current] { background: var(--surface-muted); font-weight: 600; }
   .fab-panel a[aria-current] .ico { color: var(--accent-text); }
-  .fab-foot { display: flex; flex-direction: column; align-items: flex-start; gap: .4rem; margin-top: .35rem; padding: .6rem .5rem .2rem; border-top: 1px solid var(--line); }
-  .fab-foot button { display: inline-flex; align-items: center; gap: .45rem; min-height: 2.5rem; }
 }
 
 @media (max-width: 56rem) and (prefers-reduced-motion: reduce) {
