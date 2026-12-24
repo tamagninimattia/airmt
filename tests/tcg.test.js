@@ -4,7 +4,7 @@ import { parseNumber, formatNumber, isSecret, validateCard, sortCards, matchCard
   readLanguage, readCondition, importItems, IMPORT_COLUMNS, IMPORT_EXAMPLE,
   dexLang, dexFamily, setKey, pickSet, localKey, subsetIds, dexImage, setOrder, setOrderChanges, nameKey,
   setIdOf, isPocket, cardResults, ptcgImage, isPlaceholder, altFamily, photoPlan, shownSource, newSources, seenAfter,
-  validUrl, mergeSetLists, matchSet, rankSets, westName, speciesFrom, cardSig, sameCard, pickWestern } from '../js/tcg-model.js';
+  validUrl, mergeSetLists, matchSet, rankSets, westName, speciesFrom, cardSig, sameCard, pickWestern, looseMatches } from '../js/tcg-model.js';
 import { JP_SETS } from '../js/tcg-jp-sets.js';
 
 test('TCG numero della carta: con e senza totale, anche con lettere', () => {
@@ -334,4 +334,13 @@ test('TCG versione giapponese: nomi giapponesi diversi non sono la stessa carta 
   const two = [p({ id: 'SV4a-115', localId: '115', name: 'リザードンex', dexId: [6] }), p({ id: 'SV3-066', localId: '066', name: 'リザードンex' })];
   const g = pickWestern(obf, two, { looseReg: true, affinity: 'SV3' });
   eq([g.best.id, g.sure], ['SV3-066', true]);
+});
+
+test('TCG altra versione di ripiego: carta giapponese vecchia senza illustratore, solo da scegliere', () => {
+  const en = cardSig({ id: 'neo3-65', localId: '65', name: 'Shining Gyarados', category: 'Pokemon', illustrator: 'Ken Sugimori', hp: 100, dexId: [130], attacks: [{ damage: '30+' }, { damage: '50' }] });
+  const jp = cardSig({ id: 'neo3-023', localId: '023', name: '輝くギャラドス', category: 'Pokemon', hp: 100, dexId: [130], attacks: [{}, { damage: '50' }] });
+  const other = cardSig({ id: 'SV2a-130', localId: '130', name: 'ギャラドス', category: 'Pokemon', illustrator: 'Someone', hp: 100, dexId: [130] });
+  eq(pickWestern(en, [jp, other]).matches.length, 0, 'l\'abbinamento normale non la trova');
+  eq(looseMatches(en, [jp, other]).map((e) => e.id), ['neo3-023'], 'con l\'illustratore sono carte diverse');
+  eq(looseMatches({ ...en, category: 'Trainer' }, [jp]), []);
 });

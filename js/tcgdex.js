@@ -145,7 +145,25 @@ export async function findJapanese(lang, id, o) {
   return findVersion(src, id, 'ja', o);
 }
 
-async function findVersion(lang, jpId, to, { useAffinity = true } = {}) {
+async function findVersion(lang, id, to, o) {
+  const r = await strictVersion(lang, id, to, o);
+  return r.matches.length ? r : looseVersion(lang, id, to);
+}
+
+// Ripiego (looseMatches): stesso Pokédex e PS, a una delle due manca l'illustratore; da scegliere, mai sicura
+async function looseVersion(lang, id, to) {
+  const src = await cardFull(lang, id).catch(() => null);
+  if (!src?.dexId || !src.hp || src.category !== 'Pokemon') return { best: null, sure: false, matches: [] };
+  const ids = (await dexCards(to, `dexId=eq:${src.dexId}&hp=eq:${src.hp}`).catch(() => [])).slice(0, 24);
+  const cands = [];
+  for (let i = 0; i < ids.length; i += 8) {
+    cands.push(...(await Promise.all(ids.slice(i, i + 8).map((x) => cardFull(to, x).catch(() => null)))).filter(Boolean));
+  }
+  const matches = M.looseMatches(src, cands);
+  return { best: matches[0] ?? null, sure: false, matches };
+}
+
+async function strictVersion(lang, jpId, to, { useAffinity = true } = {}) {
   const jp = await cardFull(lang, jpId);
   if (!jp?.illustrator) return { best: null, sure: false, matches: [] };
   const q = [`illustrator=${encodeURIComponent(jp.illustrator)}`];

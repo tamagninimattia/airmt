@@ -516,6 +516,15 @@ export function sameCard(jp, e) {
   return (jp.trainerType ?? null) === (e.trainerType ?? null);
 }
 
+// Ripiego per le carte vecchie: alle giapponesi di TCGdex a volte mancano illustratore e danni (neo3 023,
+// Shining Gyarados). Se l'abbinamento normale non trova nulla, sono possibili (mai sicure) le carte con lo
+// stesso numero del Pokédex e gli stessi PS quando a una delle due manca l'illustratore.
+export function looseMatches(src, cands) {
+  if (!src || src.category !== 'Pokemon' || !src.dexId || !src.hp) return [];
+  return (cands ?? []).filter((e) => !isPocket(e.id) && e.category === 'Pokemon' && e.hp === src.hp
+    && (!e.dexId || e.dexId === src.dexId) && (!e.illustrator || !src.illustrator));
+}
+
 /**
  * Versione occidentale di una carta giapponese tra le candidate (dati di cardSig): { best, sure, matches }.
  * Tra le carte possibili (sameCard) restano quelle con lo stesso segno di regolamento (G, H…: stessa epoca)

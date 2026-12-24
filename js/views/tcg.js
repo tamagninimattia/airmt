@@ -334,11 +334,18 @@ function openCard(card) {
     if (!s || !n) { numHint.textContent = s && official ? `Carte del set: ${official}. Basta il numero, il totale si aggiunge da solo.` : ''; return; }
     numHint.textContent = 'Cerco la carta su TCGdex…';
     const lang = M.dexLang(language.value);
-    const x = await D.cardIn(lang, s.id, n).catch(() => undefined);
+    let x = await D.cardIn(lang, s.id, n).catch(() => undefined);
+    // carta occidentale che TCGdex ha solo in inglese (le espansioni vecchie in italiano, come Neo Revelation,
+    // hanno l'elenco ma non le carte): nome e altra versione dalla carta inglese
+    let onlyEn = false;
+    if (!x && !M.isAsian(language.value) && lang !== 'en') {
+      x = await D.cardIn('en', s.id, n).catch(() => (x === undefined ? undefined : null));
+      onlyEn = Boolean(x);
+    }
     if (mine !== ownRun) return;
     if (x === undefined) { numHint.textContent = 'TCGdex non risponde: la carta si salva lo stesso.'; return; }
     if (!x) { numHint.textContent = `Su TCGdex il numero ${n} non c'è in questa espansione${official ? ` (${official} carte)` : ''}.`; return; }
-    const photo = x.image ? '' : ' (senza foto)';
+    const photo = onlyEn ? ' (su TCGdex solo in inglese)' : x.image ? '' : ' (senza foto)';
     if (!M.isAsian(language.value)) {
       const en = lang === 'en' ? x : await D.cardIn('en', s.id, n).catch(() => null);
       if (mine !== ownRun) return;
@@ -375,7 +382,8 @@ function openCard(card) {
     if (mine !== westRun || !altAuto) return;
     if (!r?.matches.length) { altHint.textContent = `${what[0].toUpperCase() + what.slice(1)} non trovata in automatico: indicala a mano${asian ? ' o cerca per nome' : ''}.`; return; }
     if (r.sure) { await setAltFrom(r.best, 'Trovata in automatico.'); return; }
-    altHint.textContent = `${r.matches.length} versioni possibili: scegli quella giusta.`;
+    altHint.textContent = r.matches.length === 1 ? `Possibile ${what} (dati incompleti su TCGdex): sceglila se è quella giusta.`
+      : `${r.matches.length} versioni possibili: scegli quella giusta.`;
     showWestChoices(r.matches);
   }
   async function setAltFrom(e, note) {
@@ -690,7 +698,8 @@ async function linkImported(items, progress = () => {}) {
         r.alt_number = w.best.localId;
         r.alt_set_name = (await familySets(M.altFamily(r.language)).catch(() => [])).find((x) => x.id === r.alt_set)?.name ?? r.alt_set;
       } else if (card) {
-        westWarn = w?.matches.length ? `${w.matches.length} versioni ${asian ? 'occidentali' : 'giapponesi'} possibili: sceglila dalla carta` : `versione ${what} non trovata in automatico`;
+        westWarn = w?.matches.length === 1 ? `possibile versione ${what} da confermare dalla carta`
+          : w?.matches.length ? `${w.matches.length} versioni ${asian ? 'occidentali' : 'giapponesi'} possibili: sceglila dalla carta` : `versione ${what} non trovata in automatico`;
       }
     }
     if (!r.card_name && r.tcgdex_set) {
