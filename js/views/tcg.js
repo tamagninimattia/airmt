@@ -241,7 +241,7 @@ function slabLabel(c) {
   const slug = GRADER_LOGOS[c.grader] ?? 'psa';
   const grade = Number(c.grade);
   return h('div', { class: `slab-label label-${slug}` + (c.grader === 'BGS' && grade >= 9.5 ? ' gold' : '') },
-    h('img', { class: 'lb-logo', src: `icons/graders/${slug}.png?v=1`, alt: c.grader, title: c.grader }),
+    h('img', { class: 'lb-logo', src: `icons/graders/${slug}.png?v=2`, alt: c.grader, title: c.grader }),
     h('span', { class: 'lb-set' }, c.set_code ? h('b', null, c.set_code, ' ') : '', c.set_name),
     h('button', { type: 'button', class: 'lb-name', title: 'Modifica', onclick: () => openCard(c) }, c.card_name),
     h('span', { class: 'lb-lang', title: M.languageLabel(c.language) }, slug === 'graad' ? c.language : M.languageLabel(c.language)),

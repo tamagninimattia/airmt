@@ -50,7 +50,7 @@
   --graad-paper: #f3f4f1; --graad-green: #7cc254; --graad-ink: #1d1d1b; --graad-muted: #55564f; --graad-dot: rgb(0 0 0 / .07);
   --ai-bg: #0b0b0d; --ai-ink: #ffffff; --ai-muted: #9ea2ab; --ai-blue: #2aa7e6; --ai-purple: #7b4fc9;
   --bgs-bg: #0d0d0d; --bgs-silver: #d3d6da; --bgs-gold: #dcb76d;
-  --ca-paper: #ffffff; --ca-ink: #121212; --ca-muted: #5b5b5b; --ca-glow-1: rgb(123 79 201 / .20); --ca-glow-2: rgb(42 167 230 / .20);
+  --ca-bg-1: #1b2233; --ca-bg-2: #0b0e16; --ca-ink: #ffffff; --ca-muted: #b8bfcc; --ca-glow-1: rgb(64 118 214 / .35); --ca-glow-2: rgb(123 79 201 / .25);
   /* colori delle categorie dei preferiti: gli 8 toni della palette di riferimento per fondo scuro */
   --cat-blu: #338ced; --cat-arancio: #e76624; --cat-acqua: #00a888; --cat-giallo: #d28e05;
   --cat-magenta: #e24d8b; --cat-verde: #0aac23; --cat-viola: #9887ef; --cat-rosso: #eb6263;
@@ -1170,12 +1170,18 @@ li.tcg-slot.status-delivering .slab-grip { color: var(--tcg-deliv-muted); }
 .label-bgs .lb-logo { height: 15cqw; width: auto; }
 .label-bgs .lb-grade, .label-bgs .lb-desc { justify-self: center; text-align: center; }
 .label-bgs .lb-grade { font-size: max(14px, 11cqw); }
-/* Collect Aura (senza esempio): bianca con cornice nera e un alone blu-viola dietro il voto */
-.label-collectaura { color: var(--ca-ink); border: .8cqw solid var(--ca-ink);
-                     background: radial-gradient(circle at 88% 50%, var(--ca-glow-1), transparent 42%),
-                                 radial-gradient(circle at 78% 20%, var(--ca-glow-2), transparent 38%), var(--ca-paper);
-                     grid-template-columns: auto minmax(0, 1fr) auto;
-                     grid-template-areas: "logo set grade" "logo name grade" "logo num grade" "logo lang desc"; }
-.label-collectaura .lb-logo { width: 15cqw; height: auto; }
+/* Collect Aura (deciso con Mattia, da una foto dello slab): etichetta scura (le loro sono personalizzate sulla carta),
+   a sinistra nome, numero, espansione e lingua; a destra voto grande, dicitura e logo in chiaro */
+.label-collectaura { color: var(--ca-ink); border-radius: 1.2cqw;
+                     background: radial-gradient(circle at 85% 30%, var(--ca-glow-1), transparent 45%),
+                                 radial-gradient(circle at 10% 100%, var(--ca-glow-2), transparent 50%),
+                                 linear-gradient(135deg, var(--ca-bg-1), var(--ca-bg-2));
+                     grid-template-columns: minmax(0, 1fr) auto;
+                     grid-template-areas: "name grade" "num grade" "set desc" "lang logo"; }
+.label-collectaura .lb-name { font-size: max(8px, 4.6cqw); }
 .label-collectaura .lb-set, .label-collectaura .lb-num, .label-collectaura .lb-lang { color: var(--ca-muted); }
-.label-collectaura .lb-grade, .label-collectaura .lb-desc { justify-self: center; text-align: center; }
+.label-collectaura .lb-set b { font-weight: 400; }
+.label-collectaura .lb-grade, .label-collectaura .lb-desc, .label-collectaura .lb-logo { justify-self: center; text-align: center; }
+.label-collectaura .lb-grade { font-size: max(14px, 11cqw); }
+.label-collectaura .lb-desc { font-weight: 400; letter-spacing: 0; }
+.label-collectaura .lb-logo { width: 13cqw; height: auto; margin-top: .6cqw; }
