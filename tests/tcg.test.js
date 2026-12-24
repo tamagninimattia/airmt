@@ -3,7 +3,7 @@ import { test, eq, ok } from './runner.js';
 import { parseNumber, formatNumber, isSecret, validateCard, sortCards, matchCard, knownSets,
   dexLang, dexFamily, setKey, localKey, subsetIds, dexImage, setOrder, setOrderChanges, nameKey,
   setIdOf, isPocket, cardResults, ptcgImage, isPlaceholder, altFamily, photoPlan, shownSource, newSources, seenAfter,
-  validUrl, mergeSetLists, matchSet, rankSets, westName, speciesFrom, cardSig, sameCard, pickWestern, looseMatches, jpEnglishName, cardRows, matchCardRow, groupCards } from '../js/tcg-model.js';
+  validUrl, mergeSetLists, matchSet, rankSets, westName, speciesFrom, cardSig, sameCard, pickWestern, looseMatches, jpEnglishName, cardRows, matchCardRow, groupCards, statusOf, parseStatuses } from '../js/tcg-model.js';
 import { JP_SETS } from '../js/tcg-jp-sets.js';
 import { JP_SPECIES } from '../js/tcg-jp-names.js';
 
@@ -321,4 +321,13 @@ test('TCG raccoglitore: gruppi per espansione e lingua, nell\'ordine delle espan
   eq(g.map((x) => x.key), ['Beta|IT', 'Beta|JP', 'Alfa|IT', 'Alfa|JP']);
   eq(g[2].cards.map((x) => x.card_number), ['2', '10']);
   eq(g[0].set_code, 'B');
+});
+
+test('TCG stato della carta: vuoto = Owned; stati da mostrare dal browser, non validi = tutti', () => {
+  eq([statusOf({}), statusOf({ status: 'wish' }), statusOf({ status: 'boh' })], ['owned', 'wish', 'owned']);
+  eq([...parseStatuses('["wish"]')], ['wish']);
+  eq([...parseStatuses('[]')], [], 'tutti spenti');
+  eq([...parseStatuses(null)], ['owned', 'delivering', 'wish']);
+  eq([...parseStatuses('["wish","x"]')], ['wish']);
+  ok(matchCard({ set_name: 'A', card_name: 'B', status: 'wish' }, 'wish'), 'si cerca anche lo stato');
 });

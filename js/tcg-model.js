@@ -26,6 +26,24 @@ export const LANGUAGES = [
 ];
 export const languageLabel = (code) => LANGUAGES.find((l) => l.code === code)?.label ?? code;
 
+// Stato della carta (deciso con Mattia): posseduta, in arrivo o desiderata; vuoto (righe vecchie) = posseduta
+export const STATUSES = [
+  { code: 'owned', label: 'Owned' },
+  { code: 'delivering', label: 'Delivering' },
+  { code: 'wish', label: 'Wish' }
+];
+export const statusOf = (card) => (STATUSES.some((s) => s.code === card?.status) ? card.status : 'owned');
+export const statusLabel = (code) => STATUSES.find((s) => s.code === code)?.label ?? code;
+
+// Stati da mostrare (interruttori in alto): testo salvato nel browser -> insieme; non valido = tutti
+export function parseStatuses(text) {
+  try {
+    const list = JSON.parse(text);
+    if (Array.isArray(list)) return new Set(list.filter((c) => STATUSES.some((s) => s.code === c)));
+  } catch { /* tutti */ }
+  return new Set(STATUSES.map((s) => s.code));
+}
+
 /**
  * Numero della carta scritto come «103/120» (numero / carte del set) o solo «103»; anche con lettere,
  * come «TG05/TG30» o «SWSH001». Restituisce { number, total, error }: total null se non c'è.
@@ -118,13 +136,13 @@ export function setOrderChanges(names, saved = []) {
 }
 
 // Ricerca: tutte le parole, senza badare a maiuscole e accenti, su espansione, codice, numero, nome,
-// lingua e condizioni
+// lingua, condizioni e stato
 const plain = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 export function matchCard(card, query) {
   const words = plain(query).split(/\s+/).filter(Boolean);
   if (!words.length) return true;
   const hay = plain([card.set_name, card.set_code, formatNumber(card), card.card_name, card.language,
-    languageLabel(card.language), card.condition, conditionLabel(card.condition), card.alt_set_name, card.alt_set].join(' '));
+    languageLabel(card.language), card.condition, conditionLabel(card.condition), card.alt_set_name, card.alt_set, statusLabel(statusOf(card))].join(' '));
   return words.every((w) => hay.includes(w));
 }
 

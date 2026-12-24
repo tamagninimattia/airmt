@@ -64,6 +64,7 @@ function drawRaw() {
     if (gap < 0) window.scrollBy(0, gap);
   });
   R.newsBox = h('div', { class: 'alert-box tcg-news', hidden: true, role: 'status' });
+  R.list = list;
   R.root.replaceChildren(h('div', { class: 'tcg' },
     h('div', { class: 'tcg-head' },
       h('h1', null, TCG_TABS.raw),
@@ -71,7 +72,7 @@ function drawRaw() {
     h('div', { class: 'tcg-body' },
       h('div', { class: 'tcg-main' }, R.newsBox,
         // ricerca e «Aggiungi carta» fissi in alto mentre si scorre l'elenco (deciso con Mattia)
-        h('div', { class: 'tcg-tools' }, R.cards.length ? search : '',
+        h('div', { class: 'tcg-tools' }, R.cards.length ? search : '', R.cards.length ? statusSwitches(list) : '',
           h('button', { type: 'button', onclick: () => openCard(null) }, 'Aggiungi carta')),
         list),
       R.cards.length ? setsPanel(list) : '')));
@@ -80,6 +81,47 @@ function drawRaw() {
   loadPhotos();
 }
 
+
+// Stati da mostrare (deciso con Mattia): un interruttore per stato, ricordati nel browser; accesi = carte visibili
+const shownStatuses = () => { try { return M.parseStatuses(localStorage.getItem('tcg.stati')); } catch { return M.parseStatuses(null); } };
+function statusSwitches(list) {
+  const on = shownStatuses();
+  const count = (code) => R.cards.filter((c) => M.statusOf(c) === code).length;
+  return h('div', { class: 'tcg-status-switches', role: 'group', 'aria-label': 'Stati da mostrare' },
+    M.STATUSES.map((s) => {
+      const box = h('input', { type: 'checkbox', class: 'switch', role: 'switch', checked: on.has(s.code) });
+      box.addEventListener('change', () => {
+        const now = shownStatuses();
+        if (box.checked) now.add(s.code); else now.delete(s.code);
+        remember('stati', JSON.stringify(M.STATUSES.map((x) => x.code).filter((c) => now.has(c))));
+        fillList(list);
+      });
+      return h('label', { class: 'check status-' + s.code }, box, ` ${s.label} `, h('span', { class: 'muted' }, `(${count(s.code)})`));
+    }));
+}
+
+// Cambio di stato dallo slot, senza aprire la carta: si salva subito; se non riesce torna com'era
+async function setStatus(c, status) {
+  const before = c.status;
+  c.status = status;
+  fillList(R.list);
+  try {
+    await rows(sb.from('tcg_raw').update({ status }).eq('id', c.id).select('id'));
+  } catch (e) {
+    c.status = before;
+    fillList(R.list);
+    say(`${c.card_name}: stato non salvato: ${e.message}.${SQL_HINT}`, true);
+    return;
+  }
+  drawStatusCounts();
+}
+// numeri accanto agli interruttori
+function drawStatusCounts() {
+  for (const s of M.STATUSES) {
+    const n = R.root.querySelector(`.tcg-status-switches .status-${s.code} .muted`);
+    if (n) n.textContent = `(${R.cards.filter((c) => M.statusOf(c) === s.code).length})`;
+  }
+}
 // gruppi chiusi (espansione e lingua), ricordati nel browser
 const closedGroups = () => { try { return new Set(JSON.parse(recall('gruppi.chiusi', '[]'))); } catch { return new Set(); } };
 
@@ -93,9 +135,11 @@ function fillList(box) {
   }
   R.thumbs.clear();
   const setNames = M.setOrder(R.cards, R.order).map((s) => s.set_name);
-  const groups = M.groupCards(R.cards.filter((c) => M.matchCard(c, R.query)), setNames);
+  const on = shownStatuses();
+  const groups = M.groupCards(R.cards.filter((c) => on.has(M.statusOf(c)) && M.matchCard(c, R.query)), setNames);
   if (!groups.length) {
-    box.replaceChildren(h('p', { class: 'muted' }, 'Nessuna carta corrisponde alla ricerca.'));
+    box.replaceChildren(h('p', { class: 'muted' }, !on.size ? 'Accendi almeno uno stato (Owned, Delivering, Wish) per vedere le carte.'
+      : R.query.trim() ? 'Nessuna carta corrisponde alla ricerca.' : 'Nessuna carta con gli stati accesi.'));
     return;
   }
   const closed = closedGroups();
@@ -121,9 +165,13 @@ function fillList(box) {
 }
 
 // Slot del raccoglitore: foto grande (apre la foto con la scelta), nome (apre la modifica), espansione e
-// numero (fuori serie in verde), lingua e condizioni, modifica ed eliminazione
+// numero (fuori serie in verde), lingua, condizioni, stato (menu: si salva subito), modifica ed eliminazione
 function slot(c) {
-  return h('li', { class: 'tcg-slot' },
+  const status = M.statusOf(c);
+  const sel = h('select', { class: 'tcg-slot-status', 'aria-label': 'Stato di ' + c.card_name, title: 'Stato' },
+    M.STATUSES.map((s) => h('option', { value: s.code, selected: s.code === status }, s.label)));
+  sel.addEventListener('change', () => setStatus(c, sel.value));
+  return h('li', { class: 'tcg-slot status-' + status, title: status === 'owned' ? null : M.statusLabel(status) },
     thumb(c, true),
     h('div', { class: 'tcg-slot-info' },
       h('button', { type: 'button', class: 'tcg-slot-name', title: 'Modifica', onclick: () => openCard(c) }, c.card_name),
@@ -132,6 +180,7 @@ function slot(c) {
       h('span', { class: 'tcg-slot-foot' },
         h('span', { class: 'tcg-slot-lang' }, M.languageLabel(c.language)),
         condBadge(c.condition),
+        sel,
         h('span', { class: 'tcg-slot-act' },
           h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Modifica ' + c.card_name, title: 'Modifica', onclick: () => openCard(c) }, '✎'),
           h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Elimina ' + c.card_name, title: 'Elimina', onclick: () => removeCard(c) }, '✕')))));
@@ -311,6 +360,9 @@ function openCard(card) {
                   class: 'cond cond-' + c.code + (c.code === condition ? ' on' : ''),
                   onclick: () => { condition = c.code; drawConds(); } }, c.code)));
   drawConds();
+  // stato (Owned, Delivering, Wish): nuove carte con quello dell'ultima salvata
+  const statusSel = h('select', { id: 'tcg-status' }, M.STATUSES.map((s) => h('option', { value: s.code }, s.label)));
+  statusSel.value = card ? M.statusOf(card) : M.statusOf({ status: recall('stato', 'owned') });
   const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
   // foto: indirizzo scritto a mano e scelta di quella da mostrare (vuota = automatica)
   let photoUrl = card?.photo_url ?? '';
@@ -646,6 +698,7 @@ function openCard(card) {
     if (chosenCode && row.set_code === chosenCode.toUpperCase()) row.set_code = chosenCode;
     row.photo_url = photoUrl || null;
     row.photo_choice = choice || null;
+    row.status = statusSel.value;
     if (errors.length) {
       error.textContent = errors.join(' ');
       error.hidden = false;
@@ -674,6 +727,7 @@ function openCard(card) {
                                             set_code: row.set_code, official }));
     remember('lingua', row.language);
     remember('condizioni', row.condition);
+    remember('stato', row.status);
     drawRaw();
     if (again) {
       picked = null;
@@ -723,7 +777,8 @@ function openCard(card) {
         h('div', { class: 'field' }, h('label', { for: 'tcg-dex' }, 'Espansione'), own.el),
         h('div', { class: 'field' }, h('label', { for: 'tcg-card' }, 'Carta'),
           h('div', { class: 'tcg-set-pick' }, cardInput, cardList), cardHint),
-        h('div', { class: 'field' }, h('span', { class: 'label' }, 'Condizioni'), condBox)),
+        h('div', { class: 'field' }, h('span', { class: 'label' }, 'Condizioni'), condBox),
+        h('div', { class: 'field' }, h('label', { for: 'tcg-status' }, 'Stato'), statusSel)),
       preview),
     more,
     error,

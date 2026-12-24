@@ -1047,3 +1047,7 @@ alter table public.tcg_raw add column if not exists photo_choice text check (pho
 alter table public.tcg_raw add column if not exists photo_seen text;
 alter table public.tcg_raw drop column if exists tcgdex_west;
 alter table public.tcg_raw drop column if exists tcgdex_card;
+-- Stato della carta (deciso con Mattia): owned = posseduta, delivering = in arrivo, wish = desiderata
+alter table public.tcg_raw add column if not exists status text not null default 'owned';
+alter table public.tcg_raw drop constraint if exists tcg_raw_status_check;
+alter table public.tcg_raw add constraint tcg_raw_status_check check (status in ('owned', 'delivering', 'wish'));

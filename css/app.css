@@ -39,6 +39,8 @@
   /* TCG: badge delle condizioni delle carte, dai colori indicati da Mattia */
   --cond-mt: #1597a8; --cond-nm: #2f9e4f; --cond-ex: #7f8f1c; --cond-gd: #e8b10c;
   --cond-lp: #ec7a20; --cond-pl: #c5303d; --cond-po: #c5303d; --cond-ink: #ffffff; --cond-ink-dark: #1f1e1d;
+  /* stato delle carte (deciso con Mattia): Delivering = slot giallo pastello con testo scuro */
+  --tcg-deliv-bg: #f7e9a8; --tcg-deliv-line: #e3cf72; --tcg-deliv-ink: #2a2410; --tcg-deliv-muted: #5a4e25; --tcg-deliv-accent: #0d6b47;
   /* colori delle categorie dei preferiti: gli 8 toni della palette di riferimento per fondo scuro */
   --cat-blu: #338ced; --cat-arancio: #e76624; --cat-acqua: #00a888; --cat-giallo: #d28e05;
   --cat-magenta: #e24d8b; --cat-verde: #0aac23; --cat-viola: #9887ef; --cat-rosso: #eb6263;
@@ -897,9 +899,9 @@ body:not(.in-tcg) [data-app="tcg"]:not(.app-switch a) { display: none !important
 .tcg-head h1 { margin: 0; }
 .tcg-head .push { margin-left: auto; }
 /* ricerca e «Aggiungi carta» fissi in alto mentre si scorre (deciso con Mattia) */
-.tcg-tools { position: sticky; top: 0; z-index: 5; display: flex; gap: .6rem; align-items: center; background: var(--paper);
+.tcg-tools { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; background: var(--paper);
              padding: calc(.6rem + env(safe-area-inset-top)) 0 .6rem; margin: -.6rem 0 .15rem; }
-.tcg-tools .tcg-search { flex: 1 1 auto; min-width: 0; max-width: 40rem; margin: 0; }
+.tcg-tools .tcg-search { flex: 1 1 16rem; min-width: 0; max-width: 40rem; margin: 0; }
 .tcg-tools button { flex: none; }
 .icon-btn { all: unset; cursor: pointer; padding: .15rem .4rem; border-radius: 5px; color: var(--muted); }
 .icon-btn:hover { color: var(--ink); background: var(--surface-muted); }
@@ -949,6 +951,18 @@ li.tcg-slot { display: flex; flex-direction: column; gap: .55rem; padding: .6rem
 .tcg-slot-lang { color: var(--muted); font-size: .85rem; }
 .tcg-slot-act { margin-left: auto; display: flex; }
 .tcg-slot-act .icon-btn { padding: .15rem .35rem; }
+/* stato nello slot (deciso con Mattia): Wish = foto in bianco e nero, spenta; Delivering = slot giallo pastello */
+select.tcg-slot-status { width: auto; padding: .15rem .4rem; font-size: .82rem; min-height: 0; }
+li.tcg-slot.status-wish .tcg-thumb.big img { filter: grayscale(1); opacity: .45; }
+li.tcg-slot.status-delivering { background: var(--tcg-deliv-bg); border-color: var(--tcg-deliv-line); color: var(--tcg-deliv-ink); }
+li.tcg-slot.status-delivering .tcg-slot-set, li.tcg-slot.status-delivering .tcg-slot-lang,
+li.tcg-slot.status-delivering .icon-btn { color: var(--tcg-deliv-muted); }
+li.tcg-slot.status-delivering .icon-btn:hover { color: var(--tcg-deliv-ink); background: var(--tcg-deliv-line); }
+li.tcg-slot.status-delivering .tcg-slot-set .secret { color: var(--tcg-deliv-accent); }
+li.tcg-slot.status-delivering select.tcg-slot-status { background: var(--tcg-deliv-bg); color: var(--tcg-deliv-ink); border-color: var(--tcg-deliv-muted); color-scheme: light; }
+.tcg-status-switches { display: flex; flex-wrap: wrap; gap: .3rem 1rem; }
+.tcg-status-switches label.check { margin: 0; white-space: nowrap; }
+.tcg-status-switches label.check .muted { margin-left: .3rem; }
 .tcg-list { container-type: inline-size; }
 /* 4 colonne; 3 se l'elenco è stretto, 2 sul telefono */
 @container (max-width: 36rem) { ul.tcg-binder { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
