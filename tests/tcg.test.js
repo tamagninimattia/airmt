@@ -1,10 +1,9 @@
 // TCG, carte singole raw: numero della carta, fuori serie, controlli, ordinamento, ricerca, espansioni note
 import { test, eq, ok } from './runner.js';
 import { parseNumber, formatNumber, isSecret, validateCard, sortCards, matchCard, knownSets,
-  readLanguage, readCondition, importItems, IMPORT_COLUMNS, IMPORT_EXAMPLE,
-  dexLang, dexFamily, setKey, pickSet, localKey, subsetIds, dexImage, setOrder, setOrderChanges, nameKey,
+  dexLang, dexFamily, setKey, localKey, subsetIds, dexImage, setOrder, setOrderChanges, nameKey,
   setIdOf, isPocket, cardResults, ptcgImage, isPlaceholder, altFamily, photoPlan, shownSource, newSources, seenAfter,
-  validUrl, mergeSetLists, matchSet, rankSets, westName, speciesFrom, cardSig, sameCard, pickWestern, looseMatches, jpEnglishName, cardRows, matchCardRow } from '../js/tcg-model.js';
+  validUrl, mergeSetLists, matchSet, rankSets, westName, speciesFrom, cardSig, sameCard, pickWestern, looseMatches, jpEnglishName, cardRows, matchCardRow, groupCards } from '../js/tcg-model.js';
 import { JP_SETS } from '../js/tcg-jp-sets.js';
 import { JP_SPECIES } from '../js/tcg-jp-names.js';
 
@@ -60,56 +59,11 @@ test('TCG espansioni note: codice e totale dall\'ultima carta che li ha', () => 
   eq(m.get('B'), { code: null, total: null });
 });
 
-test('TCG import: lingua e condizioni come sigla, per intero o in inglese', () => {
-  eq([readLanguage('it'), readLanguage('Giapponese'), readLanguage('English'), readLanguage('klingon'), readLanguage('')], ['IT', 'JP', 'EN', null, null]);
-  eq([readCondition('nm'), readCondition('Near Mint'), readCondition('light-played'), readCondition('Mint'), readCondition('ottimo')], ['NM', 'NM', 'LP', 'MT', null]);
-});
-
-test('TCG import: il file di esempio si legge senza errori', () => {
-  const table = [IMPORT_COLUMNS, ...IMPORT_EXAMPLE].map((cells, i) => ({ line: i + 1, cells }));
-  const r = importItems(table, []);
-  eq(r.error, null);
-  eq(r.items.map((x) => x.errors), [[], [], []]);
-  eq(r.items.map((x) => [x.row.card_number, x.row.set_total, x.row.language, x.row.condition]),
-     [['135', null, 'IT', 'NM'], ['20', '131', 'IT', 'LP'], ['201', null, 'JP', 'MT']]);
-  eq([r.items[0].row.set_name, r.items[0].row.card_name, r.items[0].row.set_code, r.items[2].row.alt_set_name, r.items[2].row.alt_number],
-     ['', '', 'PRE', 'MEW', '199'], 'nomi da TCGdex dopo');
-});
-
-test('TCG import: totale e codice dall\'espansione nota, date di Excel, errori, copie già presenti', () => {
-  const existing = [{ set_name: 'Pokémon 151', set_code: 'MEW', card_number: '25', set_total: '165', card_name: 'Pikachu',
-                      language: 'IT', condition: 'NM', created_at: '2026-01-01' }];
-  const table = [
-    { line: 1, cells: ['Nome carta', 'Numero', 'Espansione', 'Lingua', 'Condizione'] },   // senza codice, altro ordine
-    { line: 2, cells: ['Pikachu', 25, 'Pokémon 151', 'Italiano', 'Near Mint'] },
-    { line: 3, cells: ['Abra', new Date(2026, 11, 1), 'Base', 'EN', 'EX'] },              // «1/12» diventato data
-    { line: 4, cells: ['', '7/102', 'Base', 'XX', 'ottimo'] }];
-  const r = importItems(table, existing);
-  const [a, b, c] = r.items;
-  eq([a.row.card_number, a.row.set_total, a.row.set_code, a.dup, a.errors], ['25', '165', 'MEW', 1, []]);
-  eq([b.row.card_number, b.row.set_total, b.errors], ['1', '12', []]);
-  eq(c.errors.length, 2, 'lingua e condizioni sconosciute (il nome si cerca dopo): ' + c.errors.join(' '));
-  ok(importItems([{ line: 1, cells: ['Carta', 'Numero'] }]).error.includes('Espansione'), 'colonne mancanti');
-});
-
 test('TCG foto: lingue e famiglie di espansioni di TCGdex', () => {
   eq([dexLang('IT'), dexLang('JP'), dexLang('ZH'), dexLang('PT')], ['it', 'ja', 'zh-tw', 'pt']);
   eq([dexFamily('IT'), dexFamily('EN'), dexFamily('JP'), dexFamily('KO')], ['int', 'int', 'ja', 'ko']);
   eq([setKey('Pokémon 151'), setKey('151'), setKey('Evoluzioni  Prismatiche!')], ['151', '151', 'evoluzioni prismatiche']);
   eq(dexImage('https://x/it/sv/sv03.5/199'), 'https://x/it/sv/sv03.5/199/low.webp');
-});
-
-test('TCG foto: espansione dal nome in più lingue, a parità di nome quella con lo stesso totale', () => {
-  const it = [{ id: 'sv03.5', name: '151', cardCount: { official: 165 } }, { id: 'sv08.5', name: 'Evoluzioni Prismatiche', cardCount: { official: 131 } },
-              { id: 'base1', name: 'Set Base', cardCount: { official: 102 } }, { id: 'base4', name: 'Set Base', cardCount: { official: 130 } }];
-  const en = [{ id: 'sv08.5', name: 'Prismatic Evolutions', cardCount: { official: 131 } }];
-  eq(pickSet({ setName: 'Pokémon 151', setTotal: '165' }, [it, en]), 'sv03.5');
-  eq(pickSet({ setName: 'prismatic evolutions' }, [it, en]), 'sv08.5');
-  eq(pickSet({ setName: 'Set Base', setTotal: '130' }, [it]), 'base4');
-  eq(pickSet({ setName: 'Set Base', setTotal: '999' }, [it]), 'base1');
-  eq(pickSet({ setName: 'Inventata' }, [it, en]), null);
-  const ja = [{ id: 'SV2a', name: 'ポケモンカード151', cardCount: { official: 165 } }];
-  eq(pickSet({ setName: '151 giapponese', code: 'sv2a', asian: true }, [ja]), 'SV2a', 'giapponese dal codice');
 });
 
 test('TCG foto: numero della carta e sotto-espansioni', () => {
@@ -213,20 +167,6 @@ test('TCG indirizzo della foto ed elenco delle espansioni', () => {
   ok(matchSet(sets.find((s) => s.id === 'sv03'), 'obsidian'));
   ok(matchSet(sets.find((s) => s.id === 'sv03.5'), 'sv03.5'));
   ok(!matchSet(sets.find((s) => s.id === 'sv03.5'), 'ossidiana'));
-});
-
-test('TCG import: altra versione facoltativa', () => {
-  const table = [{ line: 1, cells: [...IMPORT_COLUMNS] },
-    { line: 2, cells: ['SV2a', '201/165', 'JP', 'NM', '151', 'Charizard ex', 'MEW', '199/165'] },
-    { line: 3, cells: ['SV2a', '202/165', 'JP', 'NM', '', '', 'MEW', ''] },
-    { line: 4, cells: ['', '5', 'IT', 'NM', '', '', '', ''] },
-    { line: 5, cells: ['sv03.5', '25', 'IT', 'NM', '', '', '', ''] }];
-  const r = importItems(table, []);
-  eq([r.items[0].errors, r.items[0].row.alt_set_name, r.items[0].row.alt_number], [[], 'MEW', '199']);
-  ok(r.items[2].errors.some((e) => e.includes('codice dell\'espansione')), 'né codice né nome');
-  eq([r.items[3].errors, r.items[3].row.set_code, r.items[3].row.card_number], [[], 'SV03.5', '25'], 'solo codice e numero');
-  ok(r.items[1].errors.some((e) => e.includes('numero dell\'altra versione')));
-  eq(importItems([{ line: 1, cells: ['Espansione', 'Numero', 'Carta', 'Lingua', 'Condizioni'] }]).error, 'il file non ha righe sotto le intestazioni', 'colonne facoltative');
 });
 
 test('TCG nome inglese delle carte giapponesi: specie dal Pokédex, parti latine copiate', () => {
@@ -372,4 +312,13 @@ test('TCG elenco delle carte di un\'espansione: nome inglese, originale, solo in
   eq(rows.filter((r) => matchCardRow(r, '100/198')).map((r) => r.localId), ['100']);
   eq(rows.filter((r) => matchCardRow(r, 'rai')).map((r) => r.localId), ['010']);
   eq(jp.filter((r) => matchCardRow(r, 'charizard')).length, 1);
+});
+
+test('TCG raccoglitore: gruppi per espansione e lingua, nell\'ordine delle espansioni', () => {
+  const c = (set_name, language, card_number, condition = 'NM') => ({ set_name, language, card_number, condition, card_name: 'x', set_code: set_name[0] });
+  const cards = [c('Beta', 'JP', '2'), c('Alfa', 'IT', '10'), c('Alfa', 'JP', '1'), c('Alfa', 'IT', '2'), c('Beta', 'IT', '1')];
+  const g = groupCards(cards, ['Beta', 'Alfa']);
+  eq(g.map((x) => x.key), ['Beta|IT', 'Beta|JP', 'Alfa|IT', 'Alfa|JP']);
+  eq(g[2].cards.map((x) => x.card_number), ['2', '10']);
+  eq(g[0].set_code, 'B');
 });

@@ -1,10 +1,9 @@
 // TCG (deciso con Mattia): la collezione di carte collezionabili, sezione dell'app accanto ad AirTM ed Eureka.
-// Una scheda per categoria (#/tcg/<scheda>). Carte singole Raw: elenco con ricerca, finestra per aggiungere,
-// modificare ed eliminare (tabella tcg_raw), importazione da Excel e foto da TCGdex. Le altre schede sono ancora vuote.
+// Una scheda per categoria (#/tcg/<scheda>). Carte singole Raw: elenco a raccoglitore con ricerca, finestra per
+// aggiungere, modificare ed eliminare (tabella tcg_raw) e foto da TCGdex. Le altre schede sono ancora vuote.
 import { sb, rows, rowsAll } from '../db.js';
 import { h, say, clearMsg, confirmBox } from '../ui.js';
 import * as M from '../tcg-model.js';
-import { loadXlsx, readFile } from '../import-view.js';
 import * as D from '../tcgdex.js';
 import { JP_SETS } from '../tcg-jp-sets.js';
 import { JP_SPECIES } from '../tcg-jp-names.js';
@@ -63,8 +62,7 @@ function drawRaw() {
     h('div', { class: 'tcg-head' },
       h('h1', null, TCG_TABS.raw),
       h('span', { class: 'muted tcg-count' }, R.cards.length === 1 ? '1 carta' : `${R.cards.length} carte`),
-      h('button', { type: 'button', class: 'quiet push', onclick: openImport }, 'Importa da Excel'),
-      h('button', { type: 'button', onclick: () => openCard(null) }, 'Aggiungi carta')),
+      h('button', { type: 'button', class: 'push', onclick: () => openCard(null) }, 'Aggiungi carta')),
     h('div', { class: 'tcg-body' },
       h('div', { class: 'tcg-main' }, R.newsBox, R.cards.length ? search : '', list),
       R.cards.length ? setsPanel(list) : '')));
@@ -73,30 +71,61 @@ function drawRaw() {
   loadPhotos();
 }
 
+// gruppi chiusi (espansione e lingua), ricordati nel browser
+const closedGroups = () => { try { return new Set(JSON.parse(recall('gruppi.chiusi', '[]'))); } catch { return new Set(); } };
+
+// Elenco a raccoglitore (deciso con Mattia): un gruppo per espansione e lingua, che si chiude e si apre con un
+// clic sul titolo; dentro, una griglia di slot (4 colonne, 2 sul telefono) con la foto grande e sotto nome,
+// espansione e numero, lingua e condizioni. Con una ricerca i gruppi con risultati restano aperti.
 function fillList(box) {
   if (!R.cards.length) {
     box.replaceChildren(h('p', { class: 'muted' }, 'Nessuna carta: aggiungi la prima con «Aggiungi carta».'));
     return;
   }
   R.thumbs.clear();
-  const shown = M.sortCards(R.cards, M.setOrder(R.cards, R.order).map((s) => s.set_name)).filter((c) => M.matchCard(c, R.query));
-  if (!shown.length) {
+  const setNames = M.setOrder(R.cards, R.order).map((s) => s.set_name);
+  const groups = M.groupCards(R.cards.filter((c) => M.matchCard(c, R.query)), setNames);
+  if (!groups.length) {
     box.replaceChildren(h('p', { class: 'muted' }, 'Nessuna carta corrisponde alla ricerca.'));
     return;
   }
-  box.replaceChildren(h('div', { class: 'card tcg-table-wrap' }, h('table', { class: 'list tcg-table' },
-    h('thead', null, h('tr', null,
-      h('th', null, 'Espansione'), h('th', { class: 'num' }, 'Numero'),
-      h('th', null, 'Carta'), h('th', null, 'Lingua'), h('th', null, 'Condizioni'), h('th', { class: 'act' }))),
-    h('tbody', null, shown.map((c) => h('tr', null,
-      h('td', { class: 'c-set', 'data-num': (c.set_code ? c.set_code + ' ' : '') + M.formatNumber(c) }, c.set_code ? h('span', { class: 'set-code-inline' }, c.set_code) : null, c.set_name),
-      h('td', { class: 'num c-num' + (M.isSecret(c) ? ' secret' : ''), title: M.isSecret(c) ? 'Fuori serie' : null }, M.formatNumber(c)),
-      h('td', { class: 'c-name' }, h('div', { class: 'c-name-in' }, thumb(c), h('button', { type: 'button', class: 'link-plain tcg-name', title: 'Modifica', onclick: () => openCard(c) }, c.card_name))),
-      h('td', { class: 'c-lang', title: M.languageLabel(c.language) }, c.language),
-      h('td', { class: 'c-cond' }, condBadge(c.condition)),
-      h('td', { class: 'act' },
-        h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Modifica ' + c.card_name, title: 'Modifica', onclick: () => openCard(c) }, '✎'),
-        h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Elimina ' + c.card_name, title: 'Elimina', onclick: () => removeCard(c) }, '✕'))))))));
+  const closed = closedGroups();
+  const searching = Boolean(R.query.trim());
+  const toggle = (key) => {
+    const set = closedGroups();
+    if (set.has(key)) set.delete(key); else set.add(key);
+    remember('gruppi.chiusi', JSON.stringify([...set]));
+    fillList(box);
+  };
+  box.replaceChildren(...groups.map((g) => {
+    const open = searching || !closed.has(g.key);
+    const n = g.cards.length;
+    return h('section', { class: 'tcg-group' + (open ? ' open' : '') },
+      h('button', { type: 'button', class: 'tcg-group-head', 'aria-expanded': String(open), onclick: () => toggle(g.key) },
+        h('span', { class: 'chev', 'aria-hidden': 'true' }, open ? '▾' : '▸'),
+        g.set_code ? h('span', { class: 'set-code-inline' }, g.set_code) : '',
+        h('span', { class: 'tcg-group-name' }, g.set_name),
+        h('span', { class: 'tcg-group-lang' }, M.languageLabel(g.language)),
+        h('span', { class: 'muted tcg-group-count' }, n === 1 ? '1 carta' : `${n} carte`)),
+      open ? h('ul', { class: 'tcg-binder' }, g.cards.map(slot)) : '');
+  }));
+}
+
+// Slot del raccoglitore: foto grande (apre la foto con la scelta), nome (apre la modifica), espansione e
+// numero (fuori serie in verde), lingua e condizioni, modifica ed eliminazione
+function slot(c) {
+  return h('li', { class: 'tcg-slot' },
+    thumb(c, true),
+    h('div', { class: 'tcg-slot-info' },
+      h('button', { type: 'button', class: 'tcg-slot-name', title: 'Modifica', onclick: () => openCard(c) }, c.card_name),
+      h('span', { class: 'tcg-slot-set' }, c.set_name, ' · ',
+        h('span', { class: M.isSecret(c) ? 'secret' : null, title: M.isSecret(c) ? 'Fuori serie' : null }, M.formatNumber(c))),
+      h('span', { class: 'tcg-slot-foot' },
+        h('span', { class: 'tcg-slot-lang' }, M.languageLabel(c.language)),
+        condBadge(c.condition),
+        h('span', { class: 'tcg-slot-act' },
+          h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Modifica ' + c.card_name, title: 'Modifica', onclick: () => openCard(c) }, '✎'),
+          h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Elimina ' + c.card_name, title: 'Elimina', onclick: () => removeCard(c) }, '✕')))));
 }
 
 export function condBadge(code) {
@@ -755,262 +784,6 @@ async function removeCard(card) {
 }
 
 // ---------------------------------------------------------------------
-// Importazione da Excel (deciso con Mattia): file di esempio, file trascinato, anteprima con gli errori
-// per riga e le copie già in collezione, poi inserimento delle righe spuntate. Le espansioni (e quelle
-// dell'altra versione) si cercano su TCGdex dal codice o dal nome: se non si trovano la carta entra lo
-// stesso, senza foto finché non si sceglie l'espansione modificandola.
-// ---------------------------------------------------------------------
-
-// File di esempio .xlsx: foglio «Carte» da compilare (colonne dei numeri in formato testo, così Excel non
-// trasforma 1/12 in una data) e foglio «Valori» con lingue e condizioni ammesse
-export function exampleWorkbook(XLSX) {
-  const cards = XLSX.utils.aoa_to_sheet([M.IMPORT_COLUMNS, ...M.IMPORT_EXAMPLE]);
-  const numCols = [M.IMPORT_COLUMNS.indexOf('Numero'), M.IMPORT_COLUMNS.indexOf('Numero altra versione')];
-  for (let r = 1; r <= 1000; r++) {
-    for (const c of numCols) {
-      const ref = XLSX.utils.encode_cell({ r, c });
-      cards[ref] ??= { t: 's', v: '' };
-      cards[ref].z = '@';
-    }
-  }
-  cards['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: 1000, c: M.IMPORT_COLUMNS.length - 1 } });
-  cards['!cols'] = [{ wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 28 }, { wch: 28 }, { wch: 22 }, { wch: 22 }];
-  const values = XLSX.utils.aoa_to_sheet([
-    ['Lingua', 'Sigla', '', 'Condizioni', 'Sigla'],
-    ...Array.from({ length: Math.max(M.LANGUAGES.length, M.CONDITIONS.length) }, (_, i) => [
-      M.LANGUAGES[i]?.label ?? '', M.LANGUAGES[i]?.code ?? '', '', M.CONDITIONS[i]?.label ?? '', M.CONDITIONS[i]?.code ?? ''])]);
-  values['!cols'] = [{ wch: 14 }, { wch: 8 }, { wch: 3 }, { wch: 14 }, { wch: 8 }];
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, cards, 'Carte');
-  XLSX.utils.book_append_sheet(wb, values, 'Valori');
-  return wb;
-}
-
-async function downloadExample() {
-  try {
-    const XLSX = await loadXlsx();
-    XLSX.writeFile(exampleWorkbook(XLSX), 'carte-raw-esempio.xlsx');
-  } catch (e) {
-    say('File di esempio non creato: ' + e.message + '.', true);
-  }
-}
-
-// Famiglia di espansioni -> lingua di una carta finta per findSet (occidentali: nomi in italiano e in inglese)
-const FAMILY_LANG = { int: 'IT', ja: 'JP', ko: 'KO', 'zh-tw': 'ZH' };
-
-// Espansione dal codice (identificativo o sigla) o, se non si trova, dal nome; null se nessuna
-async function resolveSet(code, name, family, total) {
-  let s = code ? await setByCode(code, family).catch(() => null) : null;
-  if (!s && name) {
-    const id = await D.findSet([{ set_name: name, set_code: null, set_total: total, language: FAMILY_LANG[family] ?? 'IT' }]).catch(() => null);
-    if (id) s = (await familySets(family).catch(() => [])).find((x) => x.id === id) ?? null;
-  }
-  return s;
-}
-
-// Nome inglese di un'espansione: occidentale da TCGdex, asiatica dalla tabella JP_SETS o da una carta già in
-// collezione; null se non c'è (allora va scritto)
-function englishSetName(s, family) {
-  if (family === 'int' || JP_SETS[s.id]) return s.name;
-  return R.cards.find((c) => c.tcgdex_set === s.id && M.dexFamily(c.language) === family && c.set_name)?.set_name ?? null;
-}
-
-// Nome inglese di una carta: occidentale dalla stessa carta in inglese; asiatica dall'altra versione se c'è,
-// altrimenti dal numero del Pokédex (westName); null se non si trova (allenatori ed energie senza altra versione)
-async function englishCardName({ language, set, number, altSet, altNumber }) {
-  const lang = M.dexLang(language);
-  if (!M.isAsian(language)) {
-    const x = await D.cardIn('en', set, number).catch(() => null) ?? (lang !== 'en' ? await D.cardIn(lang, set, number).catch(() => null) : null);
-    return x?.name ?? null;
-  }
-  if (altSet && altNumber) {
-    for (const l of ['en', 'it']) {
-      const x = await D.cardIn(l, altSet, altNumber).catch(() => null);
-      if (x) return x.name;
-    }
-  }
-  const x = await D.cardIn(lang, set, number).catch(() => null);
-  if (!x) return null;
-  const dex = await D.cardDex(lang, x.id).catch(() => null);
-  const species = dex?.dexId ? await D.speciesName(dex.dexId).catch(() => null) : null;
-  return M.westName(x.name, species);
-}
-
-// Righe importate completate da TCGdex (deciso con Mattia: nel file bastano codice e numero): espansione,
-// nome inglese dell'espansione e della carta se mancano, totale ufficiale, sigla stampata, altra versione.
-// Quello che non si trova diventa un errore della riga (i nomi servono) o un avviso (espansione senza foto).
-async function linkImported(items, progress = () => {}) {
-  const good = items.filter((i) => !i.errors.length);
-  const memo = new Map();
-  const once = (k, fn) => { if (!memo.has(k)) memo.set(k, fn()); return memo.get(k); };
-  let done = 0;
-  const one = async (x) => {
-    const r = x.row;
-    const code = r.set_code;
-    const fam = M.dexFamily(r.language);
-    const s = await once(`o|${fam}|${code ?? ''}|${M.setKey(r.set_name)}`, () => resolveSet(code, r.set_name, fam, r.set_total));
-    if (s) {
-      r.tcgdex_set = s.id;
-      if (!r.set_name) r.set_name = englishSetName(s, fam) ?? '';
-      if (!r.set_total && s.official) r.set_total = String(s.official);
-      r.set_code = M.isAsian(r.language) ? s.id
-        : await once(`c|${s.id}`, () => D.setCards('en', s.id).then((d) => d?.code ?? null).catch(() => null)) ?? code ?? s.id.toUpperCase();
-    }
-    if (r.alt_set_name) {
-      const af = M.altFamily(r.language);
-      const a = await once(`a|${af}|${r.alt_set_name}`, () => resolveSet(r.alt_set_name, r.alt_set_name, af, null));
-      if (a) { r.alt_set = a.id; r.alt_set_name = englishSetName(a, af) ?? r.alt_set_name; }
-    }
-    // senza altra versione nel file: trovata dai dati di gioco (deciso con Mattia), per le carte asiatiche
-    // l'occidentale (findWestern), per le occidentali la giapponese (findJapanese)
-    let westWarn = '';
-    if (s && !r.alt_set_name) {
-      const asian = M.isAsian(r.language), lang = M.dexLang(r.language);
-      const card = await D.cardIn(lang, s.id, r.card_number).catch(() => null)
-        ?? (asian ? null : await D.cardIn('en', s.id, r.card_number).catch(() => null));
-      const w = card ? await once(`w|${card.id}|${asian}`, () => (asian ? D.findWestern(lang, card.id) : D.findJapanese(lang, card.id)).catch(() => null)) : null;
-      const what = asian ? 'occidentale' : 'giapponese';
-      if (w?.sure) {
-        r.alt_set = M.setIdOf(w.best.id);
-        r.alt_number = w.best.localId;
-        r.alt_set_name = (await familySets(M.altFamily(r.language)).catch(() => [])).find((x) => x.id === r.alt_set)?.name ?? r.alt_set;
-      } else if (card) {
-        westWarn = w?.matches.length === 1 ? `possibile versione ${what} da confermare dalla carta`
-          : w?.matches.length ? `${w.matches.length} versioni ${asian ? 'occidentali' : 'giapponesi'} possibili: sceglila dalla carta` : `versione ${what} non trovata in automatico`;
-      }
-    }
-    if (!r.card_name && r.tcgdex_set) {
-      r.card_name = await englishCardName({ language: r.language, set: r.tcgdex_set, number: r.card_number,
-                                            altSet: r.alt_set, altNumber: r.alt_number }) ?? '';
-    }
-    if (!s && !r.set_name) x.errors.push(`Codice «${code}» non trovato su TCGdex: controllalo o scrivi il nome nella colonna Espansione.`);
-    else if (!r.set_name) x.errors.push('Nome inglese dell\'espansione non in tabella: scrivilo nella colonna Espansione.');
-    if (!r.card_name && (s || r.set_name)) x.errors.push('Nome della carta non trovato su TCGdex: scrivilo nella colonna Carta.');
-    x.warn = [s ? '' : r.set_name ? 'espansione non trovata su TCGdex (niente foto finché non la scegli dalla carta)' : '',
-              r.alt_set_name && !r.alt_set ? 'altra versione non trovata su TCGdex' : '', westWarn].filter(Boolean).join('; ');
-    x.dup = x.errors.length ? 0 : M.dupCount(r, R.cards);
-    progress(++done, good.length);
-  };
-  const queue = [...good];
-  await Promise.all(Array.from({ length: 6 }, async () => { while (queue.length) await one(queue.shift()); }));
-}
-
-function openImport() {
-  clearMsg();
-  const body = h('div', { class: 'tcg-import' });
-  const picker = h('input', { type: 'file', accept: '.xlsx,.xlsm,.xls,.csv', hidden: true });
-  const drop = h('div', { class: 'drop', tabindex: '0', role: 'button',
-                          'aria-label': 'Trascina qui il file Excel, oppure premi per sceglierlo' },
-    h('strong', null, 'Trascina qui il file Excel'),
-    h('span', null, 'oppure clicca per sceglierlo (.xlsx o .csv)'));
-  const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
-  const closeBtn = h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Chiudi');
-  const actions = h('div', { class: 'actions' }, closeBtn);
-
-  async function take(file) {
-    if (!file) return;
-    error.hidden = true;
-    drop.classList.add('busy');
-    try {
-      const { error: err, items } = M.importItems(await readFile(file), R.cards);
-      if (err) throw new Error(err);
-      const status = h('p', { class: 'muted' }, 'Cerco espansioni e nomi su TCGdex…');
-      body.replaceChildren(status);
-      await linkImported(items, (d, n) => { status.textContent = `Cerco espansioni e nomi su TCGdex… ${d} di ${n}`; });
-      preview(file.name, items);
-    } catch (e) {
-      body.replaceChildren(drop, picker);
-      error.textContent = 'File non letto: ' + e.message + '.';
-      error.hidden = false;
-    } finally {
-      drop.classList.remove('busy');
-      picker.value = '';
-    }
-  }
-  drop.addEventListener('click', () => picker.click());
-  drop.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); picker.click(); } });
-  picker.addEventListener('change', () => take(picker.files[0]));
-  drop.addEventListener('dragover', (ev) => { ev.preventDefault(); drop.classList.add('over'); });
-  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
-  drop.addEventListener('drop', (ev) => { ev.preventDefault(); drop.classList.remove('over'); take(ev.dataTransfer.files[0]); });
-
-  // anteprima: righe valide spuntate, con errori non importabili; le copie già in collezione restano spuntate
-  function preview(name, items) {
-    const good = items.filter((x) => !x.errors.length);
-    const bad = items.length - good.length;
-    const picked = new Set(good);
-    const go = h('button', { type: 'button' });
-    const count = () => {
-      go.textContent = picked.size === 1 ? 'Importa 1 carta' : `Importa ${picked.size} carte`;
-      go.disabled = !picked.size;
-    };
-    go.addEventListener('click', () => save([...picked].map((x) => x.row), name));
-    const dups = good.filter((x) => x.dup).length;
-    const lost = good.filter((x) => !x.row.tcgdex_set).length;
-    body.replaceChildren(
-      h('p', null, h('strong', null, name), good.length === 1 ? ' · 1 carta da importare' : ` · ${good.length} carte da importare`,
-        bad ? h('span', { class: 'neg' }, bad === 1 ? ' · 1 riga con errori (non si importa)' : ` · ${bad} righe con errori (non si importano)`) : '',
-        dups ? h('span', { class: 'warn-text' }, ` · ${dups} già in collezione (togli la spunta se non sono copie in più)`) : '',
-        lost ? h('span', { class: 'warn-text' }, ` · ${lost} senza espansione di TCGdex (niente foto finché non la scegli)`) : ''),
-      h('div', { class: 'card tcg-import-list' }, h('table', { class: 'list' },
-        h('thead', null, h('tr', null, h('th'), h('th', { class: 'num' }, 'Riga'), h('th', null, 'Espansione'), h('th', null, 'TCGdex'),
-          h('th', { class: 'num' }, 'Numero'), h('th', null, 'Carta'), h('th', null, 'Lingua'), h('th', null, 'Condizioni'),
-          h('th', null, 'Altra versione'), h('th', null, 'Note'))),
-        h('tbody', null, items.map((x) => {
-          const box = h('input', { type: 'checkbox', checked: !x.errors.length, disabled: Boolean(x.errors.length),
-                                   'aria-label': 'Importa la riga ' + x.line });
-          box.addEventListener('change', () => { box.checked ? picked.add(x) : picked.delete(x); count(); });
-          return h('tr', { class: x.errors.length ? 'bad' : x.dup ? 'dup' : null },
-            h('td', null, box), h('td', { class: 'num muted' }, x.line),
-            h('td', null, (x.row.set_code ? x.row.set_code + ' · ' : '') + (x.row.set_name || '')),
-            h('td', { class: x.row.tcgdex_set ? 'muted' : 'warn-text' }, x.errors.length ? '' : x.row.tcgdex_set ?? 'non trovata'),
-            h('td', { class: 'num' }, x.row.card_number ? M.formatNumber(x.row) : ''),
-            h('td', null, x.row.card_name),
-            h('td', null, x.row.language || ''),
-            h('td', null, x.row.condition ? condBadge(x.row.condition) : ''),
-            h('td', null, x.row.alt_set_name ? `${x.row.alt_set_name}${x.row.alt_set ? ' (' + x.row.alt_set + ')' : ''} n. ${x.row.alt_number}` : ''),
-            h('td', { class: 'tcg-note' }, x.errors.length ? x.errors.join(' ')
-              : [x.dup ? (x.dup === 1 ? 'già in collezione' : `già in collezione (${x.dup})`) : '', x.warn ?? ''].filter(Boolean).join('; ')));
-        })))));
-    count();
-    actions.replaceChildren(go,
-      h('button', { type: 'button', class: 'quiet', onclick: () => { body.replaceChildren(drop, picker); actions.replaceChildren(closeBtn); } }, 'Scegli un altro file'),
-      h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Annulla'));
-  }
-
-  async function save(list, name) {
-    error.hidden = true;
-    const saved = [];
-    try {
-      for (let i = 0; i < list.length; i += 500) {
-        saved.push(...await rows(sb.from('tcg_raw').insert(list.slice(i, i + 500)).select('*')));
-      }
-    } catch (e) {
-      R.cards = [...R.cards, ...saved];
-      drawRaw();
-      error.textContent = `Importazione interrotta dopo ${saved.length} carte: ${e.message}.` + SQL_HINT;
-      error.hidden = false;
-      return;
-    }
-    R.cards = [...R.cards, ...saved];
-    dlg.close();
-    drawRaw();
-    say(saved.length === 1 ? `Importata 1 carta da ${name}.` : `Importate ${saved.length} carte da ${name}.`);
-  }
-
-  body.replaceChildren(drop, picker);
-  const dlg = h('dialog', { class: 'sheet xwide' },
-    h('h2', null, 'Importa da Excel'),
-    h('p', { class: 'hint' },
-      h('a', { href: '#', onclick: (ev) => { ev.preventDefault(); downloadExample(); } }, 'Scarica il file di esempio'),
-      ' (bastano Codice, Numero, Lingua e Condizioni: i nomi in inglese si compilano da TCGdex; Espansione e Carta servono solo per correggerli, Codice e Numero altra versione sono facoltativi)'),
-    body, error, actions);
-  dlg.addEventListener('close', () => dlg.remove());
-  document.body.append(dlg);
-  dlg.showModal();
-}
-
-// ---------------------------------------------------------------------
 // Foto (deciso con Mattia): tre foto possibili per carta, lingua della carta, altra versione e indirizzo
 // scritto a mano (vedi photoPlan); si mostra quella scelta (photo_choice) o la prima disponibile. Una foto
 // conta solo se si carica davvero (pokemontcg.io manda il retro della carta al posto di quelle che non ha).
@@ -1060,8 +833,8 @@ async function resolvePhotos(c) {
 }
 
 // Miniatura accanto al nome: si aggiorna da sola quando le foto arrivano
-function thumb(c) {
-  const b = h('button', { type: 'button', class: 'tcg-thumb', 'aria-label': 'Foto di ' + c.card_name, onclick: () => openPhoto(c.id) });
+function thumb(c, big = false) {
+  const b = h('button', { type: 'button', class: 'tcg-thumb', 'data-big': big ? '1' : null, 'aria-label': 'Foto di ' + c.card_name, onclick: () => openPhoto(c.id) });
   R.thumbs.set(c.id, b);
   paintThumb(c.id);
   return b;
@@ -1071,18 +844,19 @@ function paintThumb(id) {
   if (!b) return;
   const p = R.photos.get(id);
   const c = R.cards.find((x) => x.id === id);
+  const base = 'tcg-thumb' + (b.dataset.big ? ' big' : '');
   if (!p || p.loading || !c) {
-    b.className = 'tcg-thumb loading';
+    b.className = base + ' loading';
     b.title = 'Cerco la foto…';
     b.replaceChildren('');
     return;
   }
   const src = M.shownSource(p.avail, c.photo_choice);
   const news = R.news.has(id);
-  b.className = 'tcg-thumb' + (src ? '' : ' none') + (src === 'alt' ? ' alt' : '') + (news ? ' news' : '');
+  b.className = base + (src ? '' : ' none') + (src === 'alt' ? ' alt' : '') + (news ? ' news' : '');
   b.title = (src === 'alt' ? 'Foto dell\'altra versione' : src === 'url' ? 'Foto dal tuo indirizzo' : src ? 'Foto' : 'Foto non trovata')
     + (news ? ' · nuova foto disponibile' : '');
-  b.replaceChildren(src ? h('img', { src: p[src].src, alt: '', loading: 'lazy', decoding: 'async' }) : '?');
+  b.replaceChildren(src ? h('img', { src: (b.dataset.big ? p[src].big ?? p[src].src : p[src].src), alt: '', loading: 'lazy', decoding: 'async' }) : (b.dataset.big ? h('span', { class: 'tcg-thumb-none' }, 'Foto non trovata') : '?'));
 }
 
 // Foto già viste da salvare (prima volta: senza avviso), raccolte e scritte insieme

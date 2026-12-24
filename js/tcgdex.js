@@ -66,23 +66,6 @@ export const setCards = (lang, id) => get(`/${lang}/sets/${encodeURIComponent(id
 export const byCode = (code) => get(`/en/sets?abbreviation.official=eq:${encodeURIComponent(code)}`, `tcg.dex.code.${code}`,
   (list) => (Array.isArray(list) && list.length === 1 ? list[0].id : null));
 
-/**
- * Espansione di TCGdex per un gruppo di carte con la stessa espansione e famiglia (vedi dexFamily):
- * codice, poi nome nelle lingue delle carte e in inglese. null se non si trova.
- */
-export async function findSet(cards) {
-  const c = cards[0];
-  const asian = M.isAsian(c.language);
-  const code = cards.map((x) => x.set_code).find(Boolean);
-  if (code && !asian) {
-    const id = await byCode(code).catch(() => null);
-    if (id) return id;
-  }
-  const langs = [...new Set([...cards.map((x) => M.dexLang(x.language)), ...(asian ? [] : ['en'])])];
-  const lists = await Promise.all(langs.map((l) => setList(l).catch(() => [])));
-  return M.pickSet({ setName: c.set_name, setTotal: cards.map((x) => x.set_total).find(Boolean), code, asian }, lists);
-}
-
 const lookup = (set, number) => set?.cards.find(([n]) => M.localKey(n) === M.localKey(number));
 
 /**
