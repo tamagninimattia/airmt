@@ -215,7 +215,6 @@ function fillSlabs(box, visible, on) {
 
 // Slab: case trasparente con l'etichetta in alto (espansione e numero, nome, lingua; casa di gradazione e voto)
 // e la carta nella finestra; sotto stato, maniglia per spostarla, modifica ed eliminazione
-const graderClass = (g) => 'grader-' + String(g ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '');
 function slab(c) {
   const status = M.statusOf(c);
   const sel = h('select', { class: 'tcg-slot-status', 'aria-label': 'Stato di ' + c.card_name, title: 'Stato' },
@@ -223,15 +222,7 @@ function slab(c) {
   sel.addEventListener('change', () => setStatus(c, sel.value));
   return h('li', { class: 'tcg-slot tcg-slab-slot status-' + status, 'data-id': c.id, title: status === 'owned' ? null : M.statusLabel(status) },
     h('div', { class: 'slab-case' },
-      h('div', { class: 'slab-label ' + graderClass(c.grader) },
-        h('div', { class: 'slab-info' },
-          h('span', { class: 'slab-set' }, c.set_code ? h('span', { class: 'slab-code' }, c.set_code) : '', c.set_code ? ' · ' : '', c.set_name),
-          h('button', { type: 'button', class: 'slab-name', title: 'Modifica', onclick: () => openCard(c) }, c.card_name),
-          h('span', { class: 'slab-meta' }, M.languageLabel(c.language), ' · ',
-            h('span', { class: M.isSecret(c) ? 'secret' : null }, '#' + M.formatNumber(c)))),
-        h('div', { class: 'slab-grade' },
-          h('span', { class: 'slab-logo' }, c.grader),
-          h('span', { class: 'slab-score' }, M.formatGrade(c.grade)))),
+      slabLabel(c),
       h('div', { class: 'slab-window' }, thumb(c, true))),
     h('div', { class: 'tcg-slot-foot slab-foot' },
       h('span', { class: 'set-grip slab-grip', tabindex: '0', role: 'button', title: 'Trascina per spostare (o usa le frecce)',
@@ -242,6 +233,24 @@ function slab(c) {
         h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Elimina ' + c.card_name, title: 'Elimina', onclick: () => removeCard(c) }, '✕'))));
 }
 
+
+// Etichetta dello slab (deciso con Mattia, dagli esempi di PSA, GRAAD, AiGrading e Beckett; Collect Aura a
+// tentativo): stessi pezzi per tutte le case, disposti dal CSS della casa (label-<casa>). Loghi in icons/graders.
+const GRADER_LOGOS = { PSA: 'psa', GRAAD: 'graad', AiGrading: 'aigrading', 'Collect Aura': 'collectaura', BGS: 'bgs' };
+function slabLabel(c) {
+  const slug = GRADER_LOGOS[c.grader] ?? 'psa';
+  const grade = Number(c.grade);
+  return h('div', { class: `slab-label label-${slug}` + (c.grader === 'BGS' && grade >= 9.5 ? ' gold' : '') },
+    h('img', { class: 'lb-logo', src: `icons/graders/${slug}.png?v=1`, alt: c.grader, title: c.grader }),
+    h('span', { class: 'lb-set' }, c.set_code ? h('b', null, c.set_code, ' ') : '', c.set_name),
+    h('button', { type: 'button', class: 'lb-name', title: 'Modifica', onclick: () => openCard(c) }, c.card_name),
+    h('span', { class: 'lb-lang', title: M.languageLabel(c.language) }, slug === 'graad' ? c.language : M.languageLabel(c.language)),
+    h('span', { class: 'lb-num' + (M.isSecret(c) ? ' secret' : '') }, '#' + M.formatNumber(c)),
+    h('span', { class: 'lb-grade' }, M.formatGrade(c.grade)),
+    h('span', { class: 'lb-desc' }, M.gradeName(c.grader, c.grade)),
+    slug === 'psa' ? h('span', { class: 'lb-bar', 'aria-hidden': 'true' }) : '',
+    slug === 'aigrading' ? h('span', { class: 'lb-line', 'aria-hidden': 'true' }) : '');
+}
 // Griglia riordinabile: si trascina dalla maniglia (mouse e dito; vicino ai bordi la pagina scorre), da
 // tastiera con le frecce sulla maniglia; onDone(id in ordine) solo se l'ordine è cambiato
 function gridSortable(ul, onDone) {

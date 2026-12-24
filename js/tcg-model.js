@@ -592,3 +592,16 @@ export function sortOrderChanges(ids, cards) {
   const byId = new Map(cards.map((c) => [c.id, c]));
   return ids.map((id, i) => ({ id, sort_order: i + 1 })).filter((r) => byId.get(r.id)?.sort_order !== r.sort_order);
 }
+
+// Dicitura del voto sull'etichetta: PSA con la sua scala (mezzo voto = «+»), le altre case con quella di Beckett
+const PSA_NAMES = { 10: 'GEM MT', 9: 'MINT', 8: 'NM-MT', 7: 'NM', 6: 'EX-MT', 5: 'EX', 4: 'VG-EX', 3: 'VG', 2: 'GOOD', 1.5: 'FR', 1: 'PR' };
+const BGS_NAMES = { 10: 'PRISTINE', 9.5: 'GEM MINT', 9: 'MINT', 8.5: 'NM-MT+', 8: 'NM-MT', 7.5: 'NEAR MINT+', 7: 'NEAR MINT',
+  6.5: 'EX-NM+', 6: 'EX-NM', 5.5: 'EXCELLENT+', 5: 'EXCELLENT', 4.5: 'VG-EX+', 4: 'VG-EX', 3.5: 'VG+', 3: 'VG',
+  2.5: 'GOOD+', 2: 'GOOD', 1.5: 'FAIR', 1: 'POOR' };
+export function gradeName(grader, grade) {
+  const n = Number(grade);
+  if (!Number.isFinite(n)) return '';
+  if (grader === 'PSA') return PSA_NAMES[n] ?? (PSA_NAMES[Math.floor(n)] ? PSA_NAMES[Math.floor(n)] + '+' : '');
+  // decimali diversi da ,5 (es. 8,3): la dicitura del voto intero sotto
+  return BGS_NAMES[n] ?? BGS_NAMES[Math.floor(n * 2) / 2] ?? '';
+}

@@ -3,7 +3,7 @@ import { test, eq, ok } from './runner.js';
 import { parseNumber, formatNumber, isSecret, validateCard, sortCards, matchCard, knownSets,
   dexLang, dexFamily, setKey, localKey, subsetIds, dexImage, setOrder, setOrderChanges, nameKey,
   setIdOf, isPocket, cardResults, ptcgImage, isPlaceholder, altFamily, photoPlan, shownSource, newSources, seenAfter,
-  validUrl, mergeSetLists, matchSet, rankSets, westName, speciesFrom, cardSig, sameCard, pickWestern, looseMatches, jpEnglishName, cardRows, matchCardRow, groupCards, statusOf, parseStatuses, parseGrade, formatGrade, sortGraded, mergeOrder, sortOrderChanges } from '../js/tcg-model.js';
+  validUrl, mergeSetLists, matchSet, rankSets, westName, speciesFrom, cardSig, sameCard, pickWestern, looseMatches, jpEnglishName, cardRows, matchCardRow, groupCards, statusOf, parseStatuses, parseGrade, formatGrade, sortGraded, mergeOrder, sortOrderChanges, gradeName } from '../js/tcg-model.js';
 import { JP_SETS } from '../js/tcg-jp-sets.js';
 import { JP_SPECIES } from '../js/tcg-jp-names.js';
 
@@ -352,4 +352,10 @@ test('TCG gradate: controlli di casa e voto al posto delle condizioni', () => {
   eq(r.errors, []);
   eq([r.row.grader, r.row.grade, 'condition' in r.row], ['PSA', 9.5, false]);
   eq(validateCard({ ...base, grader: 'XYZ', grade: '11' }, { graded: true }).errors.length, 2);
+});
+
+test('TCG gradate: dicitura del voto sull\'etichetta', () => {
+  eq([gradeName('PSA', 10), gradeName('PSA', 8.5), gradeName('PSA', 1.5), gradeName('BGS', 10), gradeName('BGS', 9.5),
+    gradeName('GRAAD', 8.3), gradeName('AiGrading', 7), gradeName('PSA', null)],
+  ['GEM MT', 'NM-MT+', 'FR', 'PRISTINE', 'GEM MINT', 'NM-MT', 'NEAR MINT', '']);
 });

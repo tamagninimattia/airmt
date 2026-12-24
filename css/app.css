@@ -44,8 +44,13 @@
   /* slab delle carte gradate: case trasparente ed etichette per casa di gradazione (tentativo, da rivedere con Mattia) */
   --slab-glass: rgb(255 255 255 / .07); --slab-glass-2: rgb(255 255 255 / .02); --slab-edge: rgb(255 255 255 / .30);
   --slab-shine: rgb(255 255 255 / .12); --slab-well: rgb(0 0 0 / .28);
-  --label-bg: #f4f2ec; --label-ink: #1d1c1a; --label-muted: #5d5a52; --label-logo-ink: #ffffff;
-  --grader-psa: #c8102e; --grader-bgs: #5b6168; --grader-graad: #1f4e8c; --grader-aigrading: #0f8a83; --grader-collectaura: #6d3fb0;
+  /* etichette degli slab, una per casa di gradazione (dagli esempi di Mattia) */
+  --label-font: Arial, Helvetica, sans-serif;
+  --psa-red: #d32a2f; --psa-paper: #fbfbf8; --psa-ink: #161616; --psa-silver-1: #eef0f2; --psa-silver-2: #b9bec4;
+  --graad-paper: #f3f4f1; --graad-green: #7cc254; --graad-ink: #1d1d1b; --graad-muted: #55564f; --graad-dot: rgb(0 0 0 / .07);
+  --ai-bg: #0b0b0d; --ai-ink: #ffffff; --ai-muted: #9ea2ab; --ai-blue: #2aa7e6; --ai-purple: #7b4fc9;
+  --bgs-bg: #0d0d0d; --bgs-silver: #d3d6da; --bgs-gold: #dcb76d;
+  --ca-paper: #ffffff; --ca-ink: #121212; --ca-muted: #5b5b5b; --ca-glow-1: rgb(123 79 201 / .20); --ca-glow-2: rgb(42 167 230 / .20);
   /* colori delle categorie dei preferiti: gli 8 toni della palette di riferimento per fondo scuro */
   --cat-blu: #338ced; --cat-arancio: #e76624; --cat-acqua: #00a888; --cat-giallo: #d28e05;
   --cat-magenta: #e24d8b; --cat-verde: #0aac23; --cat-viola: #9887ef; --cat-rosso: #eb6263;
@@ -1081,32 +1086,11 @@ details.tcg-more[open] summary { margin-bottom: .3rem; }
 /* TCG: carte gradate come slab (deciso con Mattia, tentativo): case trasparente, etichetta in alto, carta nella finestra */
 .tcg-body.solo { grid-template-columns: minmax(0, 1fr); }
 ul.tcg-slabs { gap: 1rem; }
-.slab-case { position: relative; padding: .45rem; border-radius: 12px; border: 1px solid var(--slab-edge);
+.slab-case { container-type: inline-size; position: relative; padding: .45rem; border-radius: 12px; border: 1px solid var(--slab-edge);
              background: linear-gradient(160deg, var(--slab-glass), var(--slab-glass-2) 45%, var(--slab-glass));
              box-shadow: inset 0 1px 0 var(--slab-shine), inset 0 0 0 4px var(--slab-glass-2), 0 6px 16px rgb(0 0 0 / .35); }
 .slab-case::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
                     background: linear-gradient(115deg, transparent 30%, var(--slab-shine) 38%, transparent 47%); }
-.slab-label { --grader: var(--grader-psa); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; align-items: stretch;
-              background: var(--label-bg); color: var(--label-ink); border-radius: 6px; padding: .4rem .5rem;
-              border: 2px solid var(--grader); }
-.slab-label.grader-bgs { --grader: var(--grader-bgs); }
-.slab-label.grader-graad { --grader: var(--grader-graad); }
-.slab-label.grader-aigrading { --grader: var(--grader-aigrading); }
-.slab-label.grader-collectaura { --grader: var(--grader-collectaura); }
-.slab-info { display: flex; flex-direction: column; min-width: 0; gap: .05rem; line-height: 1.2; }
-.slab-set { font-size: .68rem; text-transform: uppercase; letter-spacing: .03em; color: var(--label-muted);
-            overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.slab-set .slab-code { text-transform: none; font-weight: 700; }
-.slab-name { all: unset; cursor: pointer; font-weight: 700; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.slab-name:hover { text-decoration: underline; }
-.slab-name:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
-.slab-meta { font-size: .72rem; color: var(--label-muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.slab-meta .secret { color: var(--grader); font-weight: 700; }
-.slab-grade { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 3rem;
-              border-left: 1px solid var(--grader); padding-left: .5rem; }
-.slab-logo { background: var(--grader); color: var(--label-logo-ink); font-weight: 800; font-size: .62rem; letter-spacing: .04em; line-height: 1;
-             padding: .2rem .3rem; border-radius: 3px; white-space: nowrap; text-transform: uppercase; }
-.slab-score { font-weight: 800; font-size: 1.6rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .slab-window { margin-top: .45rem; padding: .45rem; border-radius: 8px; background: var(--slab-well); border: 1px solid var(--slab-glass); }
 .slab-foot .slab-grip { display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 5px; color: var(--muted);
                         cursor: grab; touch-action: none; user-select: none; }
@@ -1115,3 +1099,83 @@ ul.tcg-slabs { gap: 1rem; }
 li.tcg-slab-slot.dragging { outline: 2px solid var(--accent); box-shadow: 0 10px 24px rgb(0 0 0 / .5); position: relative; z-index: 2; }
 li.tcg-slot.status-delivering .slab-grip { color: var(--tcg-deliv-muted); }
 .tcg-grade-fields { display: grid; grid-template-columns: minmax(0, 1fr) 6rem; gap: .75rem; }
+/* Etichette degli slab (deciso con Mattia, dagli esempi di PSA, GRAAD, AiGrading e Beckett; Collect Aura a tentativo):
+   misure in proporzione alla larghezza dello slab (cqw), così l'etichetta è uguale sul computer e sul telefono */
+.slab-label { position: relative; display: grid; gap: 0 2.4cqw; align-items: center; align-content: center; box-sizing: border-box; min-height: 28cqw; font-family: var(--label-font);
+              font-size: max(7px, 3.7cqw); line-height: 1.2; padding: 2.4cqw 3cqw; border-radius: 1.6cqw; overflow: hidden; }
+.slab-label > * { min-width: 0; position: relative; z-index: 1; }
+.lb-set, .lb-lang, .lb-num, .lb-desc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lb-set { grid-area: set; }
+.lb-name { all: unset; grid-area: name; cursor: pointer; font-weight: 700; font-size: max(8px, 4.4cqw);
+           white-space: nowrap; overflow: hidden; text-overflow: ellipsis; position: relative; z-index: 1; }
+.lb-name:hover { text-decoration: underline; }
+.lb-name:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.lb-lang { grid-area: lang; }
+.lb-num { grid-area: num; font-variant-numeric: tabular-nums; }
+.lb-num.secret { font-weight: 700; }
+.lb-grade { grid-area: grade; font-weight: 700; font-size: max(13px, 10cqw); line-height: 1; font-variant-numeric: tabular-nums; }
+.lb-desc { grid-area: desc; font-weight: 700; font-size: max(6px, 3cqw); letter-spacing: .03em; }
+.lb-logo { grid-area: logo; display: block; }
+/* PSA: cornice rossa, carta bianca, tutto maiuscolo; numero, dicitura e voto a destra, codice a barre e logo argento in basso */
+.label-psa { background: var(--psa-paper); color: var(--psa-ink); border: 2.2cqw solid var(--psa-red); border-radius: 1.4cqw;
+             padding: 1.6cqw 2.6cqw 1.4cqw; text-transform: uppercase; grid-template-columns: minmax(0, 1fr) auto;
+             grid-template-areas: "set num" "name desc" "lang grade" "bar ."; }
+.label-psa .lb-name { font-weight: 400; font-size: max(7px, 3.9cqw); }
+.label-psa .lb-set b { font-weight: inherit; }
+.label-psa .lb-num, .label-psa .lb-desc, .label-psa .lb-grade { justify-self: end; text-align: right; }
+.label-psa .lb-desc { font-weight: 400; font-size: max(7px, 3.7cqw); letter-spacing: 0; }
+.label-psa .lb-grade { font-size: max(9px, 4.6cqw); }
+.label-psa .lb-bar { grid-area: bar; height: 4cqw; width: 34cqw; margin-top: 1cqw;
+                     background: repeating-linear-gradient(90deg, var(--psa-ink) 0 1px, transparent 1px 2.5px, var(--psa-ink) 2.5px 4px,
+                                                           transparent 4px 5px, var(--psa-ink) 5px 5.5px, transparent 5.5px 7.5px); }
+.label-psa .lb-logo { position: absolute; left: 50%; bottom: .6cqw; transform: translateX(-50%); height: 6.4cqw; width: auto;
+                      padding: .5cqw 1.4cqw; border-radius: .6cqw; background: linear-gradient(var(--psa-silver-1), var(--psa-silver-2)); }
+/* GRAAD: carta chiara a puntini che sfuma nel verde, voto in un esagono a sinistra, logo a destra */
+.label-graad { color: var(--graad-ink); padding-left: 2cqw;
+               background: radial-gradient(circle at 1px 1px, var(--graad-dot) 1px, transparent 1.6px) 0 0 / 2.2cqw 2.2cqw,
+                           linear-gradient(20deg, var(--graad-green) 0%, color-mix(in srgb, var(--graad-green) 35%, var(--graad-paper)) 28%, var(--graad-paper) 58%);
+               grid-template-columns: 15cqw auto minmax(0, 1fr) auto;
+               grid-template-areas: "grade lang set logo" "grade num set logo" "desc name name logo"; }
+.label-graad::before, .label-graad::after { content: ""; position: absolute; left: 2cqw; top: 50%; width: 15cqw; height: 17cqw; transform: translateY(-50%);
+                                            clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+.label-graad::before { background: var(--graad-ink); }
+.label-graad::after { background: var(--graad-paper); transform: translateY(-50%) scale(.86); }
+.label-graad .lb-grade, .label-graad .lb-desc { justify-self: center; text-align: center; z-index: 2; }
+.label-graad .lb-grade { align-self: end; font-size: max(11px, 7cqw); }
+.label-graad .lb-desc { align-self: start; font-size: max(5px, 2.3cqw); max-width: 13cqw; }
+.label-graad .lb-lang, .label-graad .lb-num { color: var(--graad-muted); font-size: max(6px, 3cqw); }
+.label-graad .lb-set { display: flex; flex-direction: column; text-transform: uppercase; }
+.label-graad .lb-set b { font-size: max(8px, 4.2cqw); }
+.label-graad .lb-name { text-transform: uppercase; }
+.label-graad .lb-logo { height: 12cqw; width: auto; align-self: start; }
+/* AiGrading: nera e arrotondata, logo e filetto a sinistra, cerchi blu-viola dietro il voto, riga sfumata sopra il nome */
+.label-aigrading { background: var(--ai-bg); color: var(--ai-ink); border-radius: 3.4cqw; padding: 2.6cqw 3.4cqw;
+                   grid-template-columns: auto minmax(0, 1fr) auto;
+                   grid-template-areas: "logo num grade" "logo set grade" "logo lang grade" "logo line line" "logo name desc"; }
+.label-aigrading::before { content: ""; position: absolute; right: -12cqw; top: 50%; width: 52cqw; height: 52cqw; transform: translateY(-50%);
+                           background: linear-gradient(160deg, var(--ai-blue), var(--ai-purple));
+                           -webkit-mask: repeating-radial-gradient(circle, transparent 0 4.4cqw, #000 4.4cqw calc(4.4cqw + 1px));
+                           mask: repeating-radial-gradient(circle, transparent 0 4.4cqw, #000 4.4cqw calc(4.4cqw + 1px)); }
+.label-aigrading .lb-logo { align-self: stretch; width: 6cqw; height: auto; object-fit: contain; object-position: top;
+                            padding-right: 2.4cqw; border-right: 1px solid var(--ai-muted); }
+.label-aigrading .lb-set, .label-aigrading .lb-lang { color: var(--ai-ink); }
+.label-aigrading .lb-line { grid-area: line; height: 2px; margin: 1.2cqw 0; background: linear-gradient(90deg, var(--ai-blue), var(--ai-purple)); }
+.label-aigrading .lb-grade { justify-self: center; font-size: max(14px, 11cqw); }
+.label-aigrading .lb-desc { justify-self: center; }
+/* Beckett: nera, logo a sinistra, scritte argento (oro dal 9,5), voto grande a destra */
+.label-bgs { background: var(--bgs-bg); color: var(--bgs-silver); border-radius: .8cqw; text-transform: uppercase;
+             grid-template-columns: auto minmax(0, 1fr) auto;
+             grid-template-areas: "logo set grade" "logo name grade" "logo num grade" "logo lang desc"; }
+.label-bgs.gold { color: var(--bgs-gold); }
+.label-bgs .lb-logo { height: 15cqw; width: auto; }
+.label-bgs .lb-grade, .label-bgs .lb-desc { justify-self: center; text-align: center; }
+.label-bgs .lb-grade { font-size: max(14px, 11cqw); }
+/* Collect Aura (senza esempio): bianca con cornice nera e un alone blu-viola dietro il voto */
+.label-collectaura { color: var(--ca-ink); border: .8cqw solid var(--ca-ink);
+                     background: radial-gradient(circle at 88% 50%, var(--ca-glow-1), transparent 42%),
+                                 radial-gradient(circle at 78% 20%, var(--ca-glow-2), transparent 38%), var(--ca-paper);
+                     grid-template-columns: auto minmax(0, 1fr) auto;
+                     grid-template-areas: "logo set grade" "logo name grade" "logo num grade" "logo lang desc"; }
+.label-collectaura .lb-logo { width: 15cqw; height: auto; }
+.label-collectaura .lb-set, .label-collectaura .lb-num, .label-collectaura .lb-lang { color: var(--ca-muted); }
+.label-collectaura .lb-grade, .label-collectaura .lb-desc { justify-self: center; text-align: center; }
