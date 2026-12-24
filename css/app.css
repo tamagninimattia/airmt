@@ -41,6 +41,11 @@
   --cond-lp: #ec7a20; --cond-pl: #c5303d; --cond-po: #c5303d; --cond-ink: #ffffff; --cond-ink-dark: #1f1e1d;
   /* stato delle carte (deciso con Mattia): Delivering = slot giallo pastello con testo scuro */
   --tcg-deliv-bg: #f7e9a8; --tcg-deliv-line: #e3cf72; --tcg-deliv-ink: #2a2410; --tcg-deliv-muted: #5a4e25; --tcg-deliv-accent: #0d6b47;
+  /* slab delle carte gradate: case trasparente ed etichette per casa di gradazione (tentativo, da rivedere con Mattia) */
+  --slab-glass: rgb(255 255 255 / .07); --slab-glass-2: rgb(255 255 255 / .02); --slab-edge: rgb(255 255 255 / .30);
+  --slab-shine: rgb(255 255 255 / .12); --slab-well: rgb(0 0 0 / .28);
+  --label-bg: #f4f2ec; --label-ink: #1d1c1a; --label-muted: #5d5a52; --label-logo-ink: #ffffff;
+  --grader-psa: #c8102e; --grader-bgs: #5b6168; --grader-graad: #1f4e8c; --grader-aigrading: #0f8a83; --grader-collectaura: #6d3fb0;
   /* colori delle categorie dei preferiti: gli 8 toni della palette di riferimento per fondo scuro */
   --cat-blu: #338ced; --cat-arancio: #e76624; --cat-acqua: #00a888; --cat-giallo: #d28e05;
   --cat-magenta: #e24d8b; --cat-verde: #0aac23; --cat-viola: #9887ef; --cat-rosso: #eb6263;
@@ -1073,3 +1078,40 @@ details.tcg-more[open] summary { margin-bottom: .3rem; }
   .tcg-add { grid-template-columns: 1fr; }
   .tcg-add-preview { max-width: 13rem; width: 100%; margin: .6rem auto 0; }
 }
+/* TCG: carte gradate come slab (deciso con Mattia, tentativo): case trasparente, etichetta in alto, carta nella finestra */
+.tcg-body.solo { grid-template-columns: minmax(0, 1fr); }
+ul.tcg-slabs { gap: 1rem; }
+.slab-case { position: relative; padding: .45rem; border-radius: 12px; border: 1px solid var(--slab-edge);
+             background: linear-gradient(160deg, var(--slab-glass), var(--slab-glass-2) 45%, var(--slab-glass));
+             box-shadow: inset 0 1px 0 var(--slab-shine), inset 0 0 0 4px var(--slab-glass-2), 0 6px 16px rgb(0 0 0 / .35); }
+.slab-case::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+                    background: linear-gradient(115deg, transparent 30%, var(--slab-shine) 38%, transparent 47%); }
+.slab-label { --grader: var(--grader-psa); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; align-items: stretch;
+              background: var(--label-bg); color: var(--label-ink); border-radius: 6px; padding: .4rem .5rem;
+              border: 2px solid var(--grader); }
+.slab-label.grader-bgs { --grader: var(--grader-bgs); }
+.slab-label.grader-graad { --grader: var(--grader-graad); }
+.slab-label.grader-aigrading { --grader: var(--grader-aigrading); }
+.slab-label.grader-collectaura { --grader: var(--grader-collectaura); }
+.slab-info { display: flex; flex-direction: column; min-width: 0; gap: .05rem; line-height: 1.2; }
+.slab-set { font-size: .68rem; text-transform: uppercase; letter-spacing: .03em; color: var(--label-muted);
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slab-set .slab-code { text-transform: none; font-weight: 700; }
+.slab-name { all: unset; cursor: pointer; font-weight: 700; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slab-name:hover { text-decoration: underline; }
+.slab-name:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.slab-meta { font-size: .72rem; color: var(--label-muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slab-meta .secret { color: var(--grader); font-weight: 700; }
+.slab-grade { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 3rem;
+              border-left: 1px solid var(--grader); padding-left: .5rem; }
+.slab-logo { background: var(--grader); color: var(--label-logo-ink); font-weight: 800; font-size: .62rem; letter-spacing: .04em; line-height: 1;
+             padding: .2rem .3rem; border-radius: 3px; white-space: nowrap; text-transform: uppercase; }
+.slab-score { font-weight: 800; font-size: 1.6rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.slab-window { margin-top: .45rem; padding: .45rem; border-radius: 8px; background: var(--slab-well); border: 1px solid var(--slab-glass); }
+.slab-foot .slab-grip { display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 5px; color: var(--muted);
+                        cursor: grab; touch-action: none; user-select: none; }
+.slab-foot .slab-grip:hover { color: var(--ink); background: var(--surface-muted); }
+.slab-foot .slab-grip:focus-visible { outline: 3px solid var(--focus); }
+li.tcg-slab-slot.dragging { outline: 2px solid var(--accent); box-shadow: 0 10px 24px rgb(0 0 0 / .5); position: relative; z-index: 2; }
+li.tcg-slot.status-delivering .slab-grip { color: var(--tcg-deliv-muted); }
+.tcg-grade-fields { display: grid; grid-template-columns: minmax(0, 1fr) 6rem; gap: .75rem; }

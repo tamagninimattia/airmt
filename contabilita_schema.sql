@@ -1051,3 +1051,34 @@ alter table public.tcg_raw drop column if exists tcgdex_card;
 alter table public.tcg_raw add column if not exists status text not null default 'owned';
 alter table public.tcg_raw drop constraint if exists tcg_raw_status_check;
 alter table public.tcg_raw add constraint tcg_raw_status_check check (status in ('owned', 'delivering', 'wish'));
+
+-- TCG: carte singole gradate (deciso con Mattia): come le raw senza condizioni, con casa di gradazione e
+-- voto (da 1 a 10, anche con un decimale) e ordine scelto carta per carta (sort_order). Nel backup.
+create table if not exists public.tcg_graded (
+  id           uuid primary key default gen_random_uuid(),
+  user_id      uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  set_name     text not null,
+  set_code     text,
+  card_number  text not null,
+  set_total    text,
+  card_name    text not null,
+  language     text not null,
+  grader       text not null check (grader in ('PSA', 'GRAAD', 'AiGrading', 'Collect Aura', 'BGS')),
+  grade        numeric(3,1) not null check (grade between 1 and 10),
+  tcgdex_set   text,
+  alt_set      text,
+  alt_set_name text,
+  alt_number   text,
+  photo_url    text,
+  photo_choice text check (photo_choice in ('own', 'alt', 'url')),
+  photo_seen   text,
+  status       text not null default 'owned' check (status in ('owned', 'delivering', 'wish')),
+  sort_order   integer,
+  created_at   timestamptz not null default now()
+);
+create index if not exists idx_tcg_graded_user on public.tcg_graded (user_id);
+alter table public.tcg_graded enable row level security;
+drop policy if exists "own rows" on public.tcg_graded;
+create policy "own rows" on public.tcg_graded for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+grant select, insert, update, delete on public.tcg_graded to authenticated;

@@ -70,7 +70,7 @@ export function isSecret(card) {
 // Controlli prima del salvataggio: { errors, row } con la riga da salvare. needDex: l'espansione va scelta
 // dall'elenco di TCGdex (nella finestra della carta; l'importazione la cerca da sola e può non trovarla).
 // Altra versione facoltativa: espansione e numero insieme (del numero vale la parte prima della barra).
-export function validateCard(input, { needDex = false } = {}) {
+export function validateCard(input, { needDex = false, graded = false } = {}) {
   const errors = [];
   const text = (v) => String(v ?? '').trim();
   const setName = text(input.set_name), cardName = text(input.card_name);
@@ -80,7 +80,12 @@ export function validateCard(input, { needDex = false } = {}) {
   const num = parseNumber(input.number);
   if (num.error) errors.push(num.error);
   if (!LANGUAGES.some((l) => l.code === input.language)) errors.push('Scegli la lingua.');
-  if (!CONDITIONS.some((c) => c.code === input.condition)) errors.push('Scegli le condizioni.');
+  // gradate: casa di gradazione e voto al posto delle condizioni
+  const grade = graded ? parseGrade(input.grade) : null;
+  if (graded) {
+    if (!GRADERS.includes(input.grader)) errors.push('Scegli la casa di gradazione.');
+    if (grade == null) errors.push('Scrivi il voto, da 1 a 10 (anche con un decimale, come 8,5).');
+  } else if (!CONDITIONS.some((c) => c.code === input.condition)) errors.push('Scegli le condizioni.');
   const altSet = text(input.alt_set), altName = text(input.alt_set_name), altText = text(input.alt_number);
   let altNumber = null;
   if (altText) {
@@ -92,7 +97,8 @@ export function validateCard(input, { needDex = false } = {}) {
   return {
     errors,
     row: { set_name: setName, set_code: text(input.set_code).toUpperCase() || null, card_number: num.number,
-           set_total: num.total, card_name: cardName, language: input.language, condition: input.condition,
+           set_total: num.total, card_name: cardName, language: input.language,
+           ...(graded ? { grader: input.grader, grade } : { condition: input.condition }),
            tcgdex_set: text(input.tcgdex_set) || null, alt_set: altSet || null, alt_set_name: altName || null, alt_number: altNumber }
   };
 }
@@ -142,7 +148,7 @@ export function matchCard(card, query) {
   const words = plain(query).split(/\s+/).filter(Boolean);
   if (!words.length) return true;
   const hay = plain([card.set_name, card.set_code, formatNumber(card), card.card_name, card.language,
-    languageLabel(card.language), card.condition, conditionLabel(card.condition), card.alt_set_name, card.alt_set, statusLabel(statusOf(card))].join(' '));
+    languageLabel(card.language), card.condition, conditionLabel(card.condition), card.alt_set_name, card.alt_set, statusLabel(statusOf(card)), card.grader, card.grade != null ? formatGrade(card.grade) : ''].join(' '));
   return words.every((w) => hay.includes(w));
 }
 
@@ -540,4 +546,49 @@ export function groupCards(cards, setNames = []) {
   for (const c of sorted) if (!setPos.has(c.set_name)) setPos.set(c.set_name, setPos.size);
   const langPos = (l) => { const i = LANGUAGES.findIndex((x) => x.code === l); return i < 0 ? LANGUAGES.length : i; };
   return [...groups.values()].sort((a, b) => setPos.get(a.set_name) - setPos.get(b.set_name) || langPos(a.language) - langPos(b.language));
+}
+
+// ---------------------------------------------------------------------
+// Carte gradate (deciso con Mattia): casa di gradazione, voto e ordine scelto carta per carta
+// ---------------------------------------------------------------------
+
+export const GRADERS = ['PSA', 'GRAAD', 'AiGrading', 'Collect Aura', 'BGS'];
+
+// Voto scritto («8», «8,5», «8.5») -> numero da 1 a 10 con al massimo un decimale; null se non valido
+export function parseGrade(text) {
+  const t = String(text ?? '').trim().replace(',', '.');
+  if (!/^\d{1,2}(\.\d)?$/.test(t)) return null;
+  const n = Number(t);
+  return n >= 1 && n <= 10 ? n : null;
+}
+
+// Voto da mostrare: il decimale solo se c'è (8 -> «8», 8.5 -> «8,5»)
+export function formatGrade(grade) {
+  if (grade == null || grade === '') return '';
+  const n = Number(grade);
+  if (!Number.isFinite(n)) return '';
+  return Number.isInteger(n) ? String(n) : n.toFixed(1).replace('.', ',');
+}
+
+// Ordine delle gradate: sort_order (le carte senza in fondo, dalla più vecchia), poi data e id
+export function sortGraded(cards) {
+  const pos = (c) => (c.sort_order == null ? Infinity : c.sort_order);
+  return [...cards].sort((a, b) => pos(a) - pos(b) || String(a.created_at ?? '').localeCompare(String(b.created_at ?? ''))
+    || String(a.id).localeCompare(String(b.id)));
+}
+
+/**
+ * Nuovo ordine di tutte le carte dopo uno spostamento tra quelle visibili (ricerca o stati ne nascondono
+ * alcune): le visibili prendono, nel nuovo ordine, i posti che occupavano; le nascoste restano dove sono.
+ */
+export function mergeOrder(allIds, visibleNew) {
+  const visible = new Set(visibleNew);
+  const queue = [...visibleNew];
+  return allIds.map((id) => (visible.has(id) ? queue.shift() : id));
+}
+
+// Righe da salvare: sort_order = posizione (da 1) per le carte che l'hanno cambiata
+export function sortOrderChanges(ids, cards) {
+  const byId = new Map(cards.map((c) => [c.id, c]));
+  return ids.map((id, i) => ({ id, sort_order: i + 1 })).filter((r) => byId.get(r.id)?.sort_order !== r.sort_order);
 }

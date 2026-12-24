@@ -1,6 +1,6 @@
 // TCG (deciso con Mattia): la collezione di carte collezionabili, sezione dell'app accanto ad AirTM ed Eureka.
-// Una scheda per categoria (#/tcg/<scheda>). Carte singole Raw: elenco a raccoglitore con ricerca, finestra per
-// aggiungere, modificare ed eliminare (tabella tcg_raw) e foto da TCGdex. Le altre schede sono ancora vuote.
+// Una scheda per categoria (#/tcg/<scheda>). Carte singole Raw e gradate: elenco a raccoglitore con ricerca, finestra per
+// aggiungere, modificare ed eliminare (tabelle tcg_raw e tcg_graded) e foto da TCGdex. Sealed e Mastersets sono ancora vuote.
 import { sb, rows, rowsAll } from '../db.js';
 import { h, say, clearMsg, confirmBox } from '../ui.js';
 import * as M from '../tcg-model.js';
@@ -24,36 +24,40 @@ export async function render(root, { params }) {
     location.replace('#/tcg/raw');
     return;
   }
-  if (tab === 'raw') return renderRaw(root);
+  if (tab === 'raw' || tab === 'gradate') return renderCards(root, tab);
   root.replaceChildren(h('div', { class: 'tcg' }, h('h1', null, TCG_TABS[tab])));
 }
 
 // ---------------------------------------------------------------------
-// Carte singole Raw
+// Carte singole Raw e gradate (deciso con Mattia: le gradate sono come le raw, senza condizioni, con casa
+// di gradazione e voto, ordinate carta per carta e mostrate come slab)
 // ---------------------------------------------------------------------
 
 let R = null;   // stato della scheda aperta
 
-async function renderRaw(root) {
+const TABLES = { raw: 'tcg_raw', gradate: 'tcg_graded' };
+const graded = () => R.kind === 'gradate';
+
+async function renderCards(root, kind) {
   let cards;
   try {
-    cards = await rowsAll(() => sb.from('tcg_raw').select('*').order('id'));
+    cards = await rowsAll(() => sb.from(TABLES[kind]).select('*').order('id'));
   } catch (e) {
-    root.replaceChildren(h('div', { class: 'tcg' }, h('h1', null, TCG_TABS.raw),
+    root.replaceChildren(h('div', { class: 'tcg' }, h('h1', null, TCG_TABS[kind]),
       h('p', { class: 'form-error' }, 'Non riesco a leggere le carte: ' + e.message + '.' + SQL_HINT)));
     return;
   }
   // ordine delle espansioni: senza la tabella (SQL non eseguito) vale l'ordine alfabetico
   let order = [];
-  try { order = await rows(sb.from('tcg_set_order').select('set_name, sort_order')); } catch { order = []; }
+  if (kind === 'raw') try { order = await rows(sb.from('tcg_set_order').select('set_name, sort_order')); } catch { order = []; }
   // photos: id della carta -> foto trovate (lingua della carta, altra versione, indirizzo); waits: ricerche in
   // corso; news: id -> foto comparse dall'ultima volta
-  R = { root, cards, order, query: '', photos: new Map(), waits: new Map(), thumbs: new Map(), news: new Map(), newsBox: null };
+  R = { root, kind, table: TABLES[kind], cards, order, query: '', photos: new Map(), waits: new Map(), thumbs: new Map(), news: new Map(), newsBox: null };
   drawRaw();
 }
 
 function drawRaw() {
-  const search = h('input', { type: 'search', class: 'tcg-search', placeholder: 'Cerca: espansione, numero, nome, lingua, condizioni',
+  const search = h('input', { type: 'search', class: 'tcg-search', placeholder: graded() ? 'Cerca: espansione, numero, nome, lingua, casa, voto' : 'Cerca: espansione, numero, nome, lingua, condizioni',
                               'aria-label': 'Cerca tra le carte', value: R.query, autocomplete: 'off' });
   const list = h('div', { class: 'tcg-list' });
   // cercando in fondo all'elenco si torna all'inizio dei risultati, sotto la barra fissa
@@ -67,15 +71,15 @@ function drawRaw() {
   R.list = list;
   R.root.replaceChildren(h('div', { class: 'tcg' },
     h('div', { class: 'tcg-head' },
-      h('h1', null, TCG_TABS.raw),
+      h('h1', null, TCG_TABS[R.kind]),
       h('span', { class: 'muted tcg-count' }, R.cards.length === 1 ? '1 carta' : `${R.cards.length} carte`)),
-    h('div', { class: 'tcg-body' },
+    h('div', { class: 'tcg-body' + (graded() ? ' solo' : '') },
       h('div', { class: 'tcg-main' }, R.newsBox,
         // ricerca e «Aggiungi carta» fissi in alto mentre si scorre l'elenco (deciso con Mattia)
         h('div', { class: 'tcg-tools' }, R.cards.length ? search : '', R.cards.length ? statusSwitches(list) : '',
           h('button', { type: 'button', onclick: () => openCard(null) }, 'Aggiungi carta')),
         list),
-      R.cards.length ? setsPanel(list) : '')));
+      R.cards.length && !graded() ? setsPanel(list) : '')));
   fillList(list);
   drawNews();
   loadPhotos();
@@ -83,7 +87,9 @@ function drawRaw() {
 
 
 // Stati da mostrare (deciso con Mattia): un interruttore per stato, ricordati nel browser; accesi = carte visibili
-const shownStatuses = () => { try { return M.parseStatuses(localStorage.getItem('tcg.stati')); } catch { return M.parseStatuses(null); } };
+// chiave per scheda: tcg.stati (raw), tcg.gradate.stati
+const statusKey = () => (graded() ? 'gradate.stati' : 'stati');
+const shownStatuses = () => { try { return M.parseStatuses(localStorage.getItem('tcg.' + statusKey())); } catch { return M.parseStatuses(null); } };
 function statusSwitches(list) {
   const on = shownStatuses();
   const count = (code) => R.cards.filter((c) => M.statusOf(c) === code).length;
@@ -93,7 +99,7 @@ function statusSwitches(list) {
       box.addEventListener('change', () => {
         const now = shownStatuses();
         if (box.checked) now.add(s.code); else now.delete(s.code);
-        remember('stati', JSON.stringify(M.STATUSES.map((x) => x.code).filter((c) => now.has(c))));
+        remember(statusKey(), JSON.stringify(M.STATUSES.map((x) => x.code).filter((c) => now.has(c))));
         fillList(list);
       });
       return h('label', { class: 'check status-' + s.code }, box, ` ${s.label} `, h('span', { class: 'muted' }, `(${count(s.code)})`));
@@ -106,7 +112,7 @@ async function setStatus(c, status) {
   c.status = status;
   fillList(R.list);
   try {
-    await rows(sb.from('tcg_raw').update({ status }).eq('id', c.id).select('id'));
+    await rows(sb.from(R.table).update({ status }).eq('id', c.id).select('id'));
   } catch (e) {
     c.status = before;
     fillList(R.list);
@@ -134,12 +140,13 @@ function fillList(box) {
     return;
   }
   R.thumbs.clear();
-  const setNames = M.setOrder(R.cards, R.order).map((s) => s.set_name);
   const on = shownStatuses();
-  const groups = M.groupCards(R.cards.filter((c) => on.has(M.statusOf(c)) && M.matchCard(c, R.query)), setNames);
+  const visible = (c) => on.has(M.statusOf(c)) && M.matchCard(c, R.query);
+  if (graded()) return fillSlabs(box, visible, on);
+  const setNames = M.setOrder(R.cards, R.order).map((s) => s.set_name);
+  const groups = M.groupCards(R.cards.filter(visible), setNames);
   if (!groups.length) {
-    box.replaceChildren(h('p', { class: 'muted' }, !on.size ? 'Accendi almeno uno stato (Owned, Delivering, Wish) per vedere le carte.'
-      : R.query.trim() ? 'Nessuna carta corrisponde alla ricerca.' : 'Nessuna carta con gli stati accesi.'));
+    box.replaceChildren(emptyText(on));
     return;
   }
   const closed = closedGroups();
@@ -184,6 +191,120 @@ function slot(c) {
         h('span', { class: 'tcg-slot-act' },
           h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Modifica ' + c.card_name, title: 'Modifica', onclick: () => openCard(c) }, '✎'),
           h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Elimina ' + c.card_name, title: 'Elimina', onclick: () => removeCard(c) }, '✕')))));
+}
+
+// elenco vuoto per stati spenti o ricerca senza risultati
+function emptyText(on) {
+  return h('p', { class: 'muted' }, !on.size ? 'Accendi almeno uno stato (Owned, Delivering, Wish) per vedere le carte.'
+    : R.query.trim() ? 'Nessuna carta corrisponde alla ricerca.' : 'Nessuna carta con gli stati accesi.');
+}
+
+// Gradate (deciso con Mattia): una sola griglia nell'ordine scelto carta per carta (trascinando la maniglia ⠿;
+// con ricerca o stati spenti si spostano tra le visibili, le altre restano al loro posto)
+function fillSlabs(box, visible, on) {
+  const all = M.sortGraded(R.cards);
+  const shown = all.filter(visible);
+  if (!shown.length) {
+    box.replaceChildren(emptyText(on));
+    return;
+  }
+  const ul = h('ul', { class: 'tcg-binder tcg-slabs', 'aria-label': 'Carte gradate' }, shown.map(slab));
+  gridSortable(ul, (ids) => saveCardOrder(M.mergeOrder(all.map((c) => c.id), ids)));
+  box.replaceChildren(ul);
+}
+
+// Slab: case trasparente con l'etichetta in alto (espansione e numero, nome, lingua; casa di gradazione e voto)
+// e la carta nella finestra; sotto stato, maniglia per spostarla, modifica ed eliminazione
+const graderClass = (g) => 'grader-' + String(g ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+function slab(c) {
+  const status = M.statusOf(c);
+  const sel = h('select', { class: 'tcg-slot-status', 'aria-label': 'Stato di ' + c.card_name, title: 'Stato' },
+    M.STATUSES.map((s) => h('option', { value: s.code, selected: s.code === status }, s.label)));
+  sel.addEventListener('change', () => setStatus(c, sel.value));
+  return h('li', { class: 'tcg-slot tcg-slab-slot status-' + status, 'data-id': c.id, title: status === 'owned' ? null : M.statusLabel(status) },
+    h('div', { class: 'slab-case' },
+      h('div', { class: 'slab-label ' + graderClass(c.grader) },
+        h('div', { class: 'slab-info' },
+          h('span', { class: 'slab-set' }, c.set_code ? h('span', { class: 'slab-code' }, c.set_code) : '', c.set_code ? ' · ' : '', c.set_name),
+          h('button', { type: 'button', class: 'slab-name', title: 'Modifica', onclick: () => openCard(c) }, c.card_name),
+          h('span', { class: 'slab-meta' }, M.languageLabel(c.language), ' · ',
+            h('span', { class: M.isSecret(c) ? 'secret' : null }, '#' + M.formatNumber(c)))),
+        h('div', { class: 'slab-grade' },
+          h('span', { class: 'slab-logo' }, c.grader),
+          h('span', { class: 'slab-score' }, M.formatGrade(c.grade)))),
+      h('div', { class: 'slab-window' }, thumb(c, true))),
+    h('div', { class: 'tcg-slot-foot slab-foot' },
+      h('span', { class: 'set-grip slab-grip', tabindex: '0', role: 'button', title: 'Trascina per spostare (o usa le frecce)',
+                  'aria-label': `Sposta ${c.card_name} (frecce)` }, '⠿'),
+      sel,
+      h('span', { class: 'tcg-slot-act' },
+        h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Modifica ' + c.card_name, title: 'Modifica', onclick: () => openCard(c) }, '✎'),
+        h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Elimina ' + c.card_name, title: 'Elimina', onclick: () => removeCard(c) }, '✕'))));
+}
+
+// Griglia riordinabile: si trascina dalla maniglia (mouse e dito; vicino ai bordi la pagina scorre), da
+// tastiera con le frecce sulla maniglia; onDone(id in ordine) solo se l'ordine è cambiato
+function gridSortable(ul, onDone) {
+  const ids = () => [...ul.children].map((li) => li.dataset.id);
+  ul.addEventListener('pointerdown', (e) => {
+    const grip = e.target.closest('.slab-grip');
+    if (!grip || e.button > 0) return;
+    e.preventDefault();
+    const li = grip.closest('li');
+    const before = ids().join();
+    li.classList.add('dragging');
+    document.body.classList.add('sorting');
+    grip.setPointerCapture(e.pointerId);
+    const move = (ev) => {
+      if (ev.clientY < 70) window.scrollBy(0, -14);
+      else if (ev.clientY > window.innerHeight - 70) window.scrollBy(0, 14);
+      const over = [...ul.children].find((x) => {
+        if (x === li) return false;
+        const r = x.getBoundingClientRect();
+        return ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
+      });
+      if (!over) return;
+      // prende il posto della carta sotto il puntatore
+      const kids = [...ul.children];
+      ul.insertBefore(li, kids.indexOf(li) < kids.indexOf(over) ? over.nextSibling : over);
+    };
+    const up = () => {
+      grip.removeEventListener('pointermove', move);
+      grip.removeEventListener('pointerup', up);
+      grip.removeEventListener('pointercancel', up);
+      li.classList.remove('dragging');
+      document.body.classList.remove('sorting');
+      if (ids().join() !== before) onDone(ids());
+    };
+    grip.addEventListener('pointermove', move);
+    grip.addEventListener('pointerup', up);
+    grip.addEventListener('pointercancel', up);
+  });
+  ul.addEventListener('keydown', (e) => {
+    const grip = e.target.closest('.slab-grip');
+    const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+    if (!grip || !step) return;
+    e.preventDefault();
+    const li = grip.closest('li');
+    const sib = step < 0 ? li.previousElementSibling : li.nextElementSibling;
+    if (!sib) return;
+    ul.insertBefore(li, step < 0 ? sib : sib.nextSibling);
+    grip.focus();
+    onDone(ids());
+  });
+}
+
+// Salva il nuovo ordine delle gradate (solo le carte che cambiano posto)
+async function saveCardOrder(order) {
+  const changes = M.sortOrderChanges(order, R.cards);
+  const pos = new Map(order.map((id, i) => [id, i + 1]));
+  for (const c of R.cards) c.sort_order = pos.get(c.id) ?? c.sort_order;
+  if (!changes.length) return;
+  try {
+    await Promise.all(changes.map((r) => rows(sb.from(R.table).update({ sort_order: r.sort_order }).eq('id', r.id).select('id'))));
+  } catch (e) {
+    say('Ordine delle carte non salvato: ' + e.message + '.' + SQL_HINT, true);
+  }
 }
 
 export function condBadge(code) {
@@ -361,6 +482,11 @@ function openCard(card) {
                   onclick: () => { condition = c.code; drawConds(); } }, c.code)));
   drawConds();
   // stato (Owned, Delivering, Wish): nuove carte con quello dell'ultima salvata
+  // gradate: casa di gradazione (proposta quella dell'ultima salvata) e voto
+  const graderSel = h('select', { id: 'tcg-grader' }, M.GRADERS.map((g) => h('option', { value: g }, g)));
+  graderSel.value = card?.grader ?? recall('casa', 'PSA');
+  const gradeInput = h('input', { id: 'tcg-grade', inputmode: 'decimal', autocomplete: 'off', placeholder: '10', class: 'tcg-grade-input',
+                                   value: card?.grade != null ? M.formatGrade(card.grade) : '' });
   const statusSel = h('select', { id: 'tcg-status' }, M.STATUSES.map((s) => h('option', { value: s.code }, s.label)));
   statusSel.value = card ? M.statusOf(card) : M.statusOf({ status: recall('stato', 'owned') });
   const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
@@ -692,8 +818,8 @@ function openCard(card) {
       return;
     }
     const { errors, row } = M.validateCard({ set_name: setName.value, set_code: chosenCode ?? '', number: numberText(),
-      card_name: name.value, language: language.value, condition, tcgdex_set: s?.id,
-      alt_set: a?.id, alt_set_name: a ? (a.name ?? a.id) : '', alt_number: altNumber.value }, { needDex: true });
+      card_name: name.value, language: language.value, condition, grader: graderSel.value, grade: gradeInput.value, tcgdex_set: s?.id,
+      alt_set: a?.id, alt_set_name: a ? (a.name ?? a.id) : '', alt_number: altNumber.value }, { needDex: true, graded: graded() });
     // codice come stampato (SV2a), non tutto maiuscolo
     if (chosenCode && row.set_code === chosenCode.toUpperCase()) row.set_code = chosenCode;
     row.photo_url = photoUrl || null;
@@ -712,10 +838,12 @@ function openCard(card) {
         if (changed) row.photo_seen = null;
         R.photos.delete(card.id);
         R.news.delete(card.id);
-        const [saved] = await rows(sb.from('tcg_raw').update(row).eq('id', card.id).select('*'));
+        const [saved] = await rows(sb.from(R.table).update(row).eq('id', card.id).select('*'));
         R.cards = R.cards.map((c) => (c.id === card.id ? saved : c));
       } else {
-        const [saved] = await rows(sb.from('tcg_raw').insert(row).select('*'));
+        // gradate: la nuova in fondo all'ordine scelto
+        if (graded()) row.sort_order = Math.max(R.cards.length, ...R.cards.map((c) => c.sort_order ?? 0)) + 1;
+        const [saved] = await rows(sb.from(R.table).insert(row).select('*'));
         R.cards = [...R.cards, saved];
       }
     } catch (e) {
@@ -726,7 +854,7 @@ function openCard(card) {
     remember('espansione', JSON.stringify({ family: M.dexFamily(row.language), id: row.tcgdex_set, set_name: row.set_name,
                                             set_code: row.set_code, official }));
     remember('lingua', row.language);
-    remember('condizioni', row.condition);
+    if (graded()) remember('casa', row.grader); else remember('condizioni', row.condition);
     remember('stato', row.status);
     drawRaw();
     if (again) {
@@ -741,6 +869,7 @@ function openCard(card) {
       altNumber.value = '';
       altHint.textContent = '';
       altResults.replaceChildren();
+      gradeInput.value = '';
       photoUrl = '';
       urlInput.value = '';
       choice = '';
@@ -777,7 +906,9 @@ function openCard(card) {
         h('div', { class: 'field' }, h('label', { for: 'tcg-dex' }, 'Espansione'), own.el),
         h('div', { class: 'field' }, h('label', { for: 'tcg-card' }, 'Carta'),
           h('div', { class: 'tcg-set-pick' }, cardInput, cardList), cardHint),
-        h('div', { class: 'field' }, h('span', { class: 'label' }, 'Condizioni'), condBox),
+        graded() ? h('div', { class: 'tcg-grade-fields' },
+          field('tcg-grader', 'Casa di gradazione', graderSel), field('tcg-grade', 'Voto', gradeInput))
+          : h('div', { class: 'field' }, h('span', { class: 'label' }, 'Condizioni'), condBox),
         h('div', { class: 'field' }, h('label', { for: 'tcg-status' }, 'Stato'), statusSel)),
       preview),
     more,
@@ -833,10 +964,10 @@ async function searchAlt(text, box, onPick) {
 
 async function removeCard(card) {
   const ok = await confirmBox({ title: 'Eliminare la carta?', ok: 'Elimina', danger: true,
-    lines: [`${card.card_name}, ${card.set_name} ${M.formatNumber(card)}, ${M.languageLabel(card.language)}, ${card.condition}.`] });
+    lines: [`${card.card_name}, ${card.set_name} ${M.formatNumber(card)}, ${M.languageLabel(card.language)}, ${card.grader ? card.grader + ' ' + M.formatGrade(card.grade) : card.condition}.`] });
   if (!ok) return;
   try {
-    await rows(sb.from('tcg_raw').delete().eq('id', card.id));
+    await rows(sb.from(R.table).delete().eq('id', card.id));
   } catch (e) {
     say('Carta non eliminata: ' + e.message + '.', true);
     return;
@@ -941,7 +1072,7 @@ async function flushSeen() {
   }
   seenQueue.clear();
   for (const [text, ids] of byText) {
-    try { await rows(sb.from('tcg_raw').update({ photo_seen: text }).in('id', ids)); } catch { /* colonna mancante: si riprova la volta dopo */ }
+    try { await rows(sb.from(R.table).update({ photo_seen: text }).in('id', ids)); } catch { /* colonna mancante: si riprova la volta dopo */ }
   }
 }
 
@@ -1002,7 +1133,7 @@ function markSeen(c) {
 
 // Salva la foto scelta (o l'indirizzo) e ridisegna miniatura e finestra
 async function savePhoto(c, patch) {
-  const [saved] = await rows(sb.from('tcg_raw').update(patch).eq('id', c.id).select('*'));
+  const [saved] = await rows(sb.from(R.table).update(patch).eq('id', c.id).select('*'));
   R.cards = R.cards.map((x) => (x.id === c.id ? saved : x));
   return saved;
 }
@@ -1075,7 +1206,7 @@ async function openPhoto(id) {
       h('div', { class: 'tcg-photo-info' },
         h('h2', null, c.card_name),
         h('p', null, `${c.set_name}${c.set_code ? ' (' + c.set_code + ')' : ''} · ${M.formatNumber(c)}`),
-        h('p', null, M.languageLabel(c.language), ' · ', condBadge(c.condition)),
+        h('p', null, M.languageLabel(c.language), ' · ', c.grader ? `${c.grader} ${M.formatGrade(c.grade)}` : condBadge(c.condition)),
         altLine ? h('p', { class: 'muted' }, 'Altra versione: ' + altLine) : '',
         h('fieldset', { class: 'tcg-choices' },
           h('legend', null, 'Foto da mostrare'),

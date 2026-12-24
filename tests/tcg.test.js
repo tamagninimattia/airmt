@@ -3,7 +3,7 @@ import { test, eq, ok } from './runner.js';
 import { parseNumber, formatNumber, isSecret, validateCard, sortCards, matchCard, knownSets,
   dexLang, dexFamily, setKey, localKey, subsetIds, dexImage, setOrder, setOrderChanges, nameKey,
   setIdOf, isPocket, cardResults, ptcgImage, isPlaceholder, altFamily, photoPlan, shownSource, newSources, seenAfter,
-  validUrl, mergeSetLists, matchSet, rankSets, westName, speciesFrom, cardSig, sameCard, pickWestern, looseMatches, jpEnglishName, cardRows, matchCardRow, groupCards, statusOf, parseStatuses } from '../js/tcg-model.js';
+  validUrl, mergeSetLists, matchSet, rankSets, westName, speciesFrom, cardSig, sameCard, pickWestern, looseMatches, jpEnglishName, cardRows, matchCardRow, groupCards, statusOf, parseStatuses, parseGrade, formatGrade, sortGraded, mergeOrder, sortOrderChanges } from '../js/tcg-model.js';
 import { JP_SETS } from '../js/tcg-jp-sets.js';
 import { JP_SPECIES } from '../js/tcg-jp-names.js';
 
@@ -330,4 +330,26 @@ test('TCG stato della carta: vuoto = Owned; stati da mostrare dal browser, non v
   eq([...parseStatuses(null)], ['owned', 'delivering', 'wish']);
   eq([...parseStatuses('["wish","x"]')], ['wish']);
   ok(matchCard({ set_name: 'A', card_name: 'B', status: 'wish' }, 'wish'), 'si cerca anche lo stato');
+});
+
+test('TCG gradate: voto da 1 a 10 con un decimale, mostrato senza «,0»', () => {
+  eq(['8', '8,5', '8.5', '10', '1', '0,5', '10,5', '8,25', 'abc', ''].map(parseGrade), [8, 8.5, 8.5, 10, 1, null, null, null, null, null]);
+  eq([8, 8.5, '9.0', 10, null].map(formatGrade), ['8', '8,5', '9', '10', '']);
+  ok(matchCard({ set_name: 'A', card_name: 'B', grader: 'PSA', grade: 9.5 }, 'psa 9,5'), 'si cercano casa e voto');
+});
+
+test('TCG gradate: ordine carta per carta, spostamenti tra le sole visibili', () => {
+  const cards = [{ id: 'a', sort_order: 2 }, { id: 'b', sort_order: 1 }, { id: 'c', sort_order: null, created_at: '2026-02' },
+    { id: 'd', sort_order: null, created_at: '2026-01' }];
+  eq(sortGraded(cards).map((c) => c.id), ['b', 'a', 'd', 'c']);
+  eq(mergeOrder(['b', 'a', 'd', 'c'], ['c', 'b']), ['c', 'a', 'd', 'b'], 'a e d nascoste restano al loro posto');
+  eq(sortOrderChanges(['b', 'a', 'd', 'c'], cards), [{ id: 'd', sort_order: 3 }, { id: 'c', sort_order: 4 }]);
+});
+
+test('TCG gradate: controlli di casa e voto al posto delle condizioni', () => {
+  const base = { set_name: 'A', card_name: 'B', number: '4/102', language: 'EN', tcgdex_set: 'base1' };
+  const r = validateCard({ ...base, grader: 'PSA', grade: '9,5' }, { graded: true });
+  eq(r.errors, []);
+  eq([r.row.grader, r.row.grade, 'condition' in r.row], ['PSA', 9.5, false]);
+  eq(validateCard({ ...base, grader: 'XYZ', grade: '11' }, { graded: true }).errors.length, 2);
 });
