@@ -60,6 +60,15 @@ export async function prepareImage(blob, { trim = true, max = 1000 } = {}) {
   }
 }
 
+// Foto originale, senza ritocchi (deciso con Mattia): si carica così com'è, purché lo spazio foto l'accetti
+export const ORIGINAL_TYPES = { 'image/webp': 'webp', 'image/jpeg': 'jpg', 'image/png': 'png' };
+export const MAX_BYTES = 5 * 1024 * 1024;
+export function originalImage(blob) {
+  if (!ORIGINAL_TYPES[blob.type]) throw new Error('l\'originale si carica solo in JPEG, PNG o WebP: accendi «Ritocca la foto» per convertirla');
+  if (blob.size > MAX_BYTES) throw new Error(`l'originale pesa ${(blob.size / 1048576).toFixed(1).replace('.', ',')} MB, oltre i 5 MB dello spazio foto: accendi «Ritocca la foto» per ridurla`);
+  return blob;
+}
+
 // Foto da un indirizzo: si scarica solo se il sito lo permette (CORS), altrimenti un errore che dice come fare
 export async function fetchImage(url) {
   let res;
@@ -75,7 +84,7 @@ export async function fetchImage(url) {
 // Carica una foto già preparata nella cartella (es. «sealed») dell'utente; restituisce il percorso da salvare
 export async function uploadPhoto(folder, blob) {
   const uid = await userId();
-  const ext = blob.type === 'image/webp' ? 'webp' : 'jpg';
+  const ext = ORIGINAL_TYPES[blob.type] ?? 'jpg';
   const path = `${uid}/${folder}/${crypto.randomUUID()}.${ext}`;
   const { error } = await sb.storage.from(BUCKET).upload(path, blob, { contentType: blob.type, cacheControl: '31536000', upsert: false });
   if (error) throw new Error(error.message + '.' + HINT);
