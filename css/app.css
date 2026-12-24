@@ -1099,6 +1099,7 @@ ul.tcg-slabs { gap: 1rem; }
 li.tcg-slab-slot.dragging { outline: 2px solid var(--accent); box-shadow: 0 10px 24px rgb(0 0 0 / .5); position: relative; z-index: 2; }
 li.tcg-slot.status-delivering .slab-grip { color: var(--tcg-deliv-muted); }
 .tcg-grade-fields { display: grid; grid-template-columns: minmax(0, 1fr) 6rem; gap: .75rem; }
+.tcg-grade-fields .field.wide { grid-column: 1 / -1; }
 /* Etichette degli slab (deciso con Mattia, dagli esempi di PSA, GRAAD, AiGrading e Beckett; Collect Aura a tentativo):
    misure in proporzione alla larghezza dello slab (cqw), così l'etichetta è uguale sul computer e sul telefono */
 .slab-label { position: relative; display: grid; gap: 0 2.4cqw; align-items: center; align-content: center; box-sizing: border-box; min-height: 28cqw; font-family: var(--label-font);
@@ -1116,10 +1117,12 @@ li.tcg-slot.status-delivering .slab-grip { color: var(--tcg-deliv-muted); }
 .lb-grade { grid-area: grade; font-weight: 700; font-size: max(13px, 10cqw); line-height: 1; font-variant-numeric: tabular-nums; }
 .lb-desc { grid-area: desc; font-weight: 700; font-size: max(6px, 3cqw); letter-spacing: .03em; }
 .lb-logo { grid-area: logo; display: block; }
+.lb-cert { grid-area: cert; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; font-size: max(6px, 3.2cqw); }
 /* PSA: cornice rossa, carta bianca, tutto maiuscolo; numero, dicitura e voto a destra, codice a barre e logo argento in basso */
 .label-psa { background: var(--psa-paper); color: var(--psa-ink); border: 2.2cqw solid var(--psa-red); border-radius: 1.4cqw;
              padding: 1.6cqw 2.6cqw 1.4cqw; text-transform: uppercase; grid-template-columns: minmax(0, 1fr) auto;
-             grid-template-areas: "set num" "name desc" "lang grade" "bar ."; }
+             grid-template-areas: "set num" "name desc" "lang grade" "bar cert"; }
+.label-psa .lb-cert { justify-self: end; font-size: max(7px, 3.7cqw); }
 .label-psa .lb-name { font-weight: 400; font-size: max(7px, 3.9cqw); }
 .label-psa .lb-set b { font-weight: inherit; }
 .label-psa .lb-num, .label-psa .lb-desc, .label-psa .lb-grade { justify-self: end; text-align: right; }
@@ -1135,14 +1138,15 @@ li.tcg-slot.status-delivering .slab-grip { color: var(--tcg-deliv-muted); }
                background: radial-gradient(circle at 1px 1px, var(--graad-dot) 1px, transparent 1.6px) 0 0 / 2.2cqw 2.2cqw,
                            linear-gradient(20deg, var(--graad-green) 0%, color-mix(in srgb, var(--graad-green) 35%, var(--graad-paper)) 28%, var(--graad-paper) 58%);
                grid-template-columns: 15cqw auto minmax(0, 1fr) auto;
-               grid-template-areas: "grade lang set logo" "grade num set logo" "desc name name logo"; }
+               grid-template-areas: "grade lang set logo" "grade num set logo" "desc name name cert"; }
+.label-graad .lb-cert { justify-self: center; color: var(--graad-muted); }
 .label-graad::before, .label-graad::after { content: ""; position: absolute; left: 2cqw; top: 50%; width: 15cqw; height: 17cqw; transform: translateY(-50%);
                                             clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
 .label-graad::before { background: var(--graad-ink); }
 .label-graad::after { background: var(--graad-paper); transform: translateY(-50%) scale(.86); }
 .label-graad .lb-grade, .label-graad .lb-desc { justify-self: center; text-align: center; z-index: 2; }
 .label-graad .lb-grade { align-self: end; font-size: max(11px, 7cqw); }
-.label-graad .lb-desc { align-self: start; font-size: max(5px, 2.3cqw); max-width: 13cqw; }
+.label-graad .lb-desc { align-self: start; font-size: max(5px, 1.9cqw); max-width: 11cqw; letter-spacing: 0; }
 .label-graad .lb-lang, .label-graad .lb-num { color: var(--graad-muted); font-size: max(6px, 3cqw); }
 .label-graad .lb-set { display: flex; flex-direction: column; text-transform: uppercase; }
 .label-graad .lb-set b { font-size: max(8px, 4.2cqw); }
@@ -1151,7 +1155,9 @@ li.tcg-slot.status-delivering .slab-grip { color: var(--tcg-deliv-muted); }
 /* AiGrading: nera e arrotondata, logo e filetto a sinistra, cerchi blu-viola dietro il voto, riga sfumata sopra il nome */
 .label-aigrading { background: var(--ai-bg); color: var(--ai-ink); border-radius: 3.4cqw; padding: 2.6cqw 3.4cqw;
                    grid-template-columns: auto minmax(0, 1fr) auto;
-                   grid-template-areas: "logo num grade" "logo set grade" "logo lang grade" "logo line line" "logo name desc"; }
+                   grid-template-areas: "logo num grade" "cert set grade" "cert lang grade" "cert line line" "cert name desc"; }
+.label-aigrading .lb-cert { writing-mode: vertical-rl; transform: rotate(180deg); contain: inline-size; font-size: max(5px, 2.5cqw); justify-self: stretch; align-self: stretch; text-align: right;
+                            padding-left: 2.4cqw; border-left: 1px solid var(--ai-muted); letter-spacing: .04em; }
 .label-aigrading::before { content: ""; position: absolute; right: -12cqw; top: 50%; width: 52cqw; height: 52cqw; transform: translateY(-50%);
                            background: linear-gradient(160deg, var(--ai-blue), var(--ai-purple));
                            -webkit-mask: repeating-radial-gradient(circle, transparent 0 4.4cqw, #000 4.4cqw calc(4.4cqw + 1px));
@@ -1165,7 +1171,8 @@ li.tcg-slot.status-delivering .slab-grip { color: var(--tcg-deliv-muted); }
 /* Beckett: nera, logo a sinistra, scritte argento (oro dal 9,5), voto grande a destra */
 .label-bgs { background: var(--bgs-bg); color: var(--bgs-silver); border-radius: .8cqw; text-transform: uppercase;
              grid-template-columns: auto minmax(0, 1fr) auto;
-             grid-template-areas: "logo set grade" "logo name grade" "logo num grade" "logo lang desc"; }
+             grid-template-areas: "logo set grade" "logo name grade" "logo num desc" "logo lang cert"; }
+.label-bgs .lb-cert { justify-self: center; }
 .label-bgs.gold { color: var(--bgs-gold); }
 .label-bgs .lb-logo { height: 15cqw; width: auto; }
 .label-bgs .lb-grade, .label-bgs .lb-desc { justify-self: center; text-align: center; }
@@ -1177,7 +1184,8 @@ li.tcg-slot.status-delivering .slab-grip { color: var(--tcg-deliv-muted); }
                                  radial-gradient(circle at 10% 100%, var(--ca-glow-2), transparent 50%),
                                  linear-gradient(135deg, var(--ca-bg-1), var(--ca-bg-2));
                      grid-template-columns: minmax(0, 1fr) auto;
-                     grid-template-areas: "name grade" "num grade" "set desc" "lang logo"; }
+                     grid-template-areas: "name grade" "num grade" "set desc" "lang logo" "cert logo"; }
+.label-collectaura .lb-cert { color: var(--ca-muted); }
 .label-collectaura .lb-name { font-size: max(8px, 4.6cqw); }
 .label-collectaura .lb-set, .label-collectaura .lb-num, .label-collectaura .lb-lang { color: var(--ca-muted); }
 .label-collectaura .lb-set b { font-weight: 400; }

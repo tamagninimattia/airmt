@@ -248,6 +248,7 @@ function slabLabel(c) {
     h('span', { class: 'lb-num' + (M.isSecret(c) ? ' secret' : '') }, '#' + M.formatNumber(c)),
     h('span', { class: 'lb-grade' }, M.formatGrade(c.grade)),
     h('span', { class: 'lb-desc' }, M.gradeName(c.grader, c.grade)),
+    c.cert_number ? h('span', { class: 'lb-cert', title: 'Codice di certificazione' }, c.cert_number) : '',
     slug === 'psa' ? h('span', { class: 'lb-bar', 'aria-hidden': 'true' }) : '',
     slug === 'aigrading' ? h('span', { class: 'lb-line', 'aria-hidden': 'true' }) : '');
 }
@@ -496,6 +497,7 @@ function openCard(card) {
   graderSel.value = card?.grader ?? recall('casa', 'PSA');
   const gradeInput = h('input', { id: 'tcg-grade', inputmode: 'decimal', autocomplete: 'off', placeholder: '10', class: 'tcg-grade-input',
                                    value: card?.grade != null ? M.formatGrade(card.grade) : '' });
+  const certInput = h('input', { id: 'tcg-cert', autocomplete: 'off', placeholder: '42955796', value: card?.cert_number ?? '' });
   const statusSel = h('select', { id: 'tcg-status' }, M.STATUSES.map((s) => h('option', { value: s.code }, s.label)));
   statusSel.value = card ? M.statusOf(card) : M.statusOf({ status: recall('stato', 'owned') });
   const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
@@ -827,7 +829,7 @@ function openCard(card) {
       return;
     }
     const { errors, row } = M.validateCard({ set_name: setName.value, set_code: chosenCode ?? '', number: numberText(),
-      card_name: name.value, language: language.value, condition, grader: graderSel.value, grade: gradeInput.value, tcgdex_set: s?.id,
+      card_name: name.value, language: language.value, condition, grader: graderSel.value, grade: gradeInput.value, cert_number: certInput.value, tcgdex_set: s?.id,
       alt_set: a?.id, alt_set_name: a ? (a.name ?? a.id) : '', alt_number: altNumber.value }, { needDex: true, graded: graded() });
     // codice come stampato (SV2a), non tutto maiuscolo
     if (chosenCode && row.set_code === chosenCode.toUpperCase()) row.set_code = chosenCode;
@@ -879,6 +881,7 @@ function openCard(card) {
       altHint.textContent = '';
       altResults.replaceChildren();
       gradeInput.value = '';
+      certInput.value = '';
       photoUrl = '';
       urlInput.value = '';
       choice = '';
@@ -916,7 +919,8 @@ function openCard(card) {
         h('div', { class: 'field' }, h('label', { for: 'tcg-card' }, 'Carta'),
           h('div', { class: 'tcg-set-pick' }, cardInput, cardList), cardHint),
         graded() ? h('div', { class: 'tcg-grade-fields' },
-          field('tcg-grader', 'Casa di gradazione', graderSel), field('tcg-grade', 'Voto', gradeInput))
+          field('tcg-grader', 'Casa di gradazione', graderSel), field('tcg-grade', 'Voto', gradeInput),
+          h('div', { class: 'field wide' }, h('label', { for: 'tcg-cert' }, 'Codice di certificazione'), certInput))
           : h('div', { class: 'field' }, h('span', { class: 'label' }, 'Condizioni'), condBox),
         h('div', { class: 'field' }, h('label', { for: 'tcg-status' }, 'Stato'), statusSel)),
       preview),

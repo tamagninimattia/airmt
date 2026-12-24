@@ -85,6 +85,7 @@ export function validateCard(input, { needDex = false, graded = false } = {}) {
   if (graded) {
     if (!GRADERS.includes(input.grader)) errors.push('Scegli la casa di gradazione.');
     if (grade == null) errors.push('Scrivi il voto, da 1 a 10 (anche con un decimale, come 8,5).');
+    if (text(input.cert_number).length > 40) errors.push('Il codice di certificazione è troppo lungo (al massimo 40 caratteri).');
   } else if (!CONDITIONS.some((c) => c.code === input.condition)) errors.push('Scegli le condizioni.');
   const altSet = text(input.alt_set), altName = text(input.alt_set_name), altText = text(input.alt_number);
   let altNumber = null;
@@ -98,7 +99,7 @@ export function validateCard(input, { needDex = false, graded = false } = {}) {
     errors,
     row: { set_name: setName, set_code: text(input.set_code).toUpperCase() || null, card_number: num.number,
            set_total: num.total, card_name: cardName, language: input.language,
-           ...(graded ? { grader: input.grader, grade } : { condition: input.condition }),
+           ...(graded ? { grader: input.grader, grade, cert_number: text(input.cert_number) || null } : { condition: input.condition }),
            tcgdex_set: text(input.tcgdex_set) || null, alt_set: altSet || null, alt_set_name: altName || null, alt_number: altNumber }
   };
 }
@@ -148,7 +149,7 @@ export function matchCard(card, query) {
   const words = plain(query).split(/\s+/).filter(Boolean);
   if (!words.length) return true;
   const hay = plain([card.set_name, card.set_code, formatNumber(card), card.card_name, card.language,
-    languageLabel(card.language), card.condition, conditionLabel(card.condition), card.alt_set_name, card.alt_set, statusLabel(statusOf(card)), card.grader, card.grade != null ? formatGrade(card.grade) : ''].join(' '));
+    languageLabel(card.language), card.condition, conditionLabel(card.condition), card.alt_set_name, card.alt_set, statusLabel(statusOf(card)), card.grader, card.grade != null ? formatGrade(card.grade) : '', card.cert_number].join(' '));
   return words.every((w) => hay.includes(w));
 }
 

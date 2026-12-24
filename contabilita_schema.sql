@@ -1082,3 +1082,5 @@ drop policy if exists "own rows" on public.tcg_graded;
 create policy "own rows" on public.tcg_graded for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 grant select, insert, update, delete on public.tcg_graded to authenticated;
+-- codice di certificazione della gradazione (deciso con Mattia), mostrato sull'etichetta dove lo stampa la casa
+alter table public.tcg_graded add column if not exists cert_number text;

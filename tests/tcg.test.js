@@ -348,9 +348,11 @@ test('TCG gradate: ordine carta per carta, spostamenti tra le sole visibili', ()
 
 test('TCG gradate: controlli di casa e voto al posto delle condizioni', () => {
   const base = { set_name: 'A', card_name: 'B', number: '4/102', language: 'EN', tcgdex_set: 'base1' };
-  const r = validateCard({ ...base, grader: 'PSA', grade: '9,5' }, { graded: true });
+  const r = validateCard({ ...base, grader: 'PSA', grade: '9,5', cert_number: ' 42955796 ' }, { graded: true });
   eq(r.errors, []);
-  eq([r.row.grader, r.row.grade, 'condition' in r.row], ['PSA', 9.5, false]);
+  eq([r.row.grader, r.row.grade, r.row.cert_number, 'condition' in r.row], ['PSA', 9.5, '42955796', false]);
+  eq(validateCard({ ...base, grader: 'PSA', grade: '9' }, { graded: true }).row.cert_number, null, 'codice facoltativo');
+  ok(matchCard({ set_name: 'A', card_name: 'B', cert_number: '42955796' }, '4295'), 'si cerca anche il codice');
   eq(validateCard({ ...base, grader: 'XYZ', grade: '11' }, { graded: true }).errors.length, 2);
 });
 
