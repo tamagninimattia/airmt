@@ -9,6 +9,7 @@ import * as D from '../tcgdex.js';
 import { JP_SETS } from '../tcg-jp-sets.js';
 import { JP_SPECIES } from '../tcg-jp-names.js';
 import * as MS from './tcg-master.js';
+import * as SL from './tcg-sealed.js';
 
 export const TCG_TABS = {
   raw: 'Carte singole Raw',
@@ -30,6 +31,7 @@ export async function render(root, { params }) {
   if (tab === 'mastersets') return MS.render(root, params[1] ?? null);
   MS.fillNav();
   if (tab === 'raw' || tab === 'gradate') return renderCards(root, tab);
+  if (tab === 'sealed') return SL.render(root);
   root.replaceChildren(h('div', { class: 'tcg' }, h('h1', null, TCG_TABS[tab])));
 }
 

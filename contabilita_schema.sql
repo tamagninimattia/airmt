@@ -1151,3 +1151,36 @@ alter table public.tcg_mastersets add column if not exists pokeos_set text;
 alter table public.tcg_master_cards drop constraint if exists tcg_master_cards_photo_choice_check;
 alter table public.tcg_master_cards add constraint tcg_master_cards_photo_choice_check
   check (photo_choice in ('own', 'pokeos', 'alt', 'url'));
+
+-- TCG, prodotti sealed (deciso con Mattia, dicembre 2026): tipo, espansione facoltativa (TCGdex), lingua,
+-- descrizione, quantità, stato e foto nello spazio foto (photo_path) o, per le righe vecchie, da un indirizzo
+create table if not exists public.tcg_sealed (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  product_type text not null check (product_type in ('ETB', 'Box', 'Bundle', 'Collezione', 'Tin', 'Minitin', 'Booster box')),
+  set_name text,
+  set_code text,
+  tcgdex_set text,
+  language text not null,
+  description text,
+  quantity integer not null default 1 check (quantity between 1 and 999),
+  status text not null default 'owned' check (status in ('owned', 'delivering', 'wish')),
+  photo_path text,
+  photo_url text,
+  created_at timestamptz not null default now());
+create index if not exists idx_tcg_sealed_user on public.tcg_sealed (user_id);
+alter table public.tcg_sealed enable row level security;
+drop policy if exists "own rows" on public.tcg_sealed;
+create policy "own rows" on public.tcg_sealed for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+grant select, insert, update, delete on public.tcg_sealed to authenticated;
+
+-- Spazio foto (deciso con Mattia): bucket privato di Supabase Storage; ognuno legge e scrive solo nella propria
+-- cartella (<user_id>/...), le foto si mostrano con indirizzi firmati (js/photo-store.js). Al massimo 5 MB a foto.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('tcg-photos', 'tcg-photos', false, 5242880, array['image/webp', 'image/jpeg', 'image/png'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+drop policy if exists "tcg photos own" on storage.objects;
+create policy "tcg photos own" on storage.objects for all to authenticated
+  using (bucket_id = 'tcg-photos' and (storage.foldername(name))[1] = (select auth.uid())::text)
+  with check (bucket_id = 'tcg-photos' and (storage.foldername(name))[1] = (select auth.uid())::text);
