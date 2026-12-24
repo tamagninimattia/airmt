@@ -1,8 +1,8 @@
 // Spazio foto su Supabase Storage (deciso con Mattia, dicembre 2026): foto caricate una volta e conservate per
 // sempre, ad esempio dei prodotti sealed, che non hanno un elenco da cui prenderle. Bucket privato «tcg-photos»
 // (in contabilita_schema.sql): ogni utente scrive e legge solo nella propria cartella (<user_id>/...); le foto si
-// mostrano con indirizzi firmati, validi un giorno. Prima di caricarla la foto si ripulisce del bordo bianco
-// (trimBox), si riduce (lato lungo 1000 px) e si converte in WebP (JPEG dove il browser non sa scrivere WebP).
+// mostrano con indirizzi firmati, validi un giorno. Prima di caricarla la foto si ripulisce del bordo bianco o
+// nero, se lo si chiede (trimBox), e sempre si riduce (lato lungo 1000 px) e si converte in WebP (JPEG dove il browser non sa scrivere WebP).
 import { sb } from './db.js';
 import { trimBox } from './tcg-model.js';
 import { fitSize } from './tcg-sealed-model.js';
@@ -60,15 +60,6 @@ export async function prepareImage(blob, { trim = true, max = 1000 } = {}) {
   }
 }
 
-// Foto originale, senza ritocchi (deciso con Mattia): si carica così com'è, purché lo spazio foto l'accetti
-export const ORIGINAL_TYPES = { 'image/webp': 'webp', 'image/jpeg': 'jpg', 'image/png': 'png' };
-export const MAX_BYTES = 5 * 1024 * 1024;
-export function originalImage(blob) {
-  if (!ORIGINAL_TYPES[blob.type]) throw new Error('l\'originale si carica solo in JPEG, PNG o WebP: accendi «Ritocca la foto» per convertirla');
-  if (blob.size > MAX_BYTES) throw new Error(`l'originale pesa ${(blob.size / 1048576).toFixed(1).replace('.', ',')} MB, oltre i 5 MB dello spazio foto: accendi «Ritocca la foto» per ridurla`);
-  return blob;
-}
-
 // Foto da un indirizzo: si scarica solo se il sito lo permette (CORS), altrimenti un errore che dice come fare
 export async function fetchImage(url) {
   let res;
@@ -84,7 +75,7 @@ export async function fetchImage(url) {
 // Carica una foto già preparata nella cartella (es. «sealed») dell'utente; restituisce il percorso da salvare
 export async function uploadPhoto(folder, blob) {
   const uid = await userId();
-  const ext = ORIGINAL_TYPES[blob.type] ?? 'jpg';
+  const ext = blob.type === 'image/webp' ? 'webp' : 'jpg';
   const path = `${uid}/${folder}/${crypto.randomUUID()}.${ext}`;
   const { error } = await sb.storage.from(BUCKET).upload(path, blob, { contentType: blob.type, cacheControl: '31536000', upsert: false });
   if (error) throw new Error(error.message + '.' + HINT);

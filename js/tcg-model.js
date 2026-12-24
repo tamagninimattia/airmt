@@ -618,15 +618,22 @@ export function gradeName(grader, grade) {
 }
 
 /**
- * Bordo bianco (o trasparente) attorno alla carta in una foto da indirizzo (deciso con Mattia: le scansioni
- * hanno spesso un margine bianco). data: pixel RGBA della foto (width × height). Una riga o colonna è bordo
- * se almeno metà dei suoi pixel è quasi bianca (sopra 232 in tutti e tre i canali) o trasparente (le
+ * Bordo bianco, nero (dal colore degli angoli) o trasparente attorno alla carta o al prodotto (deciso con Mattia:
+ * le scansioni hanno spesso un margine). data: pixel RGBA della foto (width × height). Una riga o colonna è bordo
+ * se almeno metà dei suoi pixel è quasi bianca (sopra 232 in tutti e tre i canali; quasi nera, sotto 28, se il
+ * bordo è nero) o trasparente (le
  * scansioni sono spesso un po' storte); si toglie al massimo il 12% per lato, così una carta chiara non viene
  * mangiata, e quando c'è un bordo un altro 1% per lato.
  * Restituisce { x, y, w, h } da tenere, o null se non c'è bordo da togliere.
  */
 export function trimBox(data, width, height) {
-  const bg = (i) => data[i + 3] < 16 || (data[i] > 232 && data[i + 1] > 232 && data[i + 2] > 232);
+  // bordo bianco o nero (deciso con Mattia): nero se almeno due angoli sono quasi neri e sono più dei bianchi
+  const white = (i) => data[i] > 232 && data[i + 1] > 232 && data[i + 2] > 232;
+  const black = (i) => data[i + 3] >= 16 && data[i] < 28 && data[i + 1] < 28 && data[i + 2] < 28;
+  const corners = [0, width - 1, (height - 1) * width, height * width - 1].map((p) => p * 4);
+  const nBlack = corners.filter(black).length, nWhite = corners.filter(white).length;
+  const tone = nBlack >= 2 && nBlack > nWhite ? black : white;
+  const bg = (i) => data[i + 3] < 16 || tone(i);
   const rowBg = (y) => { let n = 0; for (let x = 0; x < width; x++) if (bg((y * width + x) * 4)) n++; return n >= width * 0.5; };
   const colBg = (x, y0, y1) => { let n = 0; for (let y = y0; y < y1; y++) if (bg((y * width + x) * 4)) n++; return n >= (y1 - y0) * 0.5; };
   const maxY = Math.floor(height * 0.12), maxX = Math.floor(width * 0.12);

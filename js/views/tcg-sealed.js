@@ -195,10 +195,10 @@ function openProduct(p) {
   language.addEventListener('change', () => drawSet(false));
 
   // foto: caricata (file o fotocamera) o copiata da un indirizzo; si carica al salvataggio
-  // «Ritocca la foto» (deciso con Mattia, ricordato nel browser): accesa toglie il bordo bianco, riduce e converte;
-  // spenta carica l'originale. Si tiene il file di partenza, così cambiando la scelta la foto si rifà.
+  // «Togli il bordo» (deciso con Mattia, ricordato nel browser): acceso toglie il bordo bianco o nero; riduzione e
+  // conversione in WebP ci sono sempre. Si tiene il file di partenza, così cambiando la scelta la foto si rifà.
   let photoBlob = null, sourceBlob = null, dropPhoto = false;
-  const retouch = h('input', { type: 'checkbox', class: 'switch', role: 'switch', checked: recall('sealed.ritocco', '1') === '1' });
+  const retouch = h('input', { type: 'checkbox', class: 'switch', role: 'switch', checked: recall('sealed.bordo', '1') === '1' });
   const preview = h('div', { class: 'sealed-preview' });
   const showPreview = () => {
     const src = photoBlob ? URL.createObjectURL(photoBlob) : !dropPhoto && p ? (S.urls.get(p.photo_path) ?? (p.photo_path ? null : p.photo_url)) : null;
@@ -211,16 +211,16 @@ function openProduct(p) {
     sourceBlob = blob;
     photoHint.textContent = 'Preparo la foto…';
     try {
-      photoBlob = retouch.checked ? await P.prepareImage(blob) : P.originalImage(blob);
+      photoBlob = await P.prepareImage(blob, { trim: retouch.checked });
       dropPhoto = false;
-      photoHint.textContent = `Foto ${retouch.checked ? 'ritoccata' : 'originale'} pronta (${Math.round(photoBlob.size / 1024)} KB): si carica con «Salva».`;
+      photoHint.textContent = `Foto ${retouch.checked ? 'senza bordo' : 'con il bordo'} pronta (${Math.round(photoBlob.size / 1024)} KB): si carica con «Salva».`;
     } catch (e) {
       photoBlob = null;
       photoHint.textContent = 'Foto non usata: ' + e.message + '.';
     }
     showPreview();
   };
-  retouch.addEventListener('change', () => { remember('sealed.ritocco', retouch.checked ? '1' : '0'); if (sourceBlob) take(sourceBlob); });
+  retouch.addEventListener('change', () => { remember('sealed.bordo', retouch.checked ? '1' : '0'); if (sourceBlob) take(sourceBlob); });
   file.addEventListener('change', () => { if (file.files[0]) take(file.files[0]); file.value = ''; });
   const urlInput = h('input', { id: 'sl-url', type: 'url', placeholder: 'https://…', autocomplete: 'off' });
   const fromUrl = async () => {
@@ -250,8 +250,8 @@ function openProduct(p) {
         preview,
         h('div', { class: 'sealed-photo-actions' },
           h('button', { type: 'button', class: 'quiet', onclick: () => file.click() }, 'Carica foto'), removeBtn, file),
-        h('label', { class: 'check', title: 'Accesa: toglie il bordo bianco, riduce a 1000 px e converte in WebP. Spenta: carica la foto così com\'è (JPEG, PNG o WebP, al massimo 5 MB).' },
-          retouch, ' Ritocca la foto'),
+        h('label', { class: 'check', title: 'Toglie il margine bianco o nero attorno al prodotto (al massimo il 12% per lato)' },
+          retouch, ' Togli il bordo'),
         h('div', { class: 'field' }, h('label', { for: 'sl-url' }, 'Oppure copiala da un indirizzo'),
           h('div', { class: 'tcg-url' }, urlInput, h('button', { type: 'button', class: 'quiet', onclick: fromUrl }, 'Copia'))),
         photoHint)),

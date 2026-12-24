@@ -378,6 +378,14 @@ test('TCG foto da indirizzo: bordo bianco attorno alla carta tolto, al massimo i
   eq(trimBox(img(50, 40, (x, y) => x >= 3 && x < 47 && y >= 2 && y < 38), 50, 40), { x: 4, y: 2, w: 42, h: 36 }, 'più l\'1% per lato');
   eq(trimBox(img(50, 40, () => true), 50, 40), null, 'senza bordo');
   eq(trimBox(img(50, 40, (x, y) => x >= 20 && x < 30 && y >= 15 && y < 25), 50, 40), { x: 7, y: 4, w: 36, h: 32 }, 'mai oltre il 12% (più l\'1%)');
+  // stesso bordo, ma nero
+  const dark = img(50, 40, (x, y) => x >= 3 && x < 47 && y >= 2 && y < 38);
+  for (let i = 0; i < dark.length; i += 4) if (dark[i] === 250) dark.set([8, 8, 8, 255], i);
+  eq(trimBox(dark, 50, 40), { x: 4, y: 2, w: 42, h: 36 }, 'bordo nero');
+  // carta nera su fondo bianco: il nero della carta resta
+  const blackCard = img(50, 40, (x, y) => x >= 3 && x < 47 && y >= 2 && y < 38);
+  for (let i = 0; i < blackCard.length; i += 4) if (blackCard[i] === 230) blackCard.set([8, 8, 8, 255], i);
+  eq(trimBox(blackCard, 50, 40), { x: 4, y: 2, w: 42, h: 36 }, 'prodotto nero su fondo bianco: si toglie solo il bianco');
 });
 
 test('TCG sottocollezioni: gruppi nell\'ordine scelto, anche vuoti; «Senza» in fondo solo con carte', () => {
