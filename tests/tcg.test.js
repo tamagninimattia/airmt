@@ -4,7 +4,7 @@ import { parseNumber, formatNumber, isSecret, validateCard, sortCards, matchCard
   readLanguage, readCondition, importItems, IMPORT_COLUMNS, IMPORT_EXAMPLE,
   dexLang, dexFamily, setKey, pickSet, localKey, subsetIds, dexImage, setOrder, setOrderChanges, nameKey,
   setIdOf, isPocket, cardResults, ptcgImage, isPlaceholder, altFamily, photoPlan, shownSource, newSources, seenAfter,
-  validUrl, mergeSetLists, matchSet, westName, speciesFrom, cardSig, sameCard, pickWestern } from '../js/tcg-model.js';
+  validUrl, mergeSetLists, matchSet, rankSets, westName, speciesFrom, cardSig, sameCard, pickWestern } from '../js/tcg-model.js';
 import { JP_SETS } from '../js/tcg-jp-sets.js';
 
 test('TCG numero della carta: con e senza totale, anche con lettere', () => {
@@ -285,4 +285,15 @@ test('TCG versione occidentale: stessa epoca, posizione nel set (normale, full a
   eq(pickWestern(jt, list).sure, false);
   const g = pickWestern(jt, list, { affinity: 'sv03.5' });
   eq([g.best.id, g.sure], ['sv03.5-161', true]);
+});
+
+test('TCG ricerca delle espansioni: codice uguale per primo (M-P tra tante con «m» e «p»)', () => {
+  const s = (id, name) => ({ id, name, names: [name], official: null });
+  const many = Array.from({ length: 80 }, (_, i) => s(`X${i}`, `Mega Expansion Pack ${i}`));
+  const list = [...many, s('MP1', 'Mega Pack'), s('M-P', 'MEGA Promo Cards')];
+  eq(rankSets(list, 'M-P')[0].id, 'M-P');
+  eq(rankSets(list, 'mp')[0].id, 'M-P');
+  eq(rankSets(list, 'mp').slice(0, 2).map((x) => x.id), ['M-P', 'MP1']);
+  eq(rankSets(list, 'mega promo')[0].id, 'M-P');
+  eq(rankSets([s('sv03', 'Obsidian Flames'), s('sv03.5', '151')], 'sv03.5')[0].id, 'sv03.5');
 });

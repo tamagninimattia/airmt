@@ -161,7 +161,7 @@ function setPicker({ id, family, current, used = [], onPick }) {
     let q = input.value.trim();
     if (chosen && q === label(chosen)) q = '';
     const byId = new Map(all.map((s) => [s.id, s]));
-    let shown = q ? all.filter((s) => M.matchSet(s, q))
+    let shown = q ? M.rankSets(all, q)
       : [...used.map((u) => byId.get(u.id)).filter(Boolean), ...all];
     // sigla ufficiale (MEW): solo per le espansioni occidentali, che la hanno
     if (family === 'int' && /^[a-z0-9]{2,5}$/i.test(q)) {

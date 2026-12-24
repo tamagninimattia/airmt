@@ -429,6 +429,25 @@ export function matchSet(set, query) {
   return words.every((w) => hay.includes(w));
 }
 
+/**
+ * Espansioni che corrispondono alla ricerca (matchSet), le più vicine per prime: codice uguale (M-P, mp,
+ * sv03.5: senza badare a trattini e punti), poi codice che comincia così, poi nome che comincia così, poi
+ * le altre nell'ordine dell'elenco. Serve perché «M-P» diventa «m p», che sta in quasi tutti i nomi.
+ */
+export function rankSets(sets, query) {
+  const compact = (s) => plain(s).replace(/[^a-z0-9]/g, '');
+  const q = compact(query), k = setKey(query);
+  const score = (s) => {
+    const ids = [s.id, s.code ?? ''].map(compact).filter(Boolean);
+    if (q && ids.includes(q)) return 0;
+    if (q && ids.some((x) => x.startsWith(q))) return 1;
+    if (k && s.names.some((n) => setKey(n).startsWith(k))) return 2;
+    return 3;
+  };
+  return (sets ?? []).filter((s) => matchSet(s, query) || score(s) < 2)
+    .map((s, i) => [score(s), i, s]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
+}
+
 // ---------------------------------------------------------------------
 // Nomi in inglese (deciso con Mattia): per le carte giapponesi, coreane e cinesi TCGdex ha solo i nomi nella
 // loro lingua; il nome della carta viene dall'altra versione se è indicata, altrimenti dal numero del Pokédex
