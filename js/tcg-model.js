@@ -149,7 +149,7 @@ export function matchCard(card, query) {
   const words = plain(query).split(/\s+/).filter(Boolean);
   if (!words.length) return true;
   const hay = plain([card.set_name, card.set_code, formatNumber(card), card.card_name, card.language,
-    languageLabel(card.language), card.condition, conditionLabel(card.condition), card.alt_set_name, card.alt_set, statusLabel(statusOf(card)), card.grader, card.grade != null ? formatGrade(card.grade) : '', card.cert_number].join(' '));
+    languageLabel(card.language), card.condition, conditionLabel(card.condition), card.alt_set_name, card.alt_set, statusLabel(statusOf(card)), card.grader, card.grade != null ? formatGrade(card.grade) : '', card.cert_number, card.collection_name].join(' '));
   return words.every((w) => hay.includes(w));
 }
 
@@ -639,4 +639,36 @@ export function trimBox(data, width, height) {
   // scansione un po' storta: un altro 1% per lato, così non resta il filo bianco
   const ix = Math.round(width * 0.01), iy = Math.round(height * 0.01);
   return { x: left + ix, y: top + iy, w: right - left - 2 * ix, h: bottom - top - 2 * iy };
+}
+
+// ---------------------------------------------------------------------
+// Sottocollezioni delle gradate (deciso con Mattia): come le categorie dei preferiti, una per carta
+// ---------------------------------------------------------------------
+
+// Sottocollezioni nell'ordine scelto (sort_order; quelle senza in fondo), a parità per nome
+export function sortCollections(list) {
+  const pos = (c) => (c.sort_order == null ? Infinity : c.sort_order);
+  return [...list].sort((a, b) => pos(a) - pos(b) || String(a.name).localeCompare(String(b.name), 'it', { sensitivity: 'base' }));
+}
+
+/**
+ * Gruppi dell'elenco delle gradate: [{ key, collection, cards }] con le sottocollezioni nel loro ordine (anche
+ * vuote) e in fondo, solo se ha carte, «Senza sottocollezione» (collection null: carte senza o con una
+ * sottocollezione che non c'è più). Dentro il gruppo le carte nell'ordine scelto (sortGraded).
+ */
+export function groupGraded(cards, collections) {
+  const known = new Set(collections.map((c) => c.id));
+  const groups = sortCollections(collections).map((col) => ({ key: col.id, collection: col, cards: [] }));
+  const byId = new Map(groups.map((g) => [g.key, g]));
+  const none = { key: 'none', collection: null, cards: [] };
+  for (const c of sortGraded(cards)) (known.has(c.collection_id) ? byId.get(c.collection_id) : none).cards.push(c);
+  return none.cards.length ? [...groups, none] : groups;
+}
+
+// Nome di una sottocollezione: obbligatorio e diverso dagli altri (senza badare alle maiuscole); null se va bene
+export function collectionNameError(name, list, selfId = null) {
+  const n = String(name ?? '').trim();
+  if (!n) return 'Scrivi il nome della sottocollezione.';
+  if (list.some((c) => c.id !== selfId && c.name.trim().toLowerCase() === n.toLowerCase())) return `Esiste già una sottocollezione «${n}».`;
+  return null;
 }

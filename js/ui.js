@@ -130,3 +130,39 @@ export function noYear(root, title) {
   root.replaceChildren(h('div', { class: 'narrow' }, h('h1', null, title),
     h('p', null, 'Non hai ancora creato nessun anno. ', h('a', { href: '#/avvio' }, 'Crea il primo anno'), '.')));
 }
+
+// Finestra di una categoria (preferiti del Giornale, sottocollezioni di TCG): nome e colore (colors: [{ key, label }],
+// classi cat-<key> della palette dell'app), più "Elimina" per una categoria esistente.
+// Restituisce { name, color }, { remove: true } oppure null.
+export function groupDialog({ title, name = '', color = null, ok, canDelete = false, colors = [] }) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v) => { if (done) return; done = true; dlg.close(); dlg.remove(); resolve(v); };
+    const input = h('input', { id: 'grp-name', autocomplete: 'off', maxlength: 40, value: name });
+    const error = h('p', { class: 'form-error', role: 'alert', hidden: true }, 'Scrivi un nome.');
+    const swatch = (key, label) => h('label', { class: 'swatch-pick' + (key ? ' cat-' + key : ' none'), title: label },
+      h('input', { type: 'radio', name: 'grp-color', value: key ?? '', checked: (color ?? null) === key }),
+      h('span', { class: 'swatch-dot', 'aria-hidden': 'true' }), h('span', { class: 'sr-only' }, label));
+    const form = h('form', { method: 'dialog', novalidate: true },
+      h('h2', null, title),
+      h('div', { class: 'field' }, h('label', { for: 'grp-name' }, 'Nome'), input),
+      h('fieldset', { class: 'swatches' }, h('legend', null, 'Colore'),
+        swatch(null, 'Nessun colore'), colors.map((c) => swatch(c.key, c.label))),
+      error,
+      h('div', { class: 'actions' },
+        h('button', { type: 'submit' }, ok),
+        h('button', { type: 'button', class: 'quiet', onclick: () => finish(null) }, 'Annulla'),
+        canDelete && h('button', { type: 'button', class: 'danger quiet push', onclick: () => finish({ remove: true }) }, 'Elimina')));
+    form.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      if (!input.value.trim()) { error.hidden = false; input.setAttribute('aria-invalid', 'true'); input.focus(); return; }
+      finish({ name: input.value.trim(), color: form.querySelector('input[name=grp-color]:checked')?.value || null });
+    });
+    const dlg = h('dialog', { class: 'sheet small' }, form);
+    dlg.addEventListener('close', () => finish(null));
+    document.body.append(dlg);
+    dlg.showModal();
+    input.select();
+  });
+}
+

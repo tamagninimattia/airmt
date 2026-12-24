@@ -39,6 +39,7 @@ export const BACKUP_TABLES = [
   // TCG (collezione di carte): id uuid che restano uguali al ripristino
   { name: 'tcg_raw',             order: ['id'], label: 'carte singole raw di TCG' },
   { name: 'tcg_set_order',       order: ['set_name'], label: 'ordine delle espansioni di TCG' },
+  { name: 'tcg_collections',     order: ['id'], label: 'sottocollezioni delle gradate di TCG' },
   { name: 'tcg_graded',          order: ['id'], label: 'carte singole gradate di TCG' }
 ];
 export const isEureka = (name) => Boolean(BACKUP_TABLES.find((t) => t.name === name)?.eureka);

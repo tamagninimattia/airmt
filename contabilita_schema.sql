@@ -1084,3 +1084,23 @@ create policy "own rows" on public.tcg_graded for all to authenticated
 grant select, insert, update, delete on public.tcg_graded to authenticated;
 -- codice di certificazione della gradazione (deciso con Mattia), mostrato sull'etichetta dove lo stampa la casa
 alter table public.tcg_graded add column if not exists cert_number text;
+
+-- TCG: sottocollezioni delle carte gradate (deciso con Mattia): come le categorie dei preferiti, con nome, colore
+-- facoltativo (palette dell'app) e ordine scelto; una carta in una sola sottocollezione (collection_id, vuoto =
+-- senza). Eliminando una sottocollezione le sue carte restano senza. Nel backup.
+create table if not exists public.tcg_collections (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  name       text not null,
+  color      text,
+  sort_order integer,
+  created_at timestamptz not null default now(),
+  unique (user_id, name)
+);
+create index if not exists idx_tcg_collections_user on public.tcg_collections (user_id);
+alter table public.tcg_collections enable row level security;
+drop policy if exists "own rows" on public.tcg_collections;
+create policy "own rows" on public.tcg_collections for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+grant select, insert, update, delete on public.tcg_collections to authenticated;
+alter table public.tcg_graded add column if not exists collection_id uuid references public.tcg_collections(id) on delete set null;

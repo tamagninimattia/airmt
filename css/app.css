@@ -911,7 +911,7 @@ body:not(.in-tcg) [data-app="tcg"]:not(.app-switch a) { display: none !important
 /* ricerca e «Aggiungi carta» fissi in alto mentre si scorre (deciso con Mattia) */
 .tcg-tools { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; background: var(--paper);
              padding: calc(.6rem + env(safe-area-inset-top)) 0 .6rem; margin: -.6rem 0 .15rem; }
-.tcg-tools .tcg-search { flex: 1 1 16rem; min-width: 0; max-width: 40rem; margin: 0; }
+.tcg-tools .tcg-search { flex: 1 1 12rem; min-width: 0; max-width: 40rem; margin: 0; }
 .tcg-tools button { flex: none; }
 .icon-btn { all: unset; cursor: pointer; padding: .15rem .4rem; border-radius: 5px; color: var(--muted); }
 .icon-btn:hover { color: var(--ink); background: var(--surface-muted); }
@@ -1193,3 +1193,23 @@ li.tcg-slot.status-delivering .slab-grip { color: var(--tcg-deliv-muted); }
 .label-collectaura .lb-grade { font-size: max(14px, 11cqw); }
 .label-collectaura .lb-desc { font-weight: 400; letter-spacing: 0; }
 .label-collectaura .lb-logo { width: 13cqw; height: auto; margin-top: .6cqw; }
+
+/* TCG: sottocollezioni delle gradate (deciso con Mattia): barra con maniglia, titolo che apre e chiude, menu ⋯;
+   colore facoltativo come le categorie dei Preferiti (bordo sinistro e pallino) */
+.tcg-group-bar { display: flex; align-items: center; gap: .25rem; border-radius: var(--radius); background: var(--surface-2);
+                 border: 1px solid var(--line); padding: 0 .3rem; }
+.tcg-group-bar:hover { background: var(--surface-muted); }
+.tcg-group-bar .tcg-group-head { background: none; border: 0; padding-inline: .5rem; flex: 1 1 auto; min-width: 0; }
+.tcg-group-bar .tcg-group-head:hover { background: none; }
+.tcg-group-bar .col-grip { display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 5px; color: var(--muted);
+                           cursor: grab; touch-action: none; user-select: none; flex: none; }
+.tcg-group-bar .col-grip:hover { color: var(--ink); background: var(--surface-muted); }
+.tcg-group-bar .col-grip:focus-visible { outline: 3px solid var(--focus); }
+.tcg-group-bar .icon-btn { flex: none; }
+.slab-group[class*="cat-"] > .tcg-group-bar { border-left: 4px solid var(--cat); }
+.slab-group[class*="cat-"] .tcg-group-name::before { content: ""; display: inline-block; width: .6rem; height: .6rem; margin-right: .45rem;
+                                                     border-radius: 50%; background: var(--cat); vertical-align: .05rem; }
+.slab-group.drop > .tcg-group-bar { outline: 2px dashed var(--accent); outline-offset: 2px; }
+.slab-group.dragging > .tcg-group-bar { box-shadow: 0 6px 18px rgb(0 0 0 / .45); outline: 1px solid var(--accent); }
+li.slab-empty { grid-column: 1 / -1; padding: 1.2rem; text-align: center; color: var(--muted); border: 1px dashed var(--line);
+                border-radius: var(--radius); }

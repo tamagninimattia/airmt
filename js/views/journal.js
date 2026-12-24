@@ -1,7 +1,7 @@
 // Giornale: registrazioni del mese con l'Alert di canale, movimenti provvisori e preferiti.
 // Pensato per il telefono.
 import { sb, rows, rowsAll } from '../db.js';
-import { h, say, clearMsg, confirmBox, promptBox } from '../ui.js';
+import { h, say, clearMsg, confirmBox, promptBox, groupDialog } from '../ui.js';
 import * as J from '../journal-model.js';
 import { sortByOrder, groupBy } from '../settings-model.js';
 import { fmtAmount, fmtDay, parseAmount, isoDate, monthLabel } from '../format.js';
@@ -475,46 +475,12 @@ function drawFavorites(ctx) {
   ctx.favList.replaceChildren(box);
 }
 
-// Finestra di una categoria: nome e colore (palette dell'app), più "Elimina" per una categoria esistente.
-// Restituisce { name, color }, { remove: true } oppure null.
-function groupDialog({ title, name = '', color = null, ok, canDelete = false }) {
-  return new Promise((resolve) => {
-    let done = false;
-    const finish = (v) => { if (done) return; done = true; dlg.close(); dlg.remove(); resolve(v); };
-    const input = h('input', { id: 'grp-name', autocomplete: 'off', maxlength: 40, value: name });
-    const error = h('p', { class: 'form-error', role: 'alert', hidden: true }, 'Scrivi un nome.');
-    const swatch = (key, label) => h('label', { class: 'swatch-pick' + (key ? ' cat-' + key : ' none'), title: label },
-      h('input', { type: 'radio', name: 'grp-color', value: key ?? '', checked: (color ?? null) === key }),
-      h('span', { class: 'swatch-dot', 'aria-hidden': 'true' }), h('span', { class: 'sr-only' }, label));
-    const form = h('form', { method: 'dialog', novalidate: true },
-      h('h2', null, title),
-      h('div', { class: 'field' }, h('label', { for: 'grp-name' }, 'Nome'), input),
-      h('fieldset', { class: 'swatches' }, h('legend', null, 'Colore'),
-        swatch(null, 'Nessun colore'), J.FAVORITE_COLORS.map((c) => swatch(c.key, c.label))),
-      error,
-      h('div', { class: 'actions' },
-        h('button', { type: 'submit' }, ok),
-        h('button', { type: 'button', class: 'quiet', onclick: () => finish(null) }, 'Annulla'),
-        canDelete && h('button', { type: 'button', class: 'danger quiet push', onclick: () => finish({ remove: true }) }, 'Elimina')));
-    form.addEventListener('submit', (ev) => {
-      ev.preventDefault();
-      if (!input.value.trim()) { error.hidden = false; input.setAttribute('aria-invalid', 'true'); input.focus(); return; }
-      finish({ name: input.value.trim(), color: form.querySelector('input[name=grp-color]:checked')?.value || null });
-    });
-    const dlg = h('dialog', { class: 'sheet small' }, form);
-    dlg.addEventListener('close', () => finish(null));
-    document.body.append(dlg);
-    dlg.showModal();
-    input.select();
-  });
-}
-
 async function addFavoriteGroup(ctx) {
   if (!ctx.groupsReady) {
     say('Per le categorie dei preferiti esegui una volta contabilita_schema.sql nel SQL Editor di Supabase, poi ricarica la pagina.', true);
     return;
   }
-  const res = await groupDialog({ title: 'Nuova categoria di preferiti', ok: 'Crea categoria' });
+  const res = await groupDialog({ title: 'Nuova categoria di preferiti', ok: 'Crea categoria', colors: J.FAVORITE_COLORS });
   if (!res) return;
   clearMsg();
   try {
@@ -529,7 +495,7 @@ async function addFavoriteGroup(ctx) {
 }
 
 async function manageFavoriteGroup(ctx, g) {
-  const res = await groupDialog({ title: 'Categoria «' + g.name + '»', name: g.name, color: g.color ?? null,
+  const res = await groupDialog({ title: 'Categoria «' + g.name + '»', name: g.name, color: g.color ?? null, colors: J.FAVORITE_COLORS,
     ok: 'Salva', canDelete: true });
   if (!res) return;
   clearMsg();

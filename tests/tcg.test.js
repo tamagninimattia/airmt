@@ -3,7 +3,7 @@ import { test, eq, ok } from './runner.js';
 import { parseNumber, formatNumber, isSecret, validateCard, sortCards, matchCard, knownSets,
   dexLang, dexFamily, setKey, localKey, subsetIds, dexImage, setOrder, setOrderChanges, nameKey,
   setIdOf, isPocket, cardResults, ptcgImage, isPlaceholder, altFamily, photoPlan, shownSource, newSources, seenAfter,
-  validUrl, mergeSetLists, matchSet, rankSets, westName, speciesFrom, cardSig, sameCard, pickWestern, looseMatches, jpEnglishName, cardRows, matchCardRow, groupCards, statusOf, parseStatuses, parseGrade, formatGrade, sortGraded, mergeOrder, sortOrderChanges, gradeName, trimBox } from '../js/tcg-model.js';
+  validUrl, mergeSetLists, matchSet, rankSets, westName, speciesFrom, cardSig, sameCard, pickWestern, looseMatches, jpEnglishName, cardRows, matchCardRow, groupCards, statusOf, parseStatuses, parseGrade, formatGrade, sortGraded, mergeOrder, sortOrderChanges, gradeName, trimBox, sortCollections, groupGraded, collectionNameError } from '../js/tcg-model.js';
 import { JP_SETS } from '../js/tcg-jp-sets.js';
 import { JP_SPECIES } from '../js/tcg-jp-names.js';
 
@@ -378,4 +378,17 @@ test('TCG foto da indirizzo: bordo bianco attorno alla carta tolto, al massimo i
   eq(trimBox(img(50, 40, (x, y) => x >= 3 && x < 47 && y >= 2 && y < 38), 50, 40), { x: 4, y: 2, w: 42, h: 36 }, 'più l\'1% per lato');
   eq(trimBox(img(50, 40, () => true), 50, 40), null, 'senza bordo');
   eq(trimBox(img(50, 40, (x, y) => x >= 20 && x < 30 && y >= 15 && y < 25), 50, 40), { x: 7, y: 4, w: 36, h: 32 }, 'mai oltre il 12% (più l\'1%)');
+});
+
+test('TCG sottocollezioni: gruppi nell\'ordine scelto, anche vuoti; «Senza» in fondo solo con carte', () => {
+  const cols = [{ id: 'b', name: 'Base', sort_order: 2 }, { id: 'a', name: 'Arita', sort_order: 1 }, { id: 'z', name: 'Zeta', sort_order: null }];
+  eq(sortCollections(cols).map((c) => c.id), ['a', 'b', 'z']);
+  const cards = [{ id: 1, collection_id: 'b', sort_order: 2 }, { id: 2, collection_id: 'b', sort_order: 1 }, { id: 3, collection_id: null, sort_order: 3 },
+    { id: 4, collection_id: 'sparita', sort_order: 4 }];
+  const g = groupGraded(cards, cols);
+  eq(g.map((x) => [x.key, x.cards.map((c) => c.id)]), [['a', []], ['b', [2, 1]], ['z', []], ['none', [3, 4]]]);
+  eq(groupGraded(cards.slice(0, 2), cols).map((x) => x.key), ['a', 'b', 'z'], 'senza «Senza sottocollezione» se non serve');
+  eq([collectionNameError(' ', cols), collectionNameError('arita', cols), collectionNameError('arita', cols, 'a'), collectionNameError('Nuova', cols)],
+    ['Scrivi il nome della sottocollezione.', 'Esiste già una sottocollezione «arita».', null, null]);
+  ok(matchCard({ set_name: 'A', card_name: 'B', collection_name: 'Charizard' }, 'chari'), 'si cerca anche la sottocollezione');
 });
