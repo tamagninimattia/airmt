@@ -1219,3 +1219,6 @@ insert into public.tcg_pokeos_sets (user_id, tcgdex_set, language, pokeos_set)
 select user_id, tcgdex_set, language, pokeos_set from public.tcg_mastersets
 where pokeos_set is not null and tcgdex_set is not null
 on conflict (user_id, tcgdex_set, language) do nothing;
+
+-- TCG, foto dello slab delle gradate (deciso con Mattia): caricata nello spazio foto, sostituisce lo slab disegnato
+alter table public.tcg_graded add column if not exists slab_path text;

@@ -110,7 +110,7 @@ function drawRaw() {
 // Contatore delle carte senza foto salvata (deciso con Mattia): sparisce quando sono zero
 function drawUnsaved() {
   if (!R.unsavedBox) return;
-  const n = R.cards.filter((c) => !c.photo_path).length;
+  const n = R.cards.filter((c) => !hasMine(c)).length;
   R.unsavedBox.hidden = !n;
   R.unsavedBox.textContent = n ? `${n === 1 ? '1 carta' : n + ' carte'} senza foto caricata` : '';
   R.unsavedBox.title = n ? 'Carte con il pallino rosso: salvane la foto con «Salva le foto» o dalla foto grande' : '';
@@ -302,10 +302,15 @@ function slab(c) {
   const sel = h('select', { class: 'tcg-slot-status', 'aria-label': 'Stato di ' + c.card_name, title: 'Stato' },
     M.STATUSES.map((s) => h('option', { value: s.code, selected: s.code === status }, s.label)));
   sel.addEventListener('change', () => setStatus(c, sel.value));
+  // foto dello slab caricata (deciso con Mattia): sostituisce tutto lo slab disegnato (etichetta e carta)
+  const slabUrl = c.slab_path ? R.mine.get(c.slab_path) : null;
   return h('li', { class: 'tcg-slot tcg-slab-slot status-' + status, 'data-id': c.id, title: status === 'owned' ? null : M.statusLabel(status) },
-    h('div', { class: 'slab-case' },
-      slabLabel(c),
-      h('div', { class: 'slab-window' }, thumb(c, true))),
+    c.slab_path
+      ? h('button', { type: 'button', class: 'slab-photo' + (slabUrl ? '' : ' loading'), 'aria-label': 'Foto dello slab di ' + c.card_name, onclick: () => openSlab(c) },
+          slabUrl ? h('img', { src: slabUrl, alt: '', loading: 'lazy', decoding: 'async' }) : '')
+      : h('div', { class: 'slab-case' },
+          slabLabel(c),
+          h('div', { class: 'slab-window' }, thumb(c, true))),
     h('div', { class: 'tcg-slot-foot slab-foot' },
       h('span', { class: 'set-grip slab-grip', tabindex: '0', role: 'button', title: 'Trascina per spostare (o usa le frecce)',
                   'aria-label': `Sposta ${c.card_name} (frecce)` }, '⠿'),
@@ -315,6 +320,21 @@ function slab(c) {
         h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Elimina ' + c.card_name, title: 'Elimina', onclick: () => removeCard(c) }, '✕'))));
 }
 
+
+// Foto dello slab in grande, con la foto della carta e la modifica
+function openSlab(c) {
+  clearMsg();
+  const url = R.mine.get(c.slab_path);
+  const dlg = h('dialog', { class: 'sheet wide slab-view' },
+    h('div', { class: 'slab-view-img' }, url ? h('a', { href: url, target: '_blank', rel: 'noopener', title: 'Apri la foto' }, h('img', { src: url, alt: `Slab di ${c.card_name}` })) : h('p', { class: 'muted' }, 'Carico la foto…')),
+    h('div', { class: 'actions' },
+      h('button', { type: 'button', class: 'quiet', onclick: () => { dlg.close(); openPhoto(c.id); } }, 'Foto della carta'),
+      h('button', { type: 'button', class: 'quiet', onclick: () => { dlg.close(); openCard(c); } }, 'Modifica carta'),
+      h('button', { type: 'button', onclick: () => dlg.close() }, 'Chiudi')));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+}
 
 // Etichetta dello slab (deciso con Mattia, dagli esempi di PSA, GRAAD, AiGrading e Beckett; Collect Aura a
 // tentativo): stessi pezzi per tutte le case, disposti dal CSS della casa (label-<casa>). Loghi in icons/graders.
@@ -736,6 +756,32 @@ function openCard(card) {
   const gradeInput = h('input', { id: 'tcg-grade', inputmode: 'decimal', autocomplete: 'off', placeholder: '10', class: 'tcg-grade-input',
                                    value: card?.grade != null ? M.formatGrade(card.grade) : '' });
   const certInput = h('input', { id: 'tcg-cert', autocomplete: 'off', placeholder: '42955796', value: card?.cert_number ?? '' });
+  // foto dello slab (gradate, deciso con Mattia): solo da file, caricata nello spazio foto con «Salva»; se c'è,
+  // nell'elenco prende il posto dello slab disegnato
+  let slabBlob = null, dropSlab = false;
+  const slabPreview = h('div', { class: 'slab-upload-preview' });
+  const slabHint = h('p', { class: 'hint' });
+  const slabDrop = h('button', { type: 'button', class: 'quiet danger', onclick: () => {
+    slabBlob = null; dropSlab = true; slabHint.textContent = 'La foto dello slab si toglie con «Salva».'; showSlab(); } }, 'Togli');
+  const showSlab = () => {
+    const src = slabBlob ? URL.createObjectURL(slabBlob) : !dropSlab && card?.slab_path ? R.mine.get(card.slab_path) ?? null : null;
+    slabPreview.replaceChildren(src ? h('img', { src, alt: 'Foto dello slab' }) : h('span', { class: 'muted' }, 'Nessuna: si vede lo slab disegnato'));
+    slabDrop.hidden = !src;
+  };
+  const pickSlab = async () => {
+    const f = await PS.pickFile();
+    if (!f) return;
+    slabHint.textContent = 'Preparo la foto…';
+    try {
+      slabBlob = await P.prepareImage(f, { trim: PS.trimOn(), max: 1600 });
+      dropSlab = false;
+      slabHint.textContent = `Foto pronta (${Math.round(slabBlob.size / 1024)} KB): si carica con «Salva».`;
+    } catch (e) {
+      slabHint.textContent = 'Foto non usata: ' + e.message + '.';
+    }
+    showSlab();
+  };
+  if (graded()) showSlab();
   // collezione (gradate): una esistente, nessuna o «Nuova collezione…» con il nome; proposta l'ultima usata
   const colSel = h('select', { id: 'tcg-col' },
     h('option', { value: '' }, 'Nessuna'),
@@ -1107,6 +1153,17 @@ function openCard(card) {
       row.collection_id = colId;
       remember('gradate.sottocollezione', colId ?? '');
     }
+    // foto dello slab: si carica prima di salvare la carta
+    let newSlab = null;
+    if (graded() && slabBlob) {
+      try { newSlab = await P.uploadPhoto('slab', slabBlob); } catch (e) {
+        error.textContent = 'Foto dello slab non caricata: ' + e.message;
+        error.hidden = false;
+        return;
+      }
+      row.slab_path = newSlab;
+    } else if (graded() && dropSlab) row.slab_path = null;
+    const oldSlab = card?.slab_path ?? null;
     try {
       if (card) {
         // carta diversa: le foto si cercano di nuovo e quelle trovate non contano come «nuove»
@@ -1123,10 +1180,15 @@ function openCard(card) {
         R.cards = [...R.cards, saved];
       }
     } catch (e) {
+      if (newSlab) P.removePhotos([newSlab]);
       error.textContent = 'Carta non salvata: ' + e.message + '.' + SQL_HINT;
       error.hidden = false;
       return;
     }
+    if (oldSlab && (newSlab || dropSlab)) P.removePhotos([oldSlab]);
+    slabBlob = null;
+    dropSlab = false;
+    if (newSlab) loadMine([newSlab]);
     remember('espansione', JSON.stringify({ family: M.dexFamily(row.language), id: row.tcgdex_set, set_name: row.set_name,
                                             set_code: row.set_code, official }));
     remember('lingua', row.language);
@@ -1147,6 +1209,8 @@ function openCard(card) {
       altResults.replaceChildren();
       gradeInput.value = '';
       certInput.value = '';
+      slabHint.textContent = '';
+      if (graded()) showSlab();
       photoUrl = '';
       urlInput.value = '';
       choice = '';
@@ -1186,6 +1250,11 @@ function openCard(card) {
         graded() ? h('div', { class: 'tcg-grade-fields' },
           field('tcg-grader', 'Casa di gradazione', graderSel), field('tcg-grade', 'Voto', gradeInput),
           h('div', { class: 'field wide' }, h('label', { for: 'tcg-cert' }, 'Codice di certificazione'), certInput),
+          h('div', { class: 'field wide slab-upload' }, h('span', { class: 'label' }, 'Foto dello slab (facoltativa)'),
+            h('div', { class: 'slab-upload-row' }, slabPreview,
+              h('div', { class: 'slab-upload-actions' },
+                h('button', { type: 'button', class: 'quiet', onclick: pickSlab }, 'Carica foto'), slabDrop, PS.trimSwitch()))
+            , slabHint),
           R.colsReady ? h('div', { class: 'field wide' }, h('label', { for: 'tcg-col' }, 'Collezione'), colSel, colName) : '')
           : h('div', { class: 'field' }, h('span', { class: 'label' }, 'Condizioni'), condBox),
         h('div', { class: 'field' }, h('label', { for: 'tcg-status' }, 'Stato'), statusSel)),
@@ -1251,7 +1320,7 @@ async function removeCard(card) {
     say('Carta non eliminata: ' + e.message + '.', true);
     return;
   }
-  P.removePhotos([card.photo_path]);
+  P.removePhotos([card.photo_path, card.slab_path]);
   R.cards = R.cards.filter((c) => c.id !== card.id);
   R.news.delete(card.id);
   drawRaw();
@@ -1352,7 +1421,7 @@ async function resolvePhotos(c) {
 }
 
 // Foto «mie» (deciso con Mattia): indirizzi firmati delle foto caricate nello spazio foto (photo_path)
-async function loadMine(paths = R.cards.map((c) => c.photo_path)) {
+async function loadMine(paths = R.cards.flatMap((c) => [c.photo_path, c.slab_path])) {
   const mine = R;
   const list = paths.filter(Boolean);
   if (!list.length) return;
@@ -1361,6 +1430,12 @@ async function loadMine(paths = R.cards.map((c) => c.photo_path)) {
     if (R !== mine) return;
     for (const [k, v] of urls) R.mine.set(k, v);
     for (const c of R.cards) if (c.photo_path && urls.has(c.photo_path)) paintThumb(c.id);
+    // foto degli slab: lo slab si ridisegna con la foto
+    for (const c of R.cards) {
+      if (!c.slab_path || !urls.has(c.slab_path)) continue;
+      const b = R.list?.querySelector(`li[data-id="${c.id}"] .slab-photo`);
+      if (b) { b.classList.remove('loading'); b.replaceChildren(h('img', { src: urls.get(c.slab_path), alt: '', decoding: 'async' })); }
+    }
   } catch (e) {
     if (R === mine) say('Foto salvate non caricate: ' + e.message, true);
   }
@@ -1376,10 +1451,12 @@ function thumb(c, big = false) {
 }
 // Miniatura con il pallino rosso se la foto non è ancora salvata nello spazio foto (deciso con Mattia)
 export const unsavedDot = () => h('span', { class: 'unsaved-dot', title: 'Foto non ancora caricata nello spazio foto', 'aria-hidden': 'true' });
+// foto caricata: quella della carta o, per le gradate, quella dello slab
+const hasMine = (c) => Boolean(c.photo_path || c.slab_path);
 function paintThumb(id) {
   paintThumbBase(id);
   const c = R.cards.find((x) => x.id === id);
-  if (c && !c.photo_path) R.thumbs.get(id)?.append(unsavedDot());
+  if (c && !hasMine(c)) R.thumbs.get(id)?.append(unsavedDot());
 }
 function paintThumbBase(id) {
   const b = R.thumbs.get(id);
@@ -1469,7 +1546,7 @@ async function saveAll() {
   const on = shownStatuses();
   const names = new Map((R.collections ?? []).map((c) => [c.id, c.name]));
   const visible = R.cards.filter((c) => on.has(M.statusOf(c)) && M.matchCard({ ...c, collection_name: names.get(c.collection_id) }, R.query));
-  const todo = visible.filter((c) => !c.photo_path);
+  const todo = visible.filter((c) => !hasMine(c));
   if (!todo.length) return say(visible.length ? 'Le carte visibili hanno già tutte la loro foto salvata.' : 'Nessuna carta visibile.');
   say('Cerco le foto delle carte…');
   const found = [];

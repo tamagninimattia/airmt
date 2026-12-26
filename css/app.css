@@ -1108,6 +1108,20 @@ ul.tcg-slabs { gap: 1rem; }
 .slab-foot .slab-grip:focus-visible { outline: 3px solid var(--focus); }
 li.tcg-slab-slot.dragging { outline: 2px solid var(--accent); box-shadow: 0 10px 24px rgb(0 0 0 / .5); position: relative; z-index: 2; }
 li.tcg-slot.status-delivering .slab-grip { color: var(--tcg-deliv-muted); }
+/* foto dello slab caricata (deciso con Mattia): prende il posto dello slab disegnato */
+.slab-photo { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; border-radius: 10px; overflow: hidden; }
+.slab-photo img { display: block; width: 100%; height: auto; }
+.slab-photo.loading { aspect-ratio: 3 / 5; background: var(--surface-2); }
+.slab-photo:focus-visible { outline: 3px solid var(--focus); }
+li.tcg-slot.status-wish .slab-photo img { filter: grayscale(1); opacity: .45; }
+.slab-upload-row { display: flex; gap: .75rem; align-items: flex-start; }
+.slab-upload-preview { flex: 0 0 5.5rem; min-height: 4rem; display: grid; place-items: center; border: 1px dashed var(--line); border-radius: 8px; font-size: .8rem; text-align: center; padding: .25rem; }
+.slab-upload-preview img { display: block; width: 100%; height: auto; border-radius: 6px; }
+.slab-upload-actions { display: flex; flex-direction: column; align-items: flex-start; gap: .4rem; }
+.slab-upload-actions label.check { margin: 0; }
+.slab-upload .hint:empty { display: none; }
+.slab-view-img { display: grid; place-items: center; }
+.slab-view-img img { display: block; max-width: 100%; max-height: 75vh; height: auto; border-radius: 10px; }
 .tcg-slot-foot .sealed-grip { margin-left: auto; display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 5px; color: var(--muted);
                               cursor: grab; touch-action: none; user-select: none; }
 .tcg-slot-foot .sealed-grip:hover { color: var(--ink); background: var(--surface-muted); }
