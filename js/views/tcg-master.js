@@ -348,7 +348,7 @@ function slot(c) {
   const picked = S.picked.has(c.id);
   const b = h('button', { type: 'button', class: 'tcg-thumb big', 'aria-pressed': S.selecting ? String(picked) : null,
                           'aria-label': `${c.card_number} ${c.card_name} ${c.variant_label}` });
-  b.addEventListener('click', () => (S.selecting ? togglePick(c) : openCard(c)));
+  b.addEventListener('click', () => (S.selecting ? togglePick(c) : openPreview(c.id)));
   S.thumbs.set(c.id, b);
   paint(c.id);
   const sel = h('select', { class: 'tcg-slot-status', 'aria-label': 'Stato di ' + c.card_name, title: 'Stato' },
@@ -609,10 +609,110 @@ async function removeSet() {
 }
 
 // ---------------------------------------------------------------------
+// Anteprima (deciso con Mattia): toccando una carta si apre la sua foto in grande, con solo ✎ (la finestra della
+// carta, poi si torna qui) e ✕; si scorre tra le carte visibili nell'ordine della griglia con ‹ ›, con le frecce da
+// tastiera e col dito; all'ultima e alla prima ci si ferma. Sotto, discreta, la posizione e la variante.
+// ---------------------------------------------------------------------
+// foto grande della carta: la tua, altrimenti quella mostrata nello slot
+function bigPhoto(c) {
+  if (c.photo_path) { const u = S.mine.get(c.photo_path); return u ? { src: u } : null; }
+  if (!S.photos) return null;
+  const src = sources(c);
+  const k = shownOf(c, src);
+  return k ? { src: src[k].big, small: src[k].src, pokeos: Boolean(src[k].pokeos) } : null;
+}
+
+// passi indietro nella cronologia chiesti chiudendo un'anteprima: il popstate che ne arriva non chiude la successiva
+let pvBacks = 0, pvClose = null;
+window.addEventListener('popstate', () => { if (pvBacks > 0) { pvBacks--; return; } pvClose?.(); });
+function openPreview(id) {
+  clearMsg();
+  let cur = id;
+  const stage = h('div', { class: 'ms-pv-stage' });
+  const caption = h('p', { class: 'ms-pv-cap' });
+  const prev = h('button', { type: 'button', class: 'ms-pv-nav prev', 'aria-label': 'Carta precedente', title: 'Precedente (←)', onclick: () => go(-1) }, '‹');
+  const next = h('button', { type: 'button', class: 'ms-pv-nav next', 'aria-label': 'Carta successiva', title: 'Successiva (→)', onclick: () => go(1) }, '›');
+  const edit = h('button', { type: 'button', class: 'ms-pv-btn', 'aria-label': 'Modifica la carta', title: 'Modifica', onclick: () => {
+    const c = S.cards.find((x) => x.id === cur);
+    if (!c) return;
+    dlg.close();
+    // chiusa la finestra della carta si torna all'anteprima, se la carta è ancora tra le visibili
+    openCard(c, () => { if (visibleCards().some((x) => x.id === cur)) openPreview(cur); });
+  } }, '✎');
+  const close = h('button', { type: 'button', class: 'ms-pv-btn', 'aria-label': 'Chiudi l\'anteprima', title: 'Chiudi (Esc)', onclick: () => dlg.close() }, '✕');
+
+  function draw() {
+    const all = visibleCards();
+    const i = all.findIndex((x) => x.id === cur);
+    if (i < 0) { dlg.close(); return; }
+    const c = all[i];
+    const p = bigPhoto(c);
+    if (p) {
+      const img = h('img', { src: p.src, alt: `${c.card_number} ${c.card_name}`, decoding: 'async' });
+      img.addEventListener('error', () => {
+        if (p.pokeos) { pokeosGone(p.src, c.card_number); draw(); }   // pokeos non ha la carta: la foto dopo
+        else if (p.small && img.src !== p.small) img.src = p.small;    // grande non disponibile: la piccola
+      });
+      stage.replaceChildren(img);
+    } else {
+      stage.replaceChildren(h('div', { class: 'ms-pv-none' }, h('strong', null, c.card_number), h('span', null, c.card_name),
+        h('span', { class: 'muted' }, S.photos || c.photo_path ? 'Foto non trovata' : 'Cerco la foto…')));
+    }
+    caption.textContent = `${i + 1} / ${all.length} · ${c.card_number} ${c.card_name} · ${c.variant_label}`;
+    prev.disabled = i === 0;
+    next.disabled = i === all.length - 1;
+    // la precedente e la successiva si caricano in anticipo
+    for (const n of [all[i - 1], all[i + 1]]) { const q = n && bigPhoto(n); if (q) new Image().src = q.src; }
+  }
+  function go(d) {
+    const all = visibleCards();
+    const n = all[all.findIndex((x) => x.id === cur) + d];
+    if (!n) return;
+    cur = n.id;
+    draw();
+  }
+
+  const dlg = h('dialog', { class: 'ms-preview-dlg', 'aria-label': 'Anteprima della carta' },
+    h('div', { class: 'ms-pv-top' }, edit, close),
+    h('div', { class: 'ms-pv-body' }, prev, stage, next),
+    caption);
+  dlg.addEventListener('keydown', (ev) => {
+    if (ev.key === 'ArrowLeft') { ev.preventDefault(); go(-1); }
+    else if (ev.key === 'ArrowRight') { ev.preventDefault(); go(1); }
+  });
+  // un tocco fuori dalla foto e dai pulsanti chiude
+  dlg.addEventListener('click', (ev) => { if (!ev.target.closest('img, button, .ms-pv-none')) dlg.close(); });
+  // col dito: scorrimento orizzontale di almeno 50 px
+  let touch = null;
+  stage.addEventListener('touchstart', (ev) => { const t = ev.touches[0]; touch = { x: t.clientX, y: t.clientY }; }, { passive: true });
+  stage.addEventListener('touchend', (ev) => {
+    if (!touch) return;
+    const t = ev.changedTouches[0], dx = t.clientX - touch.x, dy = t.clientY - touch.y;
+    touch = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) go(dx < 0 ? 1 : -1);
+  });
+  // il pulsante «indietro» del telefono chiude l'anteprima invece di lasciare la pagina
+  history.pushState({ msPreview: true }, '');
+  pvClose = () => dlg.close();
+  dlg.addEventListener('close', () => {
+    pvClose = null;
+    if (history.state?.msPreview) { pvBacks++; history.back(); }
+    dlg.remove();
+  });
+  document.body.append(dlg);
+  dlg.showModal();
+  draw();
+  next.focus();
+  if (next.disabled) close.focus();
+}
+
+// ---------------------------------------------------------------------
 // Finestra della carta: foto grande, foto da mostrare, indirizzo, stato
 // ---------------------------------------------------------------------
-function openCard(c) {
+// onClose: chiamata quando la finestra si chiude, salvo con «Togli dal masterset» (dall'anteprima si torna all'anteprima)
+function openCard(c, onClose = null) {
   clearMsg();
+  let removing = false;
   let choice = c.photo_choice ?? '', url = c.photo_url ?? '';
   const preview = h('div', { class: 'tcg-add-preview ms-preview' });
   const urlInput = h('input', { id: 'ms-url', type: 'url', placeholder: 'https://…', autocomplete: 'off', value: url });
@@ -735,7 +835,7 @@ function openCard(c) {
     h('div', { class: 'actions' },
       h('button', { type: 'submit' }, 'Salva'),
       h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Annulla'),
-      h('button', { type: 'button', class: 'danger quiet push', onclick: async () => { dlg.close(); await removeCards([c]); } }, 'Togli dal masterset')));
+      h('button', { type: 'button', class: 'danger quiet push', onclick: async () => { removing = true; dlg.close(); await removeCards([c]); } }, 'Togli dal masterset')));
   urlInput.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); useUrl(); } });
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
@@ -755,7 +855,7 @@ function openCard(c) {
     refresh();
   });
   const dlg = h('dialog', { class: 'sheet wide' }, form);
-  dlg.addEventListener('close', () => dlg.remove());
+  dlg.addEventListener('close', () => { dlg.remove(); if (!removing) onClose?.(); });
   document.body.append(dlg);
   dlg.showModal();
 }
