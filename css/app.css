@@ -908,6 +908,7 @@ body:not(.in-tcg) [data-app="tcg"]:not(.app-switch a) { display: none !important
              padding: calc(.6rem + env(safe-area-inset-top)) 0 .6rem; margin: -.6rem 0 .15rem; }
 .tcg-tools .tcg-search { flex: 1 1 12rem; min-width: 0; max-width: 40rem; margin: 0; }
 .tcg-tools button { flex: none; }
+.tcg-tools .tcg-fold { display: inline-flex; gap: .4rem; flex: none; }
 .icon-btn { all: unset; cursor: pointer; padding: .15rem .4rem; border-radius: 5px; color: var(--muted); }
 .icon-btn:hover { color: var(--ink); background: var(--surface-muted); }
 .icon-btn:focus-visible { outline: 3px solid var(--focus); }

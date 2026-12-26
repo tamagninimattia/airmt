@@ -92,6 +92,9 @@ function drawRaw() {
       h('div', { class: 'tcg-main' }, R.newsBox,
         // ricerca e «Aggiungi carta» fissi in alto mentre si scorre l'elenco (deciso con Mattia)
         h('div', { class: 'tcg-tools' }, R.cards.length ? search : '', R.cards.length ? statusSwitches(list) : '',
+          R.cards.length && !graded() ? h('span', { class: 'tcg-fold', role: 'group', 'aria-label': 'Espansioni' },
+            h('button', { type: 'button', class: 'quiet small', onclick: () => setAllGroups(true, list) }, 'Apri tutto'),
+            h('button', { type: 'button', class: 'quiet small', onclick: () => setAllGroups(false, list) }, 'Chiudi tutto')) : '',
           graded() && R.colsReady ? h('button', { type: 'button', class: 'quiet', onclick: addCollection }, '+ Collezione') : '',
           R.cards.length ? h('button', { type: 'button', class: 'quiet', onclick: saveAll, title: 'Carica nello spazio foto le foto delle carte visibili che non sono ancora tue' }, 'Salva le foto') : '',
           h('button', { type: 'button', onclick: () => openCard(null) }, 'Aggiungi carta')),
@@ -147,6 +150,12 @@ function drawStatusCounts() {
 }
 // gruppi chiusi (espansione e lingua), ricordati nel browser
 const closedGroups = () => { try { return new Set(JSON.parse(recall('gruppi.chiusi', '[]'))); } catch { return new Set(); } };
+// «Apri tutto» e «Chiudi tutto» (deciso con Mattia): tutti i gruppi delle espansioni insieme
+function setAllGroups(open, box) {
+  const keys = open ? [] : M.groupCards(R.cards, M.setOrder(R.cards, R.order).map((s) => s.set_name)).map((g) => g.key);
+  remember('gruppi.chiusi', JSON.stringify(keys));
+  fillList(box);
+}
 
 // Elenco a raccoglitore (deciso con Mattia): un gruppo per espansione e lingua, che si chiude e si apre con un
 // clic sul titolo; dentro, una griglia di slot (4 colonne, 2 sul telefono) con la foto grande e sotto nome,
