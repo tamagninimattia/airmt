@@ -1335,13 +1335,15 @@ button.pv-nav:disabled { opacity: .25; cursor: default; }
 .pv-btn:focus-visible, .pv-nav:focus-visible { outline: 3px solid var(--focus); }
 .pv-body { display: flex; align-items: center; justify-content: center; gap: 1rem; min-height: 0; }
 .pv-stage { display: grid; place-items: center; min-width: 0; touch-action: pan-y; }
-img.pv-card { display: block; width: auto; height: auto; max-width: min(calc(100vw - 9rem), 40rem); max-height: calc(100dvh - 7rem);
-  border-radius: 4.5% / 3.2%; }
-.pv-none { width: min(20rem, 70vw); aspect-ratio: 63 / 88; display: grid; place-content: center; gap: .35rem; text-align: center;
+/* stesso riquadro per tutte le carte, qualunque sia la risoluzione della foto (deciso con Mattia): largo quanto permette
+   lo schermo nelle proporzioni di una carta; le foto piccole si ingrandiscono, le altre proporzioni stanno dentro */
+img.pv-card, .pv-none { --pv-w: min(calc(100vw - 9rem), 40rem, calc((100dvh - 7rem) * 63 / 88)); }
+img.pv-card { display: block; width: var(--pv-w); height: auto; aspect-ratio: 63 / 88; object-fit: contain; border-radius: 4.5% / 3.2%; }
+.pv-none { width: var(--pv-w); aspect-ratio: 63 / 88; display: grid; place-content: center; gap: .35rem; text-align: center;
   border: 1px dashed var(--line); border-radius: 12px; background: var(--card); }
 /* gradate: lo slab intero, largo quanto permette l'altezza (slab circa 0,62 di larghezza per 1 di altezza) */
 .pv-stage.pv-slab .slab-case { width: min(calc(100vw - 9rem), calc((100dvh - 7rem) * .62), 30rem); }
-.pv-stage.pv-slab .slab-window img.pv-card, .pv-stage.pv-slab .slab-window .pv-none { width: 100%; max-width: none; max-height: none; }
+.pv-stage.pv-slab .slab-window img.pv-card, .pv-stage.pv-slab .slab-window .pv-none { width: 100%; }
 .pv-stage.pv-slab .slab-window .pv-none { aspect-ratio: 63 / 88; }
 .pv-stage.pv-slab .label-photo { cursor: default; }
 .pv-cap { margin: .5rem 0 0; max-width: none; text-align: center; font-size: .8rem; color: var(--muted); }
@@ -1350,7 +1352,7 @@ img.pv-card { display: block; width: auto; height: auto; max-width: min(calc(100
   .pv-stage { grid-area: s; }
   .pv-nav.prev { grid-area: p; justify-self: start; }
   .pv-nav.next { grid-area: n; justify-self: end; }
-  img.pv-card { max-width: calc(100vw - 1.5rem); max-height: calc(100dvh - 10.5rem); }
+  img.pv-card, .pv-none { --pv-w: min(calc(100vw - 1.5rem), calc((100dvh - 10.5rem) * 63 / 88)); }
   .pv-stage.pv-slab .slab-case { width: min(calc(100vw - 1.5rem), calc((100dvh - 10.5rem) * .62)); }
 }
 @media (prefers-reduced-motion: no-preference) {
