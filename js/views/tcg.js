@@ -87,7 +87,8 @@ function drawRaw() {
   R.root.replaceChildren(h('div', { class: 'tcg' },
     h('div', { class: 'tcg-head' },
       h('h1', null, TCG_TABS[R.kind]),
-      h('span', { class: 'muted tcg-count' }, R.cards.length === 1 ? '1 carta' : `${R.cards.length} carte`)),
+      h('span', { class: 'muted tcg-count' }, R.cards.length === 1 ? '1 carta' : `${R.cards.length} carte`),
+      R.unsavedBox = h('span', { class: 'tcg-unsaved', role: 'status' })),
     h('div', { class: 'tcg-body' + (graded() ? ' solo' : '') },
       h('div', { class: 'tcg-main' }, R.newsBox,
         // ricerca e «Aggiungi carta» fissi in alto mentre si scorre l'elenco (deciso con Mattia)
@@ -101,8 +102,18 @@ function drawRaw() {
         list),
       R.cards.length && !graded() ? setsPanel(list) : '')));
   fillList(list);
+  drawUnsaved();
   drawNews();
   loadPhotos();
+}
+
+// Contatore delle carte senza foto salvata (deciso con Mattia): sparisce quando sono zero
+function drawUnsaved() {
+  if (!R.unsavedBox) return;
+  const n = R.cards.filter((c) => !c.photo_path).length;
+  R.unsavedBox.hidden = !n;
+  R.unsavedBox.textContent = n ? `${n === 1 ? '1 carta' : n + ' carte'} senza foto caricata` : '';
+  R.unsavedBox.title = n ? 'Carte con il pallino rosso: salvane la foto con «Salva le foto» o dalla foto grande' : '';
 }
 
 
@@ -1363,7 +1374,14 @@ function thumb(c, big = false) {
   paintThumb(c.id);
   return b;
 }
+// Miniatura con il pallino rosso se la foto non è ancora salvata nello spazio foto (deciso con Mattia)
+export const unsavedDot = () => h('span', { class: 'unsaved-dot', title: 'Foto non ancora caricata nello spazio foto', 'aria-hidden': 'true' });
 function paintThumb(id) {
+  paintThumbBase(id);
+  const c = R.cards.find((x) => x.id === id);
+  if (c && !c.photo_path) R.thumbs.get(id)?.append(unsavedDot());
+}
+function paintThumbBase(id) {
   const b = R.thumbs.get(id);
   if (!b) return;
   const p = R.photos.get(id);
@@ -1509,6 +1527,7 @@ function markSeen(c) {
 async function savePhoto(c, patch) {
   const [saved] = await rows(sb.from(R.table).update(patch).eq('id', c.id).select('*'));
   R.cards = R.cards.map((x) => (x.id === c.id ? saved : x));
+  drawUnsaved();
   return saved;
 }
 

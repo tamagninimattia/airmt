@@ -12,7 +12,7 @@ import * as X from '../tcg-master-model.js';
 import * as D from '../tcgdex.js';
 import { JP_SETS } from '../tcg-jp-sets.js';
 import { JP_SPECIES } from '../tcg-jp-names.js';
-import { setPicker, urlPhoto } from './tcg.js';
+import { setPicker, urlPhoto, unsavedDot } from './tcg.js';
 import * as P from '../photo-store.js';
 import * as PS from '../tcg-photo-save.js';
 import * as PK from '../tcg-pokeos.js';
@@ -281,6 +281,7 @@ function draw() {
   S.root.replaceChildren(h('div', { class: 'tcg ms' },
     h('div', { class: 'tcg-head' }, h('h1', null, set.name),
       h('span', { class: 'muted' }, `${set.set_code ? set.set_code + ' · ' : ''}${M.languageLabel(set.language)}`),
+      S.unsavedBox = h('span', { class: 'tcg-unsaved', role: 'status' }),
       h('span', { class: 'push' }),
       h('button', { type: 'button', class: 'quiet', onclick: openPokeos, title: S.pokeos ? 'Foto da pokeos.com: ' + S.pokeos : null }, 'Foto da pokeos'),
       h('button', { type: 'button', class: 'quiet', onclick: saveAll, title: 'Carica nello spazio foto le foto delle carte visibili che non sono ancora tue' }, 'Salva le foto'),
@@ -317,7 +318,16 @@ const visibleCards = () => {
   return S.cards.filter((c) => on.has(M.statusOf(c)) && X.matchMaster(c, S.query));
 };
 
+// Contatore delle carte senza foto salvata (deciso con Mattia): sparisce quando sono zero
+function drawUnsaved() {
+  if (!S.unsavedBox) return;
+  const n = S.cards.filter((c) => !c.photo_path).length;
+  S.unsavedBox.hidden = !n;
+  S.unsavedBox.textContent = n ? `${n === 1 ? '1 carta' : n + ' carte'} senza foto caricata` : '';
+}
+
 function fill() {
+  drawUnsaved();
   S.thumbs.clear();
   const on = shownStatuses();
   const shown = visibleCards();
@@ -431,7 +441,13 @@ async function saveAll() {
 const repaintNumber = (n) => { for (const x of S.cards) if (x.card_number === n) paint(x.id); };
 const pokeosGone = (u, n) => { if (!pokeosMissing.has(u)) { pokeosMissing.add(u); repaintNumber(n); } };
 
+// pallino rosso se la foto non è ancora salvata nello spazio foto (deciso con Mattia)
 function paint(id) {
+  paintBase(id);
+  const c = S.cards.find((x) => x.id === id);
+  if (c && !c.photo_path) S.thumbs.get(id)?.append(unsavedDot());
+}
+function paintBase(id) {
   const b = S.thumbs.get(id);
   const c = S.cards.find((x) => x.id === id);
   if (!b || !c) return;
@@ -669,6 +685,7 @@ function openCard(c) {
     await loadMine([path]);
     busy.textContent = 'Foto salvata: ora è tua.';
     paint(c.id);
+    drawUnsaved();
     drawChoices();
   }
   async function dropMine() {
@@ -683,6 +700,7 @@ function openCard(c) {
     c.photo_path = null;
     P.removePhotos([old]);
     paint(c.id);
+    drawUnsaved();
     drawChoices();
   }
   async function useUrl() {

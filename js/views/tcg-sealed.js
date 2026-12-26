@@ -9,7 +9,7 @@ import * as M from '../tcg-model.js';
 import * as X from '../tcg-sealed-model.js';
 import * as P from '../photo-store.js';
 import * as D from '../tcgdex.js';
-import { setPicker } from './tcg.js';
+import { setPicker, unsavedDot } from './tcg.js';
 
 const SQL_HINT = ' Se mancano tabelle o colonne, esegui su Supabase l\'SQL più recente di contabilita_schema.sql.';
 const remember = (key, value) => { try { localStorage.setItem('tcg.' + key, value); } catch { /* ignorato */ } };
@@ -55,7 +55,7 @@ function draw() {
   S.switches = h('div', { class: 'tcg-status-switches', role: 'group', 'aria-label': 'Stati da mostrare' });
   S.list = h('div', { class: 'tcg-list' });
   S.root.replaceChildren(h('div', { class: 'tcg' },
-    h('div', { class: 'tcg-head' }, h('h1', null, 'Prodotti sealed'), S.count),
+    h('div', { class: 'tcg-head' }, h('h1', null, 'Prodotti sealed'), S.count, S.unsaved = h('span', { class: 'tcg-unsaved', role: 'status' })),
     h('div', { class: 'tcg-tools' }, search, S.switches,
       h('button', { type: 'button', onclick: () => openProduct(null) }, 'Aggiungi prodotto')),
     S.list));
@@ -132,6 +132,10 @@ async function saveOrder(shown) {
 function drawHead() {
   const pieces = S.items.reduce((s, p) => s + (Number(p.quantity) || 0), 0);
   S.count.textContent = `${S.items.length === 1 ? '1 prodotto' : S.items.length + ' prodotti'} · ${pieces === 1 ? '1 pezzo' : pieces + ' pezzi'}`;
+  // contatore dei prodotti senza foto caricata (deciso con Mattia): sparisce quando sono zero
+  const noPhoto = S.items.filter((p) => !p.photo_path).length;
+  S.unsaved.hidden = !noPhoto;
+  S.unsaved.textContent = noPhoto ? `${noPhoto === 1 ? '1 prodotto' : noPhoto + ' prodotti'} senza foto caricata` : '';
   const on = shownStatuses();
   S.switches.replaceChildren(...M.STATUSES.map((s) => {
     const box = h('input', { type: 'checkbox', class: 'switch', role: 'switch', checked: on.has(s.code) });
@@ -177,7 +181,8 @@ function fill() {
 function photoBox(p, big = false) {
   const url = S.urls.get(p.photo_path) ?? (p.photo_path ? null : p.photo_url);
   return h('span', { class: 'sealed-photo' + (big ? ' big' : '') + (url ? '' : ' none') },
-    url ? h('img', { src: url, alt: '', loading: 'lazy', decoding: 'async' }) : h('span', null, p.product_type));
+    url ? h('img', { src: url, alt: '', loading: 'lazy', decoding: 'async' }) : h('span', null, p.product_type),
+    p.photo_path ? '' : unsavedDot());   // foto non ancora caricata nello spazio foto (deciso con Mattia)
 }
 
 // Slot: foto (apre il prodotto), descrizione, espansione e lingua, quantità, stato, modifica ed eliminazione
