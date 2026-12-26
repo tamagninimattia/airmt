@@ -1,6 +1,6 @@
 // TCG, masterset: varianti di TCGdex, categorie, carte da generare, cambio di categorie, ricerca e completamento
 import { test, eq, ok } from './runner.js';
-import { normVariant, cardVariants, allItems, categoriesOf, categoryOfKey, categoryChanges, sortMaster, progress, matchMaster, badgeOf, parsePokeosUrl, pokeosImage } from '../js/tcg-master-model.js';
+import { normVariant, cardVariants, allItems, categoriesOf, categoryOfKey, categoryChanges, sortMaster, progress, matchMaster, badgeOf, parsePokeosUrl, pokeosImage, masterPhotoOrder } from '../js/tcg-master-model.js';
 
 test('Masterset varianti: normale e holo sono la carta base, reverse con il motivo', () => {
   const n = normVariant({ type: 'normal', size: 'standard' });
@@ -78,4 +78,10 @@ test('Masterset foto da pokeos: espansione dall\'indirizzo della pagina, numero 
   eq(pokeosImage('jap/556', '001'), 'https://s3.pokeos.com/pokeos-uploads/tcg/jap/556/1.webp');
   eq(pokeosImage('jap/556', 'G'), 'https://s3.pokeos.com/pokeos-uploads/tcg/jap/556/G.webp');
   eq(pokeosImage('jap/556', '000'), 'https://s3.pokeos.com/pokeos-uploads/tcg/jap/556/0.webp');
+  // ordine delle foto: reverse prima TCGdex, le altre varianti prima pokeos
+  eq(masterPhotoOrder('reverse poké ball').join(), 'own,pokeos,alt,url');
+  eq(masterPhotoOrder('Reverse Master Ball · 1ª edizione')[0], 'own');
+  eq(masterPhotoOrder('normale').join(), 'pokeos,own,alt,url');
+  eq(masterPhotoOrder('holo · 1ª edizione')[0], 'pokeos');
+  eq(masterPhotoOrder(null)[0], 'pokeos');
 });

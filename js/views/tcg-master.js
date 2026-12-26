@@ -365,8 +365,7 @@ function slot(c) {
 
 // Foto di una carta: own (lingua della carta), pokeos (dalla sua espansione su pokeos, se indicata), alt (altra lingua
 // occidentale), url (indirizzo scritto a mano). Una foto di pokeos vale finché non si scopre che non si carica
-// (la carta può non esserci, come le energie): allora si passa alla successiva.
-const SOURCES = ['own', 'pokeos', 'alt', 'url'];
+// (la carta può non esserci, come le energie): allora si passa alla successiva. Ordine per variante: orderOf.
 const pokeosMissing = new Set();
 function sources(c) {
   const p = S.photos?.get(M.localKey(c.card_number)) ?? {};
@@ -389,11 +388,13 @@ function sources(c) {
   }
   return out;
 }
-const shownOf = (c, src) => (c.photo_choice && src[c.photo_choice] ? c.photo_choice : SOURCES.find((k) => src[k]) ?? null);
+// ordine per variante (deciso con Mattia): reverse prima TCGdex, le altre prima pokeos
+const orderOf = (c) => X.masterPhotoOrder(c.variant ?? c.variant_label);
+const shownOf = (c, src) => (c.photo_choice && src[c.photo_choice] ? c.photo_choice : orderOf(c).find((k) => src[k]) ?? null);
 // indirizzi da cui salvare la foto come «mia»: la mostrata, poi le altre disponibili (grande e piccola)
 const saveUrls = (c, src = sources(c)) => {
   const shown = shownOf(c, src);
-  return [shown, ...SOURCES.filter((k) => k !== shown)].filter((k) => k && src[k]).flatMap((k) => [src[k].big, src[k].src]);
+  return [shown, ...orderOf(c).filter((k) => k !== shown)].filter((k) => k && src[k]).flatMap((k) => [src[k].big, src[k].src]);
 };
 
 // Foto «mie»: indirizzi firmati delle foto caricate nello spazio foto
@@ -626,7 +627,7 @@ function openCard(c) {
 
   const current = () => {
     const src = sources({ ...c, photo_url: url || null });
-    return { src, shown: choice && src[choice] ? choice : SOURCES.find((k) => src[k]) ?? null };
+    return { src, shown: choice && src[choice] ? choice : orderOf(c).find((k) => src[k]) ?? null };
   };
   function drawChoices() {
     const { src, shown } = current();
@@ -640,7 +641,7 @@ function openCard(c) {
                            onerror: src[k].pokeos ? () => { pokeosGone(src[k].src, c.card_number); drawChoices(); } : null }) : h('span', { class: 'tcg-choice-img none' }, k ? '?' : ''),
       h('span', null, h('strong', null, title), h('br'), h('span', { class: 'muted' }, k && !src[k] ? why[k] : sub)));
     choices.replaceChildren(h('legend', null, 'Foto da mostrare'),
-      opt('', 'Automatica', 'la prima disponibile: lingua della carta, pokeos, altra lingua, indirizzo'),
+      opt('', 'Automatica', X.isReverseVariant(c.variant ?? c.variant_label) ? 'la prima disponibile: lingua della carta, pokeos, altra lingua, indirizzo' : 'la prima disponibile: pokeos, lingua della carta, altra lingua, indirizzo'),
       opt('own', 'Lingua della carta', `in ${lang}`),
       opt('pokeos', 'pokeos', 'dalla pagina dell\'espansione su pokeos.com'),
       opt('alt', 'Altra lingua', otherLabel),

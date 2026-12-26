@@ -151,3 +151,10 @@ export function parsePokeosUrl(text) {
 // Foto di una carta su pokeos: numero senza zeri davanti (001 -> 1)
 export const pokeosImage = (path, number) =>
   `https://s3.pokeos.com/pokeos-uploads/tcg/${path}/${encodeURIComponent(String(number).replace(/^0+(?=.)/, ''))}.webp`;
+
+// Ordine delle foto di una carta del masterset (deciso con Mattia): le reverse prendono per prima la foto di TCGdex
+// nella lingua della carta, le altre varianti quella di pokeos, perché TCGdex a volte ha solo la scansione della
+// reverse (nel 151 giapponese, SV2a, tutte le carte hanno la Poké Ball) e pokeos ha di solito la stampa normale
+export const isReverseVariant = (variant) => /^reverse\b/i.test(String(variant ?? '').trim());
+export const masterPhotoOrder = (variant) =>
+  (isReverseVariant(variant) ? ['own', 'pokeos', 'alt', 'url'] : ['pokeos', 'own', 'alt', 'url']);
