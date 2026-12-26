@@ -37,8 +37,12 @@ export function openPreview(opts) {
     if (i < 0) { dlg.close(); return; }
     stage.replaceChildren(show(cur, () => { if (all[i] === cur && dlg.open) draw(); }));
     cap.textContent = `${i + 1} / ${all.length} · ${caption(cur)}`;
+    // una freccia che si spegne con il focus lo passa all'altra: altrimenti il focus esce dall'anteprima
+    const had = document.activeElement;
     prev.disabled = i === 0;
     next.disabled = i === all.length - 1;
+    if (had === next && next.disabled) (prev.disabled ? close : prev).focus();
+    else if (had === prev && prev.disabled) (next.disabled ? close : next).focus();
     // la precedente e la successiva si caricano in anticipo
     for (const n of [all[i - 1], all[i + 1]]) { const u = n && preload(n); if (u) new Image().src = u; }
   }
@@ -54,10 +58,13 @@ export function openPreview(opts) {
     h('div', { class: 'pv-top' }, buttons, close),
     h('div', { class: 'pv-body' }, prev, stage, next),
     cap);
-  dlg.addEventListener('keydown', (ev) => {
+  // frecce da tastiera ascoltate sulla pagina, così valgono anche se il focus è finito fuori dall'anteprima
+  const onKey = (ev) => {
+    if (!dlg.open || document.querySelector('dialog[open]:not(.pv-dlg)')) return;
     if (ev.key === 'ArrowLeft') { ev.preventDefault(); go(-1); }
     else if (ev.key === 'ArrowRight') { ev.preventDefault(); go(1); }
-  });
+  };
+  document.addEventListener('keydown', onKey);
   // un tocco fuori dalla carta e dai pulsanti chiude
   dlg.addEventListener('click', (ev) => { if (!ev.target.closest('button, .pv-card')) dlg.close(); });
   // col dito: scorrimento orizzontale di almeno 50 px
@@ -74,6 +81,7 @@ export function openPreview(opts) {
   closeOpen = () => dlg.close();
   dlg.addEventListener('close', () => {
     closeOpen = null;
+    document.removeEventListener('keydown', onKey);
     if (history.state?.tcgPreview) { backs++; history.back(); }
     dlg.remove();
   });
