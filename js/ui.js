@@ -131,7 +131,7 @@ export function noYear(root, title) {
     h('p', null, 'Non hai ancora creato nessun anno. ', h('a', { href: '#/avvio' }, 'Crea il primo anno'), '.')));
 }
 
-// Finestra di una categoria (preferiti del Giornale, sottocollezioni di TCG): nome e colore (colors: [{ key, label }],
+// Finestra di una categoria (preferiti del Giornale, collezioni di TCG): nome e colore (colors: [{ key, label }],
 // classi cat-<key> della palette dell'app), più "Elimina" per una categoria esistente.
 // Restituisce { name, color }, { remove: true } oppure null.
 export function groupDialog({ title, name = '', color = null, ok, canDelete = false, colors = [] }) {

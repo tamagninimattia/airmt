@@ -3,7 +3,7 @@
 import { LANGUAGES, STATUSES } from './tcg-model.js';
 
 // Tipi di prodotto, nell'ordine dei gruppi dell'elenco
-export const SEALED_TYPES = ['ETB', 'Box', 'Bundle', 'Collezione', 'Tin', 'Minitin', 'Booster box'];
+export const SEALED_TYPES = ['ETB', 'Box', 'Bundle', 'Collezione', 'Tin', 'Minitin', 'Booster Pack'];
 
 /**
  * Controlli del modulo: tipo e lingua obbligatori, quantità intera da 1 a 999, descrizione fino a 200 caratteri,
@@ -35,10 +35,12 @@ const fold = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,
 const typePos = (t) => { const i = SEALED_TYPES.indexOf(t); return i < 0 ? SEALED_TYPES.length : i; };
 const langPos = (l) => { const i = LANGUAGES.findIndex((x) => x.code === l); return i < 0 ? LANGUAGES.length : i; };
 
-// Ordine: tipo, espansione, lingua, descrizione
+// Ordine: tipo, poi l'ordine scelto trascinando (sort_order, deciso con Mattia: come le gradate; i prodotti senza
+// posizione, cioè i nuovi, in fondo), poi espansione, lingua, descrizione
 export function sortSealed(list) {
   const by = (a, b) => String(a ?? '').localeCompare(String(b ?? ''), 'it', { sensitivity: 'base', numeric: true });
-  return [...list].sort((a, b) => typePos(a.product_type) - typePos(b.product_type) || by(a.set_name, b.set_name)
+  const pos = (p) => (p.sort_order == null ? Infinity : p.sort_order);
+  return [...list].sort((a, b) => typePos(a.product_type) - typePos(b.product_type) || pos(a) - pos(b) || by(a.set_name, b.set_name)
     || langPos(a.language) - langPos(b.language) || by(a.description, b.description));
 }
 

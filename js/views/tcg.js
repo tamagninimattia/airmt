@@ -57,7 +57,7 @@ async function renderCards(root, kind) {
   // ordine delle espansioni: senza la tabella (SQL non eseguito) vale l'ordine alfabetico
   let order = [];
   if (kind === 'raw') try { order = await rows(sb.from('tcg_set_order').select('set_name, sort_order')); } catch { order = []; }
-  // sottocollezioni delle gradate: senza la tabella (SQL non eseguito) niente gruppi
+  // collezioni delle gradate: senza la tabella (SQL non eseguito) niente gruppi
   let collections = [], colsReady = false;
   if (kind === 'gradate') try { collections = await rows(sb.from('tcg_collections').select('*')); colsReady = true; } catch { collections = []; }
   // photos: id della carta -> foto trovate (lingua della carta, altra versione, indirizzo); waits: ricerche in
@@ -87,7 +87,7 @@ function drawRaw() {
       h('div', { class: 'tcg-main' }, R.newsBox,
         // ricerca e «Aggiungi carta» fissi in alto mentre si scorre l'elenco (deciso con Mattia)
         h('div', { class: 'tcg-tools' }, R.cards.length ? search : '', R.cards.length ? statusSwitches(list) : '',
-          graded() && R.colsReady ? h('button', { type: 'button', class: 'quiet', onclick: addCollection }, '+ Sottocollezione') : '',
+          graded() && R.colsReady ? h('button', { type: 'button', class: 'quiet', onclick: addCollection }, '+ Collezione') : '',
           h('button', { type: 'button', onclick: () => openCard(null) }, 'Aggiungi carta')),
         list),
       R.cards.length && !graded() ? setsPanel(list) : '')));
@@ -211,7 +211,7 @@ function emptyText(on) {
 }
 
 // Gradate (deciso con Mattia): nell'ordine scelto carta per carta (trascinando la maniglia ⠿; con ricerca o stati
-// spenti si spostano tra le visibili, le altre restano al loro posto). Con le sottocollezioni, un gruppo per
+// spenti si spostano tra le visibili, le altre restano al loro posto). Con le collezioni, un gruppo per
 // ciascuna (chiuso o aperto, ricordato nel browser; riordinabili trascinandone la maniglia; ⋯ per nome, colore,
 // eliminazione) e le carte si spostano da un gruppo all'altro trascinandole, anche sull'intestazione di uno chiuso.
 const closedCols = () => { try { return new Set(JSON.parse(recall('gradate.chiusi', '[]'))); } catch { return new Set(); } };
@@ -246,14 +246,14 @@ function fillSlabs(box, _visible, on) {
     return h('section', { class: 'tcg-group slab-group' + (open ? ' open' : '') + color, 'data-key': g.key },
       h('div', { class: 'tcg-group-bar' },
         col ? h('span', { class: 'set-grip col-grip', tabindex: '0', role: 'button', title: 'Trascina per spostare (o usa le frecce)',
-                          'aria-label': `Sposta la sottocollezione ${col.name} (frecce su e giù)` }, '⠿') : '',
+                          'aria-label': `Sposta la collezione ${col.name} (frecce su e giù)` }, '⠿') : '',
         h('button', { type: 'button', class: 'tcg-group-head', 'aria-expanded': String(open), onclick: () => toggle(g.key) },
           h('span', { class: 'chev', 'aria-hidden': 'true' }, open ? '▾' : '▸'),
-          h('span', { class: 'tcg-group-name' }, col ? col.name : 'Senza sottocollezione'),
+          h('span', { class: 'tcg-group-name' }, col ? col.name : 'Senza collezione'),
           h('span', { class: 'muted tcg-group-count' }, n === 1 ? '1 carta' : `${n} carte`)),
-        col ? h('button', { type: 'button', class: 'icon-btn', title: 'Nome, colore, elimina', 'aria-label': 'Modifica la sottocollezione ' + col.name,
+        col ? h('button', { type: 'button', class: 'icon-btn', title: 'Nome, colore, elimina', 'aria-label': 'Modifica la collezione ' + col.name,
                             onclick: () => editCollection(col, n) }, '⋯') : ''),
-      open ? h('ul', { class: 'tcg-binder tcg-slabs', 'data-collection': g.key, 'aria-label': col ? col.name : 'Senza sottocollezione' },
+      open ? h('ul', { class: 'tcg-binder tcg-slabs', 'data-collection': g.key, 'aria-label': col ? col.name : 'Senza collezione' },
         g.shown.length ? g.shown.map(slab) : h('li', { class: 'slab-empty' }, 'Nessuna carta: trascinane qui una o sceglila nella finestra della carta.'))
         : '');
   }));
@@ -382,7 +382,7 @@ function gridSortable(box, onDone) {
 }
 
 // Carte spostate: nuovo ordine (le nascoste dalla ricerca restano al loro posto, vedi mergeOrder) e, se la carta
-// è passata a un altro gruppo, la sua sottocollezione; su un gruppo chiuso va in fondo a quel gruppo
+// è passata a un altro gruppo, la sua collezione; su un gruppo chiuso va in fondo a quel gruppo
 async function moveCards(order, moved, groups) {
   const card = R.cards.find((c) => String(c.id) === moved.id);
   const all = groups.flatMap((g) => g.cards.map((c) => String(c.id)));
@@ -400,7 +400,7 @@ async function moveCards(order, moved, groups) {
   if (patch || !order) fillList(R.list);
 }
 
-// Salva il nuovo ordine delle gradate (solo le carte che cambiano posto) e la sottocollezione della carta spostata
+// Salva il nuovo ordine delle gradate (solo le carte che cambiano posto) e la collezione della carta spostata
 async function saveCardOrder(order, patch = null) {
   const changes = M.sortOrderChanges(order, R.cards.map((c) => ({ ...c, id: String(c.id) })));
   const pos = new Map(order.map((id, i) => [id, i + 1]));
@@ -420,7 +420,7 @@ async function saveCardOrder(order, patch = null) {
 }
 
 // Gruppi riordinabili: si trascina la maniglia ⠿ dell'intestazione (mouse e dito), da tastiera con le frecce su e
-// giù; «Senza sottocollezione» resta in fondo. Con alcuni gruppi nascosti dalla ricerca gli altri restano al loro posto.
+// giù; «Senza collezione» resta in fondo. Con alcuni gruppi nascosti dalla ricerca gli altri restano al loro posto.
 function groupSortable(box) {
   const secs = () => [...box.querySelectorAll(':scope > section.slab-group')].filter((s) => s.dataset.key !== 'none');
   const keys = () => secs().map((s) => s.dataset.key);
@@ -469,7 +469,7 @@ function groupSortable(box) {
   });
 }
 
-// Salva l'ordine delle sottocollezioni (shown: id visibili nel nuovo ordine)
+// Salva l'ordine delle collezioni (shown: id visibili nel nuovo ordine)
 async function saveCollectionOrder(shown) {
   const all = M.sortCollections(R.collections).map((c) => c.id);
   const order = M.mergeOrder(all, shown);
@@ -479,11 +479,11 @@ async function saveCollectionOrder(shown) {
   try {
     await Promise.all(changes.map((r) => rows(sb.from('tcg_collections').update({ sort_order: r.sort_order }).eq('id', r.id).select('id'))));
   } catch (e) {
-    say('Ordine delle sottocollezioni non salvato: ' + e.message + '.' + SQL_HINT, true);
+    say('Ordine delle collezioni non salvato: ' + e.message + '.' + SQL_HINT, true);
   }
 }
 
-// Nuova sottocollezione (dalla barra o dalla finestra della carta): restituisce quella creata o null
+// Nuova collezione (dalla barra o dalla finestra della carta): restituisce quella creata o null
 async function createCollection(name, color = null) {
   const err = M.collectionNameError(name, R.collections);
   if (err) { say(err, true); return null; }
@@ -493,22 +493,22 @@ async function createCollection(name, color = null) {
     R.collections = [...R.collections, saved];
     return saved;
   } catch (e) {
-    say('Sottocollezione non creata: ' + e.message + '.' + SQL_HINT, true);
+    say('Collezione non creata: ' + e.message + '.' + SQL_HINT, true);
     return null;
   }
 }
 async function addCollection() {
-  const res = await groupDialog({ title: 'Nuova sottocollezione', ok: 'Crea sottocollezione', colors: FAVORITE_COLORS });
+  const res = await groupDialog({ title: 'Nuova collezione', ok: 'Crea collezione', colors: FAVORITE_COLORS });
   if (!res) return;
   clearMsg();
   const col = await createCollection(res.name, res.color);
   if (!col) return;
   fillList(R.list);
-  say(`Sottocollezione «${col.name}» creata: trascinaci dentro le carte o sceglila nella finestra della carta.`);
+  say(`Collezione «${col.name}» creata: trascinaci dentro le carte o sceglila nella finestra della carta.`);
 }
-// ⋯ di una sottocollezione: nome e colore; «Elimina» solo se è vuota
+// ⋯ di una collezione: nome e colore; «Elimina» solo se è vuota
 async function editCollection(col, count) {
-  const res = await groupDialog({ title: `Sottocollezione «${col.name}»`, name: col.name, color: col.color ?? null, ok: 'Salva',
+  const res = await groupDialog({ title: `Collezione «${col.name}»`, name: col.name, color: col.color ?? null, ok: 'Salva',
                                   colors: FAVORITE_COLORS, canDelete: count === 0 });
   if (!res) return;
   clearMsg();
@@ -516,7 +516,7 @@ async function editCollection(col, count) {
     if (res.remove) {
       await rows(sb.from('tcg_collections').delete().eq('id', col.id));
       R.collections = R.collections.filter((c) => c.id !== col.id);
-      say(`Sottocollezione «${col.name}» eliminata.`);
+      say(`Collezione «${col.name}» eliminata.`);
     } else {
       const err = M.collectionNameError(res.name, R.collections, col.id);
       if (err) return say(err, true);
@@ -524,7 +524,7 @@ async function editCollection(col, count) {
       R.collections = R.collections.map((c) => (c.id === col.id ? saved : c));
     }
   } catch (e) {
-    return say('Sottocollezione non salvata: ' + e.message + '.' + SQL_HINT, true);
+    return say('Collezione non salvata: ' + e.message + '.' + SQL_HINT, true);
   }
   fillList(R.list);
 }
@@ -710,15 +710,15 @@ function openCard(card) {
   const gradeInput = h('input', { id: 'tcg-grade', inputmode: 'decimal', autocomplete: 'off', placeholder: '10', class: 'tcg-grade-input',
                                    value: card?.grade != null ? M.formatGrade(card.grade) : '' });
   const certInput = h('input', { id: 'tcg-cert', autocomplete: 'off', placeholder: '42955796', value: card?.cert_number ?? '' });
-  // sottocollezione (gradate): una esistente, nessuna o «Nuova sottocollezione…» con il nome; proposta l'ultima usata
+  // collezione (gradate): una esistente, nessuna o «Nuova collezione…» con il nome; proposta l'ultima usata
   const colSel = h('select', { id: 'tcg-col' },
     h('option', { value: '' }, 'Nessuna'),
     M.sortCollections(R.collections ?? []).map((c) => h('option', { value: c.id }, c.name)),
-    h('option', { value: 'new' }, 'Nuova sottocollezione…'));
+    h('option', { value: 'new' }, 'Nuova collezione…'));
   const lastCol = recall('gradate.sottocollezione', '');
   colSel.value = card ? (card.collection_id ?? '') : (R.collections?.some((c) => c.id === lastCol) ? lastCol : '');
   if (colSel.value === 'new') colSel.value = '';
-  const colName = h('input', { id: 'tcg-col-name', autocomplete: 'off', maxlength: 40, placeholder: 'Nome della sottocollezione', hidden: true });
+  const colName = h('input', { id: 'tcg-col-name', autocomplete: 'off', maxlength: 40, placeholder: 'Nome della collezione', hidden: true });
   colSel.addEventListener('change', () => { colName.hidden = colSel.value !== 'new'; if (!colName.hidden) colName.focus(); });
   const statusSel = h('select', { id: 'tcg-status' }, M.STATUSES.map((s) => h('option', { value: s.code }, s.label)));
   statusSel.value = card ? M.statusOf(card) : M.statusOf({ status: recall('stato', 'owned') });
@@ -1068,7 +1068,7 @@ function openCard(card) {
       if (!name.value.trim() || !setName.value.trim()) more.open = true;
       return;
     }
-    // sottocollezione: «Nuova sottocollezione…» la crea adesso
+    // collezione: «Nuova collezione…» la crea adesso
     if (graded() && R.colsReady) {
       let colId = colSel.value || null;
       if (colId === 'new') {
@@ -1158,7 +1158,7 @@ function openCard(card) {
         graded() ? h('div', { class: 'tcg-grade-fields' },
           field('tcg-grader', 'Casa di gradazione', graderSel), field('tcg-grade', 'Voto', gradeInput),
           h('div', { class: 'field wide' }, h('label', { for: 'tcg-cert' }, 'Codice di certificazione'), certInput),
-          R.colsReady ? h('div', { class: 'field wide' }, h('label', { for: 'tcg-col' }, 'Sottocollezione'), colSel, colName) : '')
+          R.colsReady ? h('div', { class: 'field wide' }, h('label', { for: 'tcg-col' }, 'Collezione'), colSel, colName) : '')
           : h('div', { class: 'field' }, h('span', { class: 'label' }, 'Condizioni'), condBox),
         h('div', { class: 'field' }, h('label', { for: 'tcg-status' }, 'Stato'), statusSel)),
       preview),

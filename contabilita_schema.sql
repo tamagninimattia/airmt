@@ -1157,7 +1157,7 @@ alter table public.tcg_master_cards add constraint tcg_master_cards_photo_choice
 create table if not exists public.tcg_sealed (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
-  product_type text not null check (product_type in ('ETB', 'Box', 'Bundle', 'Collezione', 'Tin', 'Minitin', 'Booster box')),
+  product_type text not null check (product_type in ('ETB', 'Box', 'Bundle', 'Collezione', 'Tin', 'Minitin', 'Booster Pack')),
   set_name text,
   set_code text,
   tcgdex_set text,
@@ -1168,6 +1168,12 @@ create table if not exists public.tcg_sealed (
   photo_path text,
   photo_url text,
   created_at timestamptz not null default now());
+-- ordine scelto trascinando nel gruppo del tipo (deciso con Mattia); «Booster box» diventato «Booster Pack»
+alter table public.tcg_sealed add column if not exists sort_order integer;
+alter table public.tcg_sealed drop constraint if exists tcg_sealed_product_type_check;
+update public.tcg_sealed set product_type = 'Booster Pack' where product_type = 'Booster box';
+alter table public.tcg_sealed add constraint tcg_sealed_product_type_check
+  check (product_type in ('ETB', 'Box', 'Bundle', 'Collezione', 'Tin', 'Minitin', 'Booster Pack'));
 create index if not exists idx_tcg_sealed_user on public.tcg_sealed (user_id);
 alter table public.tcg_sealed enable row level security;
 drop policy if exists "own rows" on public.tcg_sealed;

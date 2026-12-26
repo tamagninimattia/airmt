@@ -25,6 +25,13 @@ test('Sealed ordine e gruppi per tipo, con il numero di pezzi', () => {
   eq(sortSealed(list).map((p) => p.id), [4, 3, 2, 1]);
   eq(groupSealed(list).map((g) => `${g.type} ${g.items.length} ${g.pieces}`), ['ETB 3 6', 'Tin 1 1']);
   eq(SEALED_TYPES.length, 7);
+  eq(SEALED_TYPES.at(-1), 'Booster Pack');
+  // ordine scelto trascinando: prima di espansione e lingua; i nuovi (senza posizione) in fondo al tipo
+  const sorted = [...list.map((p) => ({ ...p })), { id: 5, product_type: 'ETB', set_name: 'A', language: 'IT', quantity: 1 }];
+  sorted.find((p) => p.id === 2).sort_order = 1;
+  sorted.find((p) => p.id === 3).sort_order = 2;
+  sorted.find((p) => p.id === 4).sort_order = 3;
+  eq(sortSealed(sorted).map((p) => p.id), [2, 3, 4, 5, 1]);
 });
 
 test('Sealed ricerca e misure della foto', () => {

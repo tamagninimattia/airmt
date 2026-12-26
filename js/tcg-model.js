@@ -649,19 +649,19 @@ export function trimBox(data, width, height) {
 }
 
 // ---------------------------------------------------------------------
-// Sottocollezioni delle gradate (deciso con Mattia): come le categorie dei preferiti, una per carta
+// Collezioni delle gradate (deciso con Mattia): come le categorie dei preferiti, una per carta
 // ---------------------------------------------------------------------
 
-// Sottocollezioni nell'ordine scelto (sort_order; quelle senza in fondo), a parità per nome
+// Collezioni nell'ordine scelto (sort_order; quelle senza in fondo), a parità per nome
 export function sortCollections(list) {
   const pos = (c) => (c.sort_order == null ? Infinity : c.sort_order);
   return [...list].sort((a, b) => pos(a) - pos(b) || String(a.name).localeCompare(String(b.name), 'it', { sensitivity: 'base' }));
 }
 
 /**
- * Gruppi dell'elenco delle gradate: [{ key, collection, cards }] con le sottocollezioni nel loro ordine (anche
- * vuote) e in fondo, solo se ha carte, «Senza sottocollezione» (collection null: carte senza o con una
- * sottocollezione che non c'è più). Dentro il gruppo le carte nell'ordine scelto (sortGraded).
+ * Gruppi dell'elenco delle gradate: [{ key, collection, cards }] con le collezioni nel loro ordine (anche
+ * vuote) e in fondo, solo se ha carte, «Senza collezione» (collection null: carte senza o con una
+ * collezione che non c'è più). Dentro il gruppo le carte nell'ordine scelto (sortGraded).
  */
 export function groupGraded(cards, collections) {
   const known = new Set(collections.map((c) => c.id));
@@ -672,10 +672,10 @@ export function groupGraded(cards, collections) {
   return none.cards.length ? [...groups, none] : groups;
 }
 
-// Nome di una sottocollezione: obbligatorio e diverso dagli altri (senza badare alle maiuscole); null se va bene
+// Nome di una collezione: obbligatorio e diverso dagli altri (senza badare alle maiuscole); null se va bene
 export function collectionNameError(name, list, selfId = null) {
   const n = String(name ?? '').trim();
-  if (!n) return 'Scrivi il nome della sottocollezione.';
-  if (list.some((c) => c.id !== selfId && c.name.trim().toLowerCase() === n.toLowerCase())) return `Esiste già una sottocollezione «${n}».`;
+  if (!n) return 'Scrivi il nome della collezione.';
+  if (list.some((c) => c.id !== selfId && c.name.trim().toLowerCase() === n.toLowerCase())) return `Esiste già una collezione «${n}».`;
   return null;
 }

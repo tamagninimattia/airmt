@@ -1,7 +1,8 @@
 // TCG, Prodotti sealed (deciso con Mattia, dicembre 2026): tipo (ETB, Box, Bundle, Collezione, Tin, Minitin,
-// Booster box), espansione (facoltativa, dall'elenco di TCGdex), lingua, descrizione, quantità, stato e foto
+// Booster Pack), espansione (facoltativa, dall'elenco di TCGdex), lingua, descrizione, quantità, stato e foto
 // caricata sullo spazio foto di Supabase (dal telefono anche con la fotocamera, o copiata da un indirizzo).
-// Elenco raggruppato per tipo, con ricerca, interruttori degli stati e «Aggiungi prodotto».
+// Elenco raggruppato per tipo, con ricerca, interruttori degli stati e «Aggiungi prodotto»; nel gruppo i prodotti
+// si riordinano trascinando la maniglia ⠿ (come le gradate, deciso con Mattia).
 import { sb, rows, rowsAll } from '../db.js';
 import { h, say, clearMsg, confirmBox } from '../ui.js';
 import * as M from '../tcg-model.js';
@@ -58,7 +59,74 @@ function draw() {
     h('div', { class: 'tcg-tools' }, search, S.switches,
       h('button', { type: 'button', onclick: () => openProduct(null) }, 'Aggiungi prodotto')),
     S.list));
+  sortable(S.list);
   fill();
+}
+
+// Riordino nel gruppo del tipo (deciso con Mattia, come le gradate): si trascina la maniglia ⠿ (mouse e dito; vicino
+// ai bordi la pagina scorre), da tastiera con le frecce. Un prodotto resta nel suo tipo: il tipo si cambia nella
+// finestra. Con ricerca o stati spenti si sposta tra i visibili e gli altri restano al loro posto (mergeOrder).
+function sortable(box) {
+  const visibleIds = () => [...box.querySelectorAll('ul.sealed-grid > li[data-id]')].map((li) => li.dataset.id);
+  box.addEventListener('pointerdown', (e) => {
+    const grip = e.target.closest('.sealed-grip');
+    if (!grip || e.button > 0) return;
+    e.preventDefault();
+    const li = grip.closest('li');
+    const ul = li.parentElement;
+    const before = visibleIds().join();
+    const pointer = e.pointerId;
+    li.classList.add('dragging');
+    document.body.classList.add('sorting');
+    const move = (ev) => {
+      if (ev.pointerId !== pointer) return;
+      if (ev.clientY < 70) window.scrollBy(0, -14);
+      else if (ev.clientY > window.innerHeight - 70) window.scrollBy(0, 14);
+      const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('ul.sealed-grid > li');
+      if (!over || over === li || over.parentElement !== ul) return;
+      const kids = [...ul.children];
+      ul.insertBefore(li, kids.indexOf(li) < kids.indexOf(over) ? over.nextSibling : over);
+    };
+    const up = (ev) => {
+      if (ev.pointerId !== pointer) return;
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', up);
+      document.removeEventListener('pointercancel', up);
+      li.classList.remove('dragging');
+      document.body.classList.remove('sorting');
+      if (visibleIds().join() !== before) saveOrder(visibleIds());
+    };
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', up);
+    document.addEventListener('pointercancel', up);
+  });
+  box.addEventListener('keydown', (e) => {
+    const grip = e.target.closest('.sealed-grip');
+    const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+    if (!grip || !step) return;
+    e.preventDefault();
+    const li = grip.closest('li');
+    const sib = step < 0 ? li.previousElementSibling : li.nextElementSibling;
+    if (!sib) return;
+    li.parentElement.insertBefore(li, step < 0 ? sib : sib.nextSibling);
+    grip.focus();
+    saveOrder(visibleIds());
+  });
+}
+
+// Salva il nuovo ordine (solo i prodotti che cambiano posto): posizioni su tutto l'elenco, tipo per tipo
+async function saveOrder(shown) {
+  const all = X.sortSealed(S.items).map((p) => String(p.id));
+  const order = M.mergeOrder(all, shown);
+  const changes = M.sortOrderChanges(order, S.items.map((p) => ({ ...p, id: String(p.id) })));
+  const pos = new Map(order.map((id, i) => [id, i + 1]));
+  for (const p of S.items) p.sort_order = pos.get(String(p.id)) ?? p.sort_order;
+  if (!changes.length) return;
+  try {
+    await Promise.all(changes.map((r) => rows(sb.from('tcg_sealed').update({ sort_order: r.sort_order }).eq('id', r.id).select('id'))));
+  } catch (e) {
+    say('Ordine dei prodotti non salvato: ' + e.message + '.' + SQL_HINT, true);
+  }
 }
 
 function drawHead() {
@@ -102,7 +170,7 @@ function fill() {
         h('span', { class: 'chev', 'aria-hidden': 'true' }, open ? '▾' : '▸'),
         h('span', { class: 'tcg-group-name' }, g.type),
         h('span', { class: 'muted tcg-group-count' }, `${g.items.length === 1 ? '1 prodotto' : g.items.length + ' prodotti'}${g.pieces !== g.items.length ? ` · ${g.pieces} pezzi` : ''}`)),
-      open ? h('ul', { class: 'tcg-binder sealed-grid' }, g.items.map(slot)) : '');
+      open ? h('ul', { class: 'tcg-binder sealed-grid', 'data-type': g.type, 'aria-label': g.type }, g.items.map(slot)) : '');
   }));
 }
 
@@ -119,7 +187,7 @@ function slot(p) {
     M.STATUSES.map((s) => h('option', { value: s.code, selected: s.code === status }, s.label)));
   sel.addEventListener('change', () => setStatus(p, sel.value));
   const title = p.description || p.product_type;
-  return h('li', { class: 'tcg-slot sealed-slot status-' + status },
+  return h('li', { class: 'tcg-slot sealed-slot status-' + status, 'data-id': p.id },
     h('button', { type: 'button', class: 'sealed-open', 'aria-label': 'Modifica ' + title, onclick: () => openProduct(p) }, photoBox(p)),
     h('div', { class: 'tcg-slot-info' },
       h('button', { type: 'button', class: 'tcg-slot-name', title: 'Modifica', onclick: () => openProduct(p) }, title),
@@ -127,6 +195,8 @@ function slot(p) {
       h('span', { class: 'tcg-slot-foot' },
         h('span', { class: 'tcg-slot-lang' }, M.languageLabel(p.language)),
         h('span', { class: 'sealed-qty', title: 'Quantità' }, '× ' + p.quantity),
+        h('span', { class: 'set-grip sealed-grip', tabindex: '0', role: 'button', title: 'Trascina per spostare (o usa le frecce)',
+                    'aria-label': `Sposta ${title} (frecce)` }, '⠿'),
         sel,
         h('span', { class: 'tcg-slot-act' },
           h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Modifica ' + title, title: 'Modifica', onclick: () => openProduct(p) }, '✎'),

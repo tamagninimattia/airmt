@@ -706,6 +706,7 @@ table.rec td:last-child { width: 40%; }
     opacity: 0; transform: translateY(.6rem); transition: opacity .18s, transform .18s;
   }
   .fab-bar .ico { width: 1.5rem; height: 1.5rem; }
+  .fab-bar #btn-logout-m { color: var(--error); }   /* Esci sempre rosso (deciso con Mattia) */
   .fab-bar [aria-current], .fab-bar #fab-settings[aria-expanded="true"], .fab-bar #fab-masters[aria-expanded="true"] { color: var(--accent-text); background: var(--surface-muted); }
   .fab-bar a:focus-visible, .fab-bar button:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
   .fab-sep { width: 2rem; height: 1px; background: var(--line); margin: .2rem 0; }
@@ -1092,6 +1093,12 @@ ul.tcg-slabs { gap: 1rem; }
 .slab-foot .slab-grip:focus-visible { outline: 3px solid var(--focus); }
 li.tcg-slab-slot.dragging { outline: 2px solid var(--accent); box-shadow: 0 10px 24px rgb(0 0 0 / .5); position: relative; z-index: 2; }
 li.tcg-slot.status-delivering .slab-grip { color: var(--tcg-deliv-muted); }
+.tcg-slot-foot .sealed-grip { margin-left: auto; display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 5px; color: var(--muted);
+                              cursor: grab; touch-action: none; user-select: none; }
+.tcg-slot-foot .sealed-grip:hover { color: var(--ink); background: var(--surface-muted); }
+.tcg-slot-foot .sealed-grip:focus-visible { outline: 3px solid var(--focus); }
+li.sealed-slot.dragging { outline: 2px solid var(--accent); box-shadow: 0 10px 24px rgb(0 0 0 / .5); position: relative; z-index: 2; }
+li.sealed-slot.status-delivering .sealed-grip { color: var(--tcg-deliv-muted); }
 .tcg-grade-fields { display: grid; grid-template-columns: minmax(0, 1fr) 6rem; gap: .75rem; }
 .tcg-grade-fields .field.wide { grid-column: 1 / -1; }
 /* Etichette degli slab (deciso con Mattia, dagli esempi di PSA, GRAAD, AiGrading e Beckett; Collect Aura a tentativo):
@@ -1188,7 +1195,7 @@ li.tcg-slot.status-delivering .slab-grip { color: var(--tcg-deliv-muted); }
 .label-collectaura .lb-desc { font-weight: 400; letter-spacing: 0; }
 .label-collectaura .lb-logo { width: 13cqw; height: auto; margin-top: .6cqw; }
 
-/* TCG: sottocollezioni delle gradate (deciso con Mattia): barra con maniglia, titolo che apre e chiude, menu ⋯;
+/* TCG: collezioni delle gradate (deciso con Mattia): barra con maniglia, titolo che apre e chiude, menu ⋯;
    colore facoltativo come le categorie dei Preferiti (bordo sinistro e pallino) */
 .tcg-group-bar { display: flex; align-items: center; gap: .25rem; border-radius: var(--radius); background: var(--surface-2);
                  border: 1px solid var(--line); padding: 0 .3rem; }

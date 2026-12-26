@@ -388,15 +388,15 @@ test('TCG foto da indirizzo: bordo bianco attorno alla carta tolto, al massimo i
   eq(trimBox(blackCard, 50, 40), { x: 4, y: 2, w: 42, h: 36 }, 'prodotto nero su fondo bianco: si toglie solo il bianco');
 });
 
-test('TCG sottocollezioni: gruppi nell\'ordine scelto, anche vuoti; «Senza» in fondo solo con carte', () => {
+test('TCG collezioni: gruppi nell\'ordine scelto, anche vuoti; «Senza» in fondo solo con carte', () => {
   const cols = [{ id: 'b', name: 'Base', sort_order: 2 }, { id: 'a', name: 'Arita', sort_order: 1 }, { id: 'z', name: 'Zeta', sort_order: null }];
   eq(sortCollections(cols).map((c) => c.id), ['a', 'b', 'z']);
   const cards = [{ id: 1, collection_id: 'b', sort_order: 2 }, { id: 2, collection_id: 'b', sort_order: 1 }, { id: 3, collection_id: null, sort_order: 3 },
     { id: 4, collection_id: 'sparita', sort_order: 4 }];
   const g = groupGraded(cards, cols);
   eq(g.map((x) => [x.key, x.cards.map((c) => c.id)]), [['a', []], ['b', [2, 1]], ['z', []], ['none', [3, 4]]]);
-  eq(groupGraded(cards.slice(0, 2), cols).map((x) => x.key), ['a', 'b', 'z'], 'senza «Senza sottocollezione» se non serve');
+  eq(groupGraded(cards.slice(0, 2), cols).map((x) => x.key), ['a', 'b', 'z'], 'senza «Senza collezione» se non serve');
   eq([collectionNameError(' ', cols), collectionNameError('arita', cols), collectionNameError('arita', cols, 'a'), collectionNameError('Nuova', cols)],
-    ['Scrivi il nome della sottocollezione.', 'Esiste già una sottocollezione «arita».', null, null]);
-  ok(matchCard({ set_name: 'A', card_name: 'B', collection_name: 'Charizard' }, 'chari'), 'si cerca anche la sottocollezione');
+    ['Scrivi il nome della collezione.', 'Esiste già una collezione «arita».', null, null]);
+  ok(matchCard({ set_name: 'A', card_name: 'B', collection_name: 'Charizard' }, 'chari'), 'si cerca anche la collezione');
 });
