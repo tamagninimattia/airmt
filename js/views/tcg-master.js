@@ -9,6 +9,7 @@ import { sb, rows, rowsAll } from '../db.js';
 import { h, say, clearMsg, confirmBox, promptBox } from '../ui.js';
 import * as M from '../tcg-model.js';
 import * as X from '../tcg-master-model.js';
+import * as PV from '../tcg-preview.js';
 import * as D from '../tcgdex.js';
 import { JP_SETS } from '../tcg-jp-sets.js';
 import { JP_SPECIES } from '../tcg-jp-names.js';
@@ -609,101 +610,33 @@ async function removeSet() {
 }
 
 // ---------------------------------------------------------------------
-// Anteprima (deciso con Mattia): toccando una carta si apre la sua foto in grande, con solo ✎ (la finestra della
-// carta, poi si torna qui) e ✕; si scorre tra le carte visibili nell'ordine della griglia con ‹ ›, con le frecce da
-// tastiera e col dito; all'ultima e alla prima ci si ferma. Sotto, discreta, la posizione e la variante.
+// Anteprima (deciso con Mattia, js/tcg-preview.js): toccando una carta si apre la sua foto in grande, con solo ✎
+// (la finestra della carta, poi si torna qui) e ✕; si scorre tra le carte visibili nell'ordine della griglia.
 // ---------------------------------------------------------------------
-// foto grande della carta: la tua, altrimenti quella mostrata nello slot
+// foto grande della carta: la tua, altrimenti quella mostrata nello slot (undefined: foto ancora da cercare)
 function bigPhoto(c) {
-  if (c.photo_path) { const u = S.mine.get(c.photo_path); return u ? { src: u } : null; }
-  if (!S.photos) return null;
+  if (c.photo_path) { const u = S.mine.get(c.photo_path); return u ? { src: u } : undefined; }
+  if (!S.photos) return undefined;
   const src = sources(c);
   const k = shownOf(c, src);
   return k ? { src: src[k].big, small: src[k].src, pokeos: Boolean(src[k].pokeos) } : null;
 }
 
-// passi indietro nella cronologia chiesti chiudendo un'anteprima: il popstate che ne arriva non chiude la successiva
-let pvBacks = 0, pvClose = null;
-window.addEventListener('popstate', () => { if (pvBacks > 0) { pvBacks--; return; } pvClose?.(); });
 function openPreview(id) {
-  clearMsg();
-  let cur = id;
-  const stage = h('div', { class: 'ms-pv-stage' });
-  const caption = h('p', { class: 'ms-pv-cap' });
-  const prev = h('button', { type: 'button', class: 'ms-pv-nav prev', 'aria-label': 'Carta precedente', title: 'Precedente (←)', onclick: () => go(-1) }, '‹');
-  const next = h('button', { type: 'button', class: 'ms-pv-nav next', 'aria-label': 'Carta successiva', title: 'Successiva (→)', onclick: () => go(1) }, '›');
-  const edit = h('button', { type: 'button', class: 'ms-pv-btn', 'aria-label': 'Modifica la carta', title: 'Modifica', onclick: () => {
-    const c = S.cards.find((x) => x.id === cur);
-    if (!c) return;
-    dlg.close();
-    // chiusa la finestra della carta si torna all'anteprima, se la carta è ancora tra le visibili
-    openCard(c, () => { if (visibleCards().some((x) => x.id === cur)) openPreview(cur); });
-  } }, '✎');
-  const close = h('button', { type: 'button', class: 'ms-pv-btn', 'aria-label': 'Chiudi l\'anteprima', title: 'Chiudi (Esc)', onclick: () => dlg.close() }, '✕');
-
-  function draw() {
-    const all = visibleCards();
-    const i = all.findIndex((x) => x.id === cur);
-    if (i < 0) { dlg.close(); return; }
-    const c = all[i];
-    const p = bigPhoto(c);
-    if (p) {
-      const img = h('img', { src: p.src, alt: `${c.card_number} ${c.card_name}`, decoding: 'async' });
-      img.addEventListener('error', () => {
-        if (p.pokeos) { pokeosGone(p.src, c.card_number); draw(); }   // pokeos non ha la carta: la foto dopo
-        else if (p.small && img.src !== p.small) img.src = p.small;    // grande non disponibile: la piccola
-      });
-      stage.replaceChildren(img);
-    } else {
-      stage.replaceChildren(h('div', { class: 'ms-pv-none' }, h('strong', null, c.card_number), h('span', null, c.card_name),
-        h('span', { class: 'muted' }, S.photos || c.photo_path ? 'Foto non trovata' : 'Cerco la foto…')));
-    }
-    caption.textContent = `${i + 1} / ${all.length} · ${c.card_number} ${c.card_name} · ${c.variant_label}`;
-    prev.disabled = i === 0;
-    next.disabled = i === all.length - 1;
-    // la precedente e la successiva si caricano in anticipo
-    for (const n of [all[i - 1], all[i + 1]]) { const q = n && bigPhoto(n); if (q) new Image().src = q.src; }
-  }
-  function go(d) {
-    const all = visibleCards();
-    const n = all[all.findIndex((x) => x.id === cur) + d];
-    if (!n) return;
-    cur = n.id;
-    draw();
-  }
-
-  const dlg = h('dialog', { class: 'ms-preview-dlg', 'aria-label': 'Anteprima della carta' },
-    h('div', { class: 'ms-pv-top' }, edit, close),
-    h('div', { class: 'ms-pv-body' }, prev, stage, next),
-    caption);
-  dlg.addEventListener('keydown', (ev) => {
-    if (ev.key === 'ArrowLeft') { ev.preventDefault(); go(-1); }
-    else if (ev.key === 'ArrowRight') { ev.preventDefault(); go(1); }
+  const card = (x) => S.cards.find((c) => String(c.id) === x);
+  PV.openPreview({
+    start: id,
+    ids: () => visibleCards().map((c) => c.id),
+    show: (x, redraw) => {
+      const c = card(x);
+      const p = bigPhoto(c);
+      return PV.bigImage(p, `${c.card_number} ${c.card_name}`, [h('strong', null, c.card_number), h('span', null, c.card_name)],
+        () => { if (p?.pokeos) { pokeosGone(p.src, c.card_number); redraw(); } });   // pokeos non ha la carta: la foto dopo
+    },
+    caption: (x) => { const c = card(x); return `${c.card_number} ${c.card_name} · ${c.variant_label}`; },
+    preload: (x) => bigPhoto(card(x))?.src ?? null,
+    actions: [{ text: '✎', label: 'Modifica la carta', round: true, run: (x, reopen) => { const c = card(x); if (c) openCard(c, reopen); } }],
   });
-  // un tocco fuori dalla foto e dai pulsanti chiude
-  dlg.addEventListener('click', (ev) => { if (!ev.target.closest('img, button, .ms-pv-none')) dlg.close(); });
-  // col dito: scorrimento orizzontale di almeno 50 px
-  let touch = null;
-  stage.addEventListener('touchstart', (ev) => { const t = ev.touches[0]; touch = { x: t.clientX, y: t.clientY }; }, { passive: true });
-  stage.addEventListener('touchend', (ev) => {
-    if (!touch) return;
-    const t = ev.changedTouches[0], dx = t.clientX - touch.x, dy = t.clientY - touch.y;
-    touch = null;
-    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) go(dx < 0 ? 1 : -1);
-  });
-  // il pulsante «indietro» del telefono chiude l'anteprima invece di lasciare la pagina
-  history.pushState({ msPreview: true }, '');
-  pvClose = () => dlg.close();
-  dlg.addEventListener('close', () => {
-    pvClose = null;
-    if (history.state?.msPreview) { pvBacks++; history.back(); }
-    dlg.remove();
-  });
-  document.body.append(dlg);
-  dlg.showModal();
-  draw();
-  next.focus();
-  if (next.disabled) close.focus();
 }
 
 // ---------------------------------------------------------------------

@@ -44,7 +44,7 @@
   /* slab delle carte gradate: case trasparente ed etichette per casa di gradazione (tentativo, da rivedere con Mattia) */
   --slab-glass: rgb(255 255 255 / .07); --slab-glass-2: rgb(255 255 255 / .02); --slab-edge: rgb(255 255 255 / .30);
   --slab-shine: rgb(255 255 255 / .12); --slab-well: rgb(0 0 0 / .28);
-  --pv-backdrop: rgb(0 0 0 / .88);   /* fondo dell'anteprima delle carte del masterset */
+  --pv-backdrop: rgb(0 0 0 / .88);   /* fondo dell'anteprima delle carte di TCG */
   --slab-rim: rgb(255 255 255 / .09); --slab-rim-line: rgb(255 255 255 / .24); --slab-bevel-dark: rgb(0 0 0 / .45); --slab-outline: rgb(0 0 0 / .6);
   /* etichette degli slab, una per casa di gradazione (dagli esempi di Mattia) */
   --label-font: Arial, Helvetica, sans-serif;
@@ -1126,8 +1126,6 @@ li.tcg-slot.status-delivering .slab-grip { color: var(--tcg-deliv-muted); }
 .label-upload-actions { display: flex; flex-direction: column; align-items: flex-start; gap: .4rem; }
 .label-upload-actions label.check { margin: 0; }
 .label-upload .hint:empty { display: none; }
-.label-view-img { display: grid; place-items: center; }
-.label-view-img img { display: block; max-width: 100%; max-height: 75vh; height: auto; border-radius: 10px; }
 .tcg-slot-foot .sealed-grip { margin-left: auto; display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 5px; color: var(--muted);
                               cursor: grab; touch-action: none; user-select: none; }
 .tcg-slot-foot .sealed-grip:hover { color: var(--ink); background: var(--surface-muted); }
@@ -1320,34 +1318,42 @@ li.sealed-slot.status-delivering .sealed-qty { border-color: var(--tcg-deliv-mut
   .sealed-preview { max-width: 14rem; margin: 0 auto; width: 100%; }
 }
 
-/* TCG masterset: anteprima della carta (deciso con Mattia): foto grande, ✎ e ✕ piccoli, frecce ai lati (sotto sul telefono) */
-dialog.ms-preview-dlg { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; background: transparent;
+/* TCG: anteprima delle carte (deciso con Mattia; js/tcg-preview.js): carta o slab in grande, pulsanti piccoli in alto a
+   destra, frecce ai lati (sotto sul telefono) */
+dialog.pv-dlg { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; background: transparent;
   color: var(--ink); padding: max(.75rem, env(safe-area-inset-top)) .75rem max(.75rem, env(safe-area-inset-bottom));
   display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
-dialog.ms-preview-dlg:not([open]) { display: none; }
-dialog.ms-preview-dlg::backdrop { background: var(--pv-backdrop); }
-.ms-pv-top { display: flex; justify-content: flex-end; gap: .4rem; }
-button.ms-pv-btn, button.ms-pv-nav { display: grid; place-items: center; padding: 0; border-radius: 50%; border: 1px solid var(--line);
-  background: var(--card); color: var(--ink); font-weight: 400; }
-button.ms-pv-btn { width: 2.1rem; height: 2.1rem; min-height: 0; font-size: .95rem; }
-button.ms-pv-nav { flex: none; width: 3rem; height: 3rem; min-height: 0; font-size: 2rem; line-height: 1; padding-bottom: .2rem; }
-button.ms-pv-nav:disabled { opacity: .25; cursor: default; }
-.ms-pv-btn:focus-visible, .ms-pv-nav:focus-visible { outline: 3px solid var(--focus); }
-.ms-pv-body { display: flex; align-items: center; justify-content: center; gap: 1rem; min-height: 0; }
-.ms-pv-stage { display: grid; place-items: center; min-width: 0; touch-action: pan-y; }
-.ms-pv-stage img { display: block; width: auto; height: auto; max-width: min(calc(100vw - 9rem), 40rem); max-height: calc(100dvh - 7rem);
+dialog.pv-dlg:not([open]) { display: none; }
+dialog.pv-dlg::backdrop { background: var(--pv-backdrop); }
+.pv-top { display: flex; justify-content: flex-end; align-items: center; gap: .4rem; }
+button.pv-btn, button.pv-nav { display: grid; place-items: center; padding: 0 .8rem; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--card); color: var(--ink); font-weight: 500; }
+button.pv-btn { height: 2.1rem; min-height: 0; font-size: .85rem; }
+button.pv-btn.round { width: 2.1rem; padding: 0; font-size: .95rem; font-weight: 400; }
+button.pv-nav { flex: none; width: 3rem; height: 3rem; min-height: 0; padding: 0 0 .2rem; font-size: 2rem; font-weight: 400; line-height: 1; }
+button.pv-nav:disabled { opacity: .25; cursor: default; }
+.pv-btn:focus-visible, .pv-nav:focus-visible { outline: 3px solid var(--focus); }
+.pv-body { display: flex; align-items: center; justify-content: center; gap: 1rem; min-height: 0; }
+.pv-stage { display: grid; place-items: center; min-width: 0; touch-action: pan-y; }
+img.pv-card { display: block; width: auto; height: auto; max-width: min(calc(100vw - 9rem), 40rem); max-height: calc(100dvh - 7rem);
   border-radius: 4.5% / 3.2%; }
-.ms-pv-none { width: min(20rem, 70vw); aspect-ratio: 63 / 88; display: grid; place-content: center; gap: .35rem; text-align: center;
+.pv-none { width: min(20rem, 70vw); aspect-ratio: 63 / 88; display: grid; place-content: center; gap: .35rem; text-align: center;
   border: 1px dashed var(--line); border-radius: 12px; background: var(--card); }
-.ms-pv-cap { margin: .5rem 0 0; max-width: none; text-align: center; font-size: .8rem; color: var(--muted); }
+/* gradate: lo slab intero, largo quanto permette l'altezza (slab circa 0,62 di larghezza per 1 di altezza) */
+.pv-stage.pv-slab .slab-case { width: min(calc(100vw - 9rem), calc((100dvh - 7rem) * .62), 30rem); }
+.pv-stage.pv-slab .slab-window img.pv-card, .pv-stage.pv-slab .slab-window .pv-none { width: 100%; max-width: none; max-height: none; }
+.pv-stage.pv-slab .slab-window .pv-none { aspect-ratio: 63 / 88; }
+.pv-stage.pv-slab .label-photo { cursor: default; }
+.pv-cap { margin: .5rem 0 0; max-width: none; text-align: center; font-size: .8rem; color: var(--muted); }
 @media (max-width: 40rem) {
-  .ms-pv-body { display: grid; grid-template-columns: 1fr 1fr; grid-template-areas: "s s" "p n"; gap: .75rem 1rem; align-content: center; }
-  .ms-pv-stage { grid-area: s; }
-  .ms-pv-nav.prev { grid-area: p; justify-self: start; }
-  .ms-pv-nav.next { grid-area: n; justify-self: end; }
-  .ms-pv-stage img { max-width: calc(100vw - 1.5rem); max-height: calc(100dvh - 10.5rem); }
+  .pv-body { display: grid; grid-template-columns: 1fr 1fr; grid-template-areas: "s s" "p n"; gap: .75rem 1rem; align-content: center; }
+  .pv-stage { grid-area: s; }
+  .pv-nav.prev { grid-area: p; justify-self: start; }
+  .pv-nav.next { grid-area: n; justify-self: end; }
+  img.pv-card { max-width: calc(100vw - 1.5rem); max-height: calc(100dvh - 10.5rem); }
+  .pv-stage.pv-slab .slab-case { width: min(calc(100vw - 1.5rem), calc((100dvh - 10.5rem) * .62)); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .ms-pv-stage img { animation: ms-pv-in .12s ease-out; }
-  @keyframes ms-pv-in { from { opacity: .4; } to { opacity: 1; } }
+  img.pv-card { animation: pv-in .12s ease-out; }
+  @keyframes pv-in { from { opacity: .4; } to { opacity: 1; } }
 }

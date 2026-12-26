@@ -14,6 +14,7 @@ import * as P from '../photo-store.js';
 import * as PS from '../tcg-photo-save.js';
 import * as PK from '../tcg-pokeos.js';
 import { pokeosImage } from '../tcg-master-model.js';
+import * as PV from '../tcg-preview.js';
 
 export const TCG_TABS = {
   raw: 'Carte singole Raw',
@@ -215,7 +216,7 @@ function slot(c) {
   const sel = h('select', { class: 'tcg-slot-status', 'aria-label': 'Stato di ' + c.card_name, title: 'Stato' },
     M.STATUSES.map((s) => h('option', { value: s.code, selected: s.code === status }, s.label)));
   sel.addEventListener('change', () => setStatus(c, sel.value));
-  return h('li', { class: 'tcg-slot status-' + status, title: status === 'owned' ? null : M.statusLabel(status) },
+  return h('li', { class: 'tcg-slot status-' + status, 'data-id': c.id, title: status === 'owned' ? null : M.statusLabel(status) },
     thumb(c, true),
     h('div', { class: 'tcg-slot-info' },
       h('button', { type: 'button', class: 'tcg-slot-name', title: 'Modifica', onclick: () => openCard(c) }, c.card_name),
@@ -302,15 +303,8 @@ function slab(c) {
   const sel = h('select', { class: 'tcg-slot-status', 'aria-label': 'Stato di ' + c.card_name, title: 'Stato' },
     M.STATUSES.map((s) => h('option', { value: s.code, selected: s.code === status }, s.label)));
   sel.addEventListener('change', () => setStatus(c, sel.value));
-  // foto dell'etichetta caricata (deciso con Mattia): prende il posto dell'etichetta disegnata; la carta resta sotto
-  const labelUrl = c.label_path ? R.mine.get(c.label_path) : null;
   return h('li', { class: 'tcg-slot tcg-slab-slot status-' + status, 'data-id': c.id, title: status === 'owned' ? null : M.statusLabel(status) },
-    h('div', { class: 'slab-case' },
-      c.label_path
-        ? h('button', { type: 'button', class: 'label-photo' + (labelUrl ? '' : ' loading'), 'aria-label': 'Etichetta di ' + c.card_name, onclick: () => openLabel(c) },
-            labelUrl ? h('img', { src: labelUrl, alt: '', loading: 'lazy', decoding: 'async' }) : '')
-        : slabLabel(c),
-      h('div', { class: 'slab-window' }, thumb(c, true))),
+    slabCase(c, thumb(c, true), true),
     h('div', { class: 'tcg-slot-foot slab-foot' },
       h('span', { class: 'set-grip slab-grip', tabindex: '0', role: 'button', title: 'Trascina per spostare (o usa le frecce)',
                   'aria-label': `Sposta ${c.card_name} (frecce)` }, '⠿'),
@@ -321,19 +315,18 @@ function slab(c) {
 }
 
 
-// Foto dell'etichetta in grande, con la modifica della carta
-function openLabel(c) {
-  clearMsg();
-  const url = R.mine.get(c.label_path);
-  const dlg = h('dialog', { class: 'sheet wide label-view' },
-    h('div', { class: 'label-view-img' }, url ? h('a', { href: url, target: '_blank', rel: 'noopener', title: 'Apri la foto' }, h('img', { src: url, alt: `Etichetta di ${c.card_name}` })) : h('p', { class: 'muted' }, 'Carico la foto…')),
-    h('div', { class: 'actions' },
-      h('button', { type: 'button', class: 'quiet', onclick: () => { dlg.close(); openCard(c); } }, 'Modifica carta'),
-      h('button', { type: 'button', onclick: () => dlg.close() }, 'Chiudi')));
-  dlg.addEventListener('close', () => dlg.remove());
-  document.body.append(dlg);
-  dlg.showModal();
+// Case dello slab: etichetta (la foto caricata, se c'è, o quella disegnata) e la carta nella finestra. Nell'elenco
+// l'etichetta caricata apre l'anteprima; nell'anteprima (grid = false) è solo una foto.
+function slabCase(c, inner, grid) {
+  // foto dell'etichetta caricata (deciso con Mattia): prende il posto dell'etichetta disegnata; la carta resta sotto
+  const labelUrl = c.label_path ? R.mine.get(c.label_path) : null;
+  const labelImg = labelUrl ? h('img', { src: labelUrl, alt: grid ? '' : `Etichetta di ${c.card_name}`, loading: grid ? 'lazy' : null, decoding: 'async' }) : '';
+  const label = !c.label_path ? slabLabel(c)
+    : grid ? h('button', { type: 'button', class: 'label-photo' + (labelUrl ? '' : ' loading'), 'aria-label': 'Etichetta di ' + c.card_name, onclick: () => openPreview(c.id) }, labelImg)
+    : h('div', { class: 'label-photo' + (labelUrl ? '' : ' loading') }, labelImg);
+  return h('div', { class: 'slab-case' + (grid ? '' : ' pv-card') }, label, h('div', { class: 'slab-window' }, inner));
 }
+
 
 // Etichetta dello slab (deciso con Mattia, dagli esempi di PSA, GRAAD, AiGrading e Beckett; Collect Aura a
 // tentativo): stessi pezzi per tutte le case, disposti dal CSS della casa (label-<casa>). Loghi in icons/graders.
@@ -723,7 +716,9 @@ async function allCards(lang, setId) {
 // lingua) e condizioni; a destra l'anteprima della foto che si vedrà. Se non è quella giusta, «Non è lei?»
 // apre sotto foto da mostrare, altra versione, indirizzo della foto e nomi. «Salva e aggiungi un'altra» tiene
 // espansione, lingua e condizioni.
-function openCard(card) {
+// onClose: chiamata quando la finestra si chiude, salvo con «Elimina» (dall'anteprima si torna all'anteprima)
+function openCard(card, onClose = null) {
+  let removing = false;
   clearMsg();
   const field = (id, label, input, hint) => h('div', { class: 'field' }, h('label', { for: id }, label), input, hint ?? '');
   let last = null;
@@ -1264,10 +1259,10 @@ function openCard(card) {
       h('button', { type: 'submit' }, 'Salva'),
       !card && h('button', { type: 'button', class: 'quiet', onclick: () => save(true) }, 'Salva e aggiungi un\'altra'),
       h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Annulla'),
-      card && h('button', { type: 'button', class: 'danger quiet push', onclick: async () => { dlg.close(); await removeCard(card); } }, 'Elimina')));
+      card && h('button', { type: 'button', class: 'danger quiet push', onclick: async () => { removing = true; dlg.close(); await removeCard(card); } }, 'Elimina')));
   form.addEventListener('submit', (ev) => { ev.preventDefault(); save(false); });
   const dlg = h('dialog', { class: 'sheet wide' }, form);
-  dlg.addEventListener('close', () => dlg.remove());
+  dlg.addEventListener('close', () => { dlg.remove(); if (!removing) onClose?.(); });
   document.body.append(dlg);
   dlg.showModal();
   refreshPreview();
@@ -1442,8 +1437,45 @@ async function loadMine(paths = R.cards.flatMap((c) => [c.photo_path, c.label_pa
 const mineUrl = (c) => (c.photo_path ? R.mine.get(c.photo_path) ?? null : null);
 
 // Miniatura accanto al nome: si aggiorna da sola quando le foto arrivano
+// Anteprima (deciso con Mattia, js/tcg-preview.js): toccando la foto si apre la carta in grande (le gradate con lo slab
+// intero), con «Foto» (la foto grande con la scelta della foto e «La tua foto»), ✎ (la modifica) e ✕; dopo «Foto» e ✎
+// si torna all'anteprima. Si scorre tra le carte visibili nell'ordine della griglia (gruppi chiusi esclusi).
+// foto grande: la tua, altrimenti quella mostrata nello slot (undefined: ancora da cercare)
+function bigPhoto(c) {
+  if (c.photo_path) { const u = mineUrl(c); return u ? { src: u } : undefined; }
+  const p = R.photos.get(c.id);
+  if (!p || p.loading) return undefined;
+  const s = M.shownSource(p.avail, c.photo_choice);
+  return s ? { src: p[s].big ?? p[s].src, small: p[s].src } : null;
+}
+function openPreview(id) {
+  const card = (x) => R.cards.find((c) => String(c.id) === x);
+  PV.openPreview({
+    start: id,
+    ids: () => [...(R.list?.querySelectorAll('li[data-id]') ?? [])].map((li) => li.dataset.id),
+    show: (x, redraw) => {
+      const c = card(x);
+      const p = bigPhoto(c);
+      if (p === undefined && !c.photo_path) R.waits.get(c.id)?.then?.(redraw);   // foto ancora da cercare
+      const img = PV.bigImage(p, `${c.card_name}, ${c.set_name} ${M.formatNumber(c)}`,
+        [h('strong', null, c.card_name), h('span', null, `${c.set_name} · ${M.formatNumber(c)}`)]);
+      return graded() ? slabCase(c, img, false) : img;
+    },
+    caption: (x) => {
+      const c = card(x);
+      return [c.card_name, `${c.set_name} ${M.formatNumber(c)}`, M.languageLabel(c.language),
+        graded() ? `${c.grader} ${M.formatGrade(c.grade)}` : c.condition].filter(Boolean).join(' · ');
+    },
+    preload: (x) => bigPhoto(card(x))?.src ?? null,
+    actions: [
+      { text: 'Foto', label: 'Foto della carta', run: (x, reopen) => { const c = card(x); if (c) openPhoto(c.id, reopen); } },
+      { text: '✎', label: 'Modifica la carta', round: true, run: (x, reopen) => { const c = card(x); if (c) openCard(c, reopen); } }],
+    kind: graded() ? 'pv-slab' : '',
+  });
+}
+
 function thumb(c, big = false) {
-  const b = h('button', { type: 'button', class: 'tcg-thumb', 'data-big': big ? '1' : null, 'aria-label': 'Foto di ' + c.card_name, onclick: () => openPhoto(c.id) });
+  const b = h('button', { type: 'button', class: 'tcg-thumb', 'data-big': big ? '1' : null, 'aria-label': 'Foto di ' + c.card_name, onclick: () => openPreview(c.id) });
   R.thumbs.set(c.id, b);
   paintThumb(c.id);
   return b;
@@ -1608,11 +1640,12 @@ async function savePhoto(c, patch) {
 }
 
 // Foto grande con i dati della carta e la scelta della foto da mostrare
-async function openPhoto(id) {
+// onClose: chiamata quando la finestra si chiude (dall'anteprima si torna all'anteprima)
+async function openPhoto(id, onClose = null) {
   clearMsg();
   const box = h('div', { class: 'tcg-photo' });
   const dlg = h('dialog', { class: 'sheet wide' }, box);
-  dlg.addEventListener('close', () => dlg.remove());
+  dlg.addEventListener('close', () => { dlg.remove(); onClose?.(); });
   document.body.append(dlg);
   dlg.showModal();
   box.replaceChildren(h('p', { class: 'muted' }, 'Cerco le foto…'));
