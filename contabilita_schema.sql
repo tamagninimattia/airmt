@@ -1190,3 +1190,32 @@ drop policy if exists "tcg photos own" on storage.objects;
 create policy "tcg photos own" on storage.objects for all to authenticated
   using (bucket_id = 'tcg-photos' and (storage.foldername(name))[1] = (select auth.uid())::text)
   with check (bucket_id = 'tcg-photos' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+-- TCG, foto «mie» delle carte (deciso con Mattia, dicembre 2026): la foto trovata (TCGdex, pokeos, indirizzo) o un
+-- file si carica nello spazio foto e resta per sempre; photo_path = percorso nel bucket tcg-photos, vuoto = foto
+-- dalle fonti automatiche. Pokeos anche per Raw e gradate: una pagina per espansione e lingua, condivisa con i masterset.
+alter table public.tcg_raw add column if not exists photo_path text;
+alter table public.tcg_graded add column if not exists photo_path text;
+alter table public.tcg_master_cards add column if not exists photo_path text;
+alter table public.tcg_raw drop constraint if exists tcg_raw_photo_choice_check;
+alter table public.tcg_raw add constraint tcg_raw_photo_choice_check check (photo_choice in ('own', 'pokeos', 'alt', 'url'));
+alter table public.tcg_graded drop constraint if exists tcg_graded_photo_choice_check;
+alter table public.tcg_graded add constraint tcg_graded_photo_choice_check check (photo_choice in ('own', 'pokeos', 'alt', 'url'));
+
+create table if not exists public.tcg_pokeos_sets (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  tcgdex_set text not null,
+  language text not null,
+  pokeos_set text not null,
+  unique (user_id, tcgdex_set, language));
+alter table public.tcg_pokeos_sets enable row level security;
+drop policy if exists "own rows" on public.tcg_pokeos_sets;
+create policy "own rows" on public.tcg_pokeos_sets for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+grant select, insert, update, delete on public.tcg_pokeos_sets to authenticated;
+-- le pagine già indicate nei masterset passano alla tabella condivisa
+insert into public.tcg_pokeos_sets (user_id, tcgdex_set, language, pokeos_set)
+select user_id, tcgdex_set, language, pokeos_set from public.tcg_mastersets
+where pokeos_set is not null and tcgdex_set is not null
+on conflict (user_id, tcgdex_set, language) do nothing;

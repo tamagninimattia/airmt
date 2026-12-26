@@ -1,6 +1,6 @@
 // TCG (deciso con Mattia): la collezione di carte collezionabili, sezione dell'app accanto ad AirTM ed Eureka.
 // Una scheda per categoria (#/tcg/<scheda>). Carte singole Raw e gradate: elenco a raccoglitore con ricerca, finestra per
-// aggiungere, modificare ed eliminare (tabelle tcg_raw e tcg_graded) e foto da TCGdex. Sealed e Mastersets sono ancora vuote.
+// aggiungere, modificare ed eliminare (tabelle tcg_raw e tcg_graded), foto da TCGdex, pokeos e indirizzo, e foto «mie» nello spazio foto.
 import { sb, rows, rowsAll } from '../db.js';
 import { h, say, clearMsg, confirmBox, groupDialog } from '../ui.js';
 import { FAVORITE_COLORS } from '../journal-model.js';
@@ -10,6 +10,10 @@ import { JP_SETS } from '../tcg-jp-sets.js';
 import { JP_SPECIES } from '../tcg-jp-names.js';
 import * as MS from './tcg-master.js';
 import * as SL from './tcg-sealed.js';
+import * as P from '../photo-store.js';
+import * as PS from '../tcg-photo-save.js';
+import * as PK from '../tcg-pokeos.js';
+import { pokeosImage } from '../tcg-master-model.js';
 
 export const TCG_TABS = {
   raw: 'Carte singole Raw',
@@ -62,8 +66,9 @@ async function renderCards(root, kind) {
   if (kind === 'gradate') try { collections = await rows(sb.from('tcg_collections').select('*')); colsReady = true; } catch { collections = []; }
   // photos: id della carta -> foto trovate (lingua della carta, altra versione, indirizzo); waits: ricerche in
   // corso; news: id -> foto comparse dall'ultima volta
-  R = { root, kind, table: TABLES[kind], cards, order, collections, colsReady, query: '', photos: new Map(), waits: new Map(), thumbs: new Map(), news: new Map(), newsBox: null };
+  R = { root, kind, table: TABLES[kind], cards, order, collections, colsReady, query: '', photos: new Map(), waits: new Map(), thumbs: new Map(), news: new Map(), newsBox: null, mine: new Map() };
   drawRaw();
+  loadMine();
 }
 
 function drawRaw() {
@@ -88,6 +93,7 @@ function drawRaw() {
         // ricerca e «Aggiungi carta» fissi in alto mentre si scorre l'elenco (deciso con Mattia)
         h('div', { class: 'tcg-tools' }, R.cards.length ? search : '', R.cards.length ? statusSwitches(list) : '',
           graded() && R.colsReady ? h('button', { type: 'button', class: 'quiet', onclick: addCollection }, '+ Collezione') : '',
+          R.cards.length ? h('button', { type: 'button', class: 'quiet', onclick: saveAll, title: 'Carica nello spazio foto le foto delle carte visibili che non sono ancora tue' }, 'Salva le foto') : '',
           h('button', { type: 'button', onclick: () => openCard(null) }, 'Aggiungi carta')),
         list),
       R.cards.length && !graded() ? setsPanel(list) : '')));
@@ -958,6 +964,7 @@ function openCard(card) {
   const sourceText = (s, x) => {
     if (s === 'own') return `Foto in ${M.languageLabel(language.value).toLowerCase()}${x.ptcg ? ' (pokemontcg.io)' : ''}`;
     if (s === 'alt') return `Foto ${(DEX_LABEL[x.lang] ?? x.lang).toLowerCase()}${x.same ? ' della stessa carta' : `: ${x.setName} n. ${x.number}`}${x.ptcg ? ' (pokemontcg.io)' : ''}`;
+    if (s === 'pokeos') return 'Foto da pokeos';
     return 'Foto dal tuo indirizzo';
   };
   async function refreshPreview() {
@@ -986,7 +993,7 @@ function openCard(card) {
   }
   function drawChoices() {
     const p = photos;
-    const titles = { own: 'Lingua della carta', alt: 'Altra versione', url: 'Indirizzo' };
+    const titles = { own: 'Lingua della carta', pokeos: 'pokeos', alt: 'Altra versione', url: 'Indirizzo' };
     const sub = (s) => {
       if (!p) return 'scegli prima la carta';
       const x = p[s];
@@ -994,6 +1001,7 @@ function openCard(card) {
       if (x?.error) return 'TCGdex non risponde';
       if (s === 'own') return x?.missing === 'foto' ? 'TCGdex ha la carta ma non la foto' : 'TCGdex non ha la carta in questa lingua';
       if (s === 'alt') return x?.missing === 'none' ? 'indica l\'altra versione qui sotto' : 'nessuna foto';
+      if (s === 'pokeos') return x?.missing === 'none' ? 'nessuna pagina di pokeos per questa espansione (si indica dalla foto grande)' : 'pokeos non ha la foto';
       return photoUrl ? 'l\'immagine non si carica da questo indirizzo' : 'scrivi l\'indirizzo qui sotto';
     };
     const radio = (value, title, text, enabled, mini) => {
@@ -1005,7 +1013,7 @@ function openCard(card) {
     };
     choicesBox.replaceChildren(h('fieldset', { class: 'tcg-choices' },
       h('legend', null, 'Foto da mostrare'),
-      radio('', 'Automatica', 'la prima disponibile: lingua della carta, altra versione, indirizzo', true, null),
+      radio('', 'Automatica', 'la prima disponibile: lingua della carta, pokeos, altra versione, indirizzo', true, null),
       ...M.PHOTO_SOURCES.map((s) => radio(s, titles[s], sub(s), Boolean(p?.avail[s]), p?.[s]?.src ?? null))));
   }
   // indirizzo della foto scritto a mano: si prova prima di usarlo
@@ -1223,6 +1231,7 @@ async function removeCard(card) {
     say('Carta non eliminata: ' + e.message + '.', true);
     return;
   }
+  P.removePhotos([card.photo_path]);
   R.cards = R.cards.filter((c) => c.id !== card.id);
   R.news.delete(card.id);
   drawRaw();
@@ -1303,13 +1312,40 @@ async function trySource(attempts) {
   return error && missing === 'numero' ? { error: true } : { missing };
 }
 
-// Le tre foto di una carta e quali ci sono
+// Foto da pokeos (deciso con Mattia): dalla pagina indicata per l'espansione e la lingua della carta
+async function pokeosPhoto(c) {
+  try {
+    const path = await PK.pokeosOf(c.tcgdex_set, c.language);
+    if (!path || !c.card_number) return { missing: 'none' };
+    const u = pokeosImage(path, c.card_number);
+    return (await probe(u)) ? { src: u, big: u } : { missing: 'foto' };
+  } catch { return { missing: 'none' }; }   // un problema di pokeos non toglie le altre foto
+}
+
+// Le foto di una carta e quali ci sono
 async function resolvePhotos(c) {
   const plan = M.photoPlan(c);
-  const [own, alt, url] = await Promise.all([trySource(plan.own), trySource(plan.alt),
+  const [own, pokeos, alt, url] = await Promise.all([trySource(plan.own), pokeosPhoto(c), trySource(plan.alt),
     c.photo_url ? urlPhoto(c.photo_url) : { missing: 'none' }]);
-  return { own, alt, url, avail: { own: Boolean(own.src), alt: Boolean(alt.src), url: Boolean(url.src) }, error: Boolean(own.error || alt.error) };
+  return { own, pokeos, alt, url, avail: { own: Boolean(own.src), pokeos: Boolean(pokeos.src), alt: Boolean(alt.src), url: Boolean(url.src) },
+           error: Boolean(own.error || alt.error) };
 }
+
+// Foto «mie» (deciso con Mattia): indirizzi firmati delle foto caricate nello spazio foto (photo_path)
+async function loadMine(paths = R.cards.map((c) => c.photo_path)) {
+  const mine = R;
+  const list = paths.filter(Boolean);
+  if (!list.length) return;
+  try {
+    const urls = await P.photoUrls(list);
+    if (R !== mine) return;
+    for (const [k, v] of urls) R.mine.set(k, v);
+    for (const c of R.cards) if (c.photo_path && urls.has(c.photo_path)) paintThumb(c.id);
+  } catch (e) {
+    if (R === mine) say('Foto salvate non caricate: ' + e.message, true);
+  }
+}
+const mineUrl = (c) => (c.photo_path ? R.mine.get(c.photo_path) ?? null : null);
 
 // Miniatura accanto al nome: si aggiorna da sola quando le foto arrivano
 function thumb(c, big = false) {
@@ -1324,6 +1360,14 @@ function paintThumb(id) {
   const p = R.photos.get(id);
   const c = R.cards.find((x) => x.id === id);
   const base = 'tcg-thumb' + (b.dataset.big ? ' big' : '');
+  // foto salvata: vale sempre, senza aspettare le altre fonti
+  if (c?.photo_path) {
+    const u = mineUrl(c);
+    b.className = base + (u ? ' mine' : ' loading');
+    b.title = u ? 'La tua foto' : 'Carico la tua foto…';
+    b.replaceChildren(u ? h('img', { src: u, alt: '', loading: 'lazy', decoding: 'async' }) : '');
+    return;
+  }
   if (!p || p.loading || !c) {
     b.className = base + ' loading';
     b.title = 'Cerco la foto…';
@@ -1376,12 +1420,12 @@ async function loadPhotos() {
     while (queue.length) {
       const c = queue.shift();
       let res;
-      try { res = await resolvePhotos(c); } catch { res = { own: { error: true }, alt: { error: true }, url: { missing: 'none' }, avail: {}, error: true }; }
+      try { res = await resolvePhotos(c); } catch { res = { own: { error: true }, pokeos: { missing: 'none' }, alt: { error: true }, url: { missing: 'none' }, avail: {}, error: true }; }
       R.photos.set(c.id, res);
       if (!res.error) {
         const news = M.newSources(res.avail, c.photo_seen, res.alt.lang);
         if (c.photo_seen == null) queueSeen(c, M.seenAfter(res.avail, null, res.alt.lang));
-        else if (news.length) R.news.set(c.id, news);
+        else if (news.length && !c.photo_path) R.news.set(c.id, news);   // con la foto salvata niente avvisi
       }
       paintThumb(c.id);
       R.waits.get(c.id)?.done?.(res);
@@ -1389,6 +1433,43 @@ async function loadPhotos() {
   };
   await Promise.all(Array.from({ length: 6 }, worker));
   drawNews();
+}
+
+// «Salva le foto» (deciso con Mattia): le carte visibili (ricerca e stati: Owned, Delivering e Wish) senza foto
+// salvata prendono come «mia» la foto che mostrano (o, se non si scarica, la successiva disponibile)
+async function saveAll() {
+  clearMsg();
+  const on = shownStatuses();
+  const names = new Map((R.collections ?? []).map((c) => [c.id, c.name]));
+  const visible = R.cards.filter((c) => on.has(M.statusOf(c)) && M.matchCard({ ...c, collection_name: names.get(c.collection_id) }, R.query));
+  const todo = visible.filter((c) => !c.photo_path);
+  if (!todo.length) return say(visible.length ? 'Le carte visibili hanno già tutte la loro foto salvata.' : 'Nessuna carta visibile.');
+  say('Cerco le foto delle carte…');
+  const found = [];
+  for (const c of todo) {
+    let p = R.photos.get(c.id);
+    if (!p || p.loading) p = await (R.waits.get(c.id) ?? Promise.resolve(null));
+    const urls = p && !p.loading ? M.saveOrder(p.avail, M.shownSource(p.avail, c.photo_choice)).flatMap((s) => [p[s].big, p[s].src]) : [];
+    if (urls.length) found.push({ c, urls });
+  }
+  clearMsg();
+  const none = todo.length - found.length;
+  if (!found.length) return say(`Nessuna delle ${todo.length} carte senza foto salvata ha una foto da salvare: caricale da file dalla foto grande.`, true);
+  const yes = await confirmBox({ title: 'Salva le foto', ok: 'Salva', lines: [
+    `${found.length === 1 ? '1 carta visibile prende come sua la foto che mostra' : found.length + ' carte visibili prendono come loro la foto che mostrano'} (circa ${Math.max(1, Math.round(found.length * 0.12))} MB nello spazio foto).`,
+    none ? `${none === 1 ? '1 carta non ha' : none + ' carte non hanno'} una foto da salvare e restano com'erano.` : '',
+    `Bordo: ${PS.trimOn() ? 'si toglie' : 'resta'} (si cambia con «Togli il bordo» nella foto grande).`].filter(Boolean) });
+  if (!yes) return;
+  const res = await PS.bulkSave(found, async ({ c, urls }) => {
+    const path = await PS.saveFromUrls(urls, R.kind);
+    try { await savePhoto(c, { photo_path: path }); } catch (e) { P.removePhotos([path]); throw e; }
+    R.news.delete(c.id);
+  });
+  await loadMine();
+  drawNews();
+  const err = res.failed[0]?.error?.message;
+  say([`${res.done === 1 ? '1 foto salvata' : res.done + ' foto salvate'}.`, res.stopped ? 'Interrotto: le altre restano da salvare.' : '',
+    res.failed.length ? `${res.failed.length} non riuscite (${err}): riprova o caricale da file.` : ''].filter(Boolean).join(' '), res.failed.length > 0);
 }
 
 // Avviso in cima: carte con una foto comparsa dall'ultima volta
@@ -1438,6 +1519,7 @@ async function openPhoto(id) {
   const isNew = new Set(R.news.get(id) ?? []);
   if (isNew.size) { markSeen(c); drawNews(); }
   const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
+  const busy = h('p', { class: 'hint', role: 'status' });
 
   function draw() {
     const shown = M.shownSource(p.avail, c.photo_choice);
@@ -1452,15 +1534,31 @@ async function openPhoto(id) {
       if (s === 'alt') return { none: 'non indicata: aggiungila modificando la carta',
                                 numero: 'su TCGdex il numero non c\'è in quell\'espansione',
                                 foto: 'TCGdex ha la carta ma non la foto' }[x.missing];
+      if (s === 'pokeos') return !c.tcgdex_set ? 'espansione non scelta dall\'elenco di TCGdex: modifica la carta'
+        : x.missing === 'none' ? 'nessuna pagina di pokeos per questa espansione: indicala con «Pagina pokeos»' : 'pokeos non ha la foto di questa carta';
       return x.missing === 'url' ? 'l\'immagine non si carica da questo indirizzo' : 'nessun indirizzo';
     };
     const detail = (s) => {
       const x = p[s];
       if (s === 'own') return x.src ? `${M.languageLabel(c.language)}${x.ptcg ? ', da pokemontcg.io' : ''}` : why(s);
       if (s === 'alt') return x.src ? `${DEX_LABEL[x.lang] ?? x.lang}, ${x.same ? 'stessa carta' : `${x.setName} n. ${x.number}`}${x.ptcg ? ', da pokemontcg.io' : ''}` : why(s);
+      if (s === 'pokeos') return x.src ? 'dalla pagina dell\'espansione su pokeos.com' : why(s);
       return x.src ? 'dal tuo indirizzo' : why(s);
     };
-    const titles = { own: 'Lingua della carta', alt: 'Altra versione', url: 'Indirizzo' };
+    const titles = { own: 'Lingua della carta', pokeos: 'pokeos', alt: 'Altra versione', url: 'Indirizzo' };
+    // foto salvata (deciso con Mattia): si mostra sempre al posto delle altre
+    const mine = mineUrl(c);
+    const big = mine ? { src: mine, big: mine } : img;
+    const mineBox = h('div', { class: 'tcg-mine' },
+      h('p', null, h('strong', null, 'La tua foto'), h('br'), h('span', { class: 'muted' }, c.photo_path
+        ? 'salvata nello spazio foto: si vede al posto delle altre'
+        : img ? 'salva la foto che vedi, così resta tua anche se la fonte cambia o sparisce' : 'nessuna foto da salvare: caricane una da file')),
+      h('div', { class: 'tcg-mine-actions' },
+        !c.photo_path && img ? h('button', { type: 'button', onclick: () => saveMine(() => PS.saveFromUrls(M.saveOrder(p.avail, shown).flatMap((s) => [p[s].big, p[s].src]), R.kind)) }, 'Salva come mia') : '',
+        h('button', { type: 'button', class: 'quiet', onclick: async () => { const f = await PS.pickFile(); if (f) saveMine(() => PS.saveFromFile(f, R.kind)); } }, c.photo_path ? 'Sostituisci da file' : 'Carica da file'),
+        c.photo_path ? h('button', { type: 'button', class: 'quiet danger', onclick: dropMine }, 'Togli la foto salvata') : '',
+        PS.trimSwitch()),
+      busy);
     const choice = (value, label, sub, enabled, mini) => {
       const radio = h('input', { type: 'radio', name: 'tcg-shown', value, checked: (c.photo_choice ?? '') === value, disabled: !enabled });
       radio.addEventListener('change', () => choose(value || null));
@@ -1483,18 +1581,19 @@ async function openPhoto(id) {
     urlInput.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); useUrl(); } });
     const altLine = c.alt_set ? `${c.alt_set_name ?? c.alt_set} (${c.alt_set}) n. ${c.alt_number}` : null;
     box.replaceChildren(
-      img ? h('a', { class: 'tcg-photo-img', href: img.big, target: '_blank', rel: 'noopener', title: 'Apri la foto' },
-              h('img', { src: img.big, alt: `${c.card_name}, ${c.set_name} ${M.formatNumber(c)}`,
-                         onerror: (ev) => { ev.target.src = img.src; } }))
+      big ? h('a', { class: 'tcg-photo-img', href: big.big, target: '_blank', rel: 'noopener', title: 'Apri la foto' },
+              h('img', { src: big.big, alt: `${c.card_name}, ${c.set_name} ${M.formatNumber(c)}`,
+                         onerror: (ev) => { if (ev.target.src !== big.src) ev.target.src = big.src; } }))
         : h('div', { class: 'tcg-photo-img empty' }, '?'),
       h('div', { class: 'tcg-photo-info' },
         h('h2', null, c.card_name),
         h('p', null, `${c.set_name}${c.set_code ? ' (' + c.set_code + ')' : ''} · ${M.formatNumber(c)}`),
         h('p', null, M.languageLabel(c.language), ' · ', c.grader ? `${c.grader} ${M.formatGrade(c.grade)}` : condBadge(c.condition)),
         altLine ? h('p', { class: 'muted' }, 'Altra versione: ' + altLine) : '',
-        h('fieldset', { class: 'tcg-choices' },
-          h('legend', null, 'Foto da mostrare'),
-          choice('', 'Automatica', 'la prima disponibile: lingua della carta, altra versione, indirizzo', true, null),
+        mineBox,
+        h('fieldset', { class: 'tcg-choices' + (c.photo_path ? ' dim' : '') },
+          h('legend', null, c.photo_path ? 'Foto delle fonti (si vede la tua)' : 'Foto da mostrare'),
+          choice('', 'Automatica', 'la prima disponibile: lingua della carta, pokeos, altra versione, indirizzo', true, null),
           ...M.PHOTO_SOURCES.map((s) => choice(s, titles[s], detail(s), p.avail[s], p[s].src ?? null)),
           h('div', { class: 'tcg-url' }, urlInput,
             h('button', { type: 'button', class: 'quiet', onclick: useUrl }, 'Usa'),
@@ -1502,11 +1601,71 @@ async function openPhoto(id) {
         error,
         h('div', { class: 'actions' },
           h('button', { type: 'button', class: 'quiet', onclick: () => { dlg.close(); openCard(c); } }, 'Modifica carta'),
+          h('button', { type: 'button', class: 'quiet', onclick: setPokeos, title: 'Pagina dell\'espansione su pokeos.com, per questa espansione e lingua' }, 'Pagina pokeos'),
           h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Chiudi')),
         h('p', { class: 'hint' }, 'Foto: ',
-          h('a', { href: 'https://tcgdex.dev', target: '_blank', rel: 'noopener' }, 'TCGdex'), ' e ',
+          h('a', { href: 'https://tcgdex.dev', target: '_blank', rel: 'noopener' }, 'TCGdex'), ', ',
+          h('a', { href: 'https://www.pokeos.com', target: '_blank', rel: 'noopener' }, 'pokeos'), ' e ',
           h('a', { href: 'https://pokemontcg.io', target: '_blank', rel: 'noopener' }, 'pokemontcg.io'),
           shown === 'url' ? ', o il tuo indirizzo' : '')));
+  }
+  // carica la foto nello spazio foto e la collega alla carta (la vecchia si elimina)
+  async function saveMine(getPath) {
+    error.hidden = true;
+    busy.textContent = 'Salvo la foto…';
+    let path;
+    try { path = await getPath(); } catch (e) {
+      busy.textContent = '';
+      error.textContent = 'Foto non salvata: ' + e.message + '.';
+      error.hidden = false;
+      return;
+    }
+    const old = c.photo_path;
+    try { c = await savePhoto(c, { photo_path: path }); } catch (e) {
+      P.removePhotos([path]);
+      busy.textContent = '';
+      error.textContent = 'Foto non salvata: ' + e.message + '.' + SQL_HINT;
+      error.hidden = false;
+      return;
+    }
+    if (old) P.removePhotos([old]);
+    await loadMine([path]);
+    busy.textContent = '';
+    R.news.delete(id);
+    drawNews();
+    paintThumb(id);
+    draw();
+    say('Foto salvata: ora è tua.');
+  }
+  async function dropMine() {
+    const yes = await confirmBox({ title: 'Togli la foto salvata', lines: ['La foto si elimina dallo spazio foto e la carta torna alle foto delle fonti.'], ok: 'Togli', danger: true });
+    if (!yes) return;
+    const old = c.photo_path;
+    try { c = await savePhoto(c, { photo_path: null }); } catch (e) {
+      error.textContent = 'Foto non tolta: ' + e.message + '.' + SQL_HINT;
+      error.hidden = false;
+      return;
+    }
+    P.removePhotos([old]);
+    paintThumb(id);
+    draw();
+  }
+  // pagina di pokeos dell'espansione nella lingua della carta: le foto di quelle carte si cercano di nuovo
+  async function setPokeos() {
+    error.hidden = true;
+    if (!c.tcgdex_set) { error.textContent = 'Prima scegli l\'espansione dall\'elenco di TCGdex modificando la carta.'; error.hidden = false; return; }
+    let res;
+    try { res = await PK.askPokeos(c.tcgdex_set, c.language, `${c.set_name} (${M.languageLabel(c.language).toLowerCase()})`); } catch (e) {
+      error.textContent = 'Pagina di pokeos non salvata: ' + e.message + '.' + (/relation|pokeos_sets/i.test(e.message) ? SQL_HINT : '');
+      error.hidden = false;
+      return;
+    }
+    if (!res) return;
+    for (const x of R.cards) if (x.tcgdex_set === c.tcgdex_set && x.language === c.language) { R.photos.delete(x.id); R.waits.delete(x.id); }
+    loadPhotos();
+    p = (await R.waits.get(id)) ?? p;
+    draw();
+    say(res.value ? 'Pagina di pokeos salvata: vale per tutte le carte di questa espansione in questa lingua.' : 'Pagina di pokeos tolta.');
   }
   async function update(patch, urlRes) {
     error.hidden = true;

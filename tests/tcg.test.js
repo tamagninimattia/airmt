@@ -2,7 +2,7 @@
 import { test, eq, ok } from './runner.js';
 import { parseNumber, formatNumber, isSecret, validateCard, sortCards, matchCard, knownSets,
   dexLang, dexFamily, setKey, localKey, subsetIds, dexImage, setOrder, setOrderChanges, nameKey,
-  setIdOf, isPocket, cardResults, ptcgImage, isPlaceholder, altFamily, photoPlan, shownSource, newSources, seenAfter,
+  setIdOf, isPocket, cardResults, ptcgImage, isPlaceholder, altFamily, photoPlan, shownSource, saveOrder, newSources, seenAfter,
   validUrl, mergeSetLists, matchSet, rankSets, westName, speciesFrom, cardSig, sameCard, pickWestern, looseMatches, jpEnglishName, cardRows, matchCardRow, groupCards, statusOf, parseStatuses, parseGrade, formatGrade, sortGraded, mergeOrder, sortOrderChanges, gradeName, trimBox, sortCollections, groupGraded, collectionNameError } from '../js/tcg-model.js';
 import { JP_SETS } from '../js/tcg-jp-sets.js';
 import { JP_SPECIES } from '../js/tcg-jp-names.js';
@@ -149,6 +149,9 @@ test('TCG foto da mostrare: scelta se c\'è, altrimenti la prima; foto nuove sol
   eq(shownSource({ own: true, alt: true, url: true }, 'url'), 'url');
   eq(shownSource({ own: true, alt: false, url: false }, 'alt'), 'own', 'scelta non disponibile: la prima che c\'è');
   eq(shownSource({ own: false, alt: false, url: false }, null), null);
+  eq(shownSource({ own: false, pokeos: true, alt: true, url: false }, null), 'pokeos', 'pokeos prima dell\'altra versione');
+  eq(saveOrder({ own: true, pokeos: false, alt: true, url: true }, 'url'), ['url', 'own', 'alt'], 'per salvare: la mostrata, poi le altre');
+  eq(saveOrder({ own: false }, null), []);
   eq(newSources({ own: true, alt: true }, null), [], 'prima volta: nessun avviso');
   eq(newSources({ own: true, alt: true }, 'alt'), ['own']);
   eq(newSources({ own: false, alt: true, url: true }, ''), ['alt'], 'l\'indirizzo non è mai nuovo');

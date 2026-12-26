@@ -241,7 +241,11 @@ export const isPlaceholder = (img) => /images\.pokemontcg\.io/.test(img?.src ?? 
 // la prima disponibile), photo_seen quelle già viste, per avvisare quando ne compare una nuova.
 // ---------------------------------------------------------------------
 
-export const PHOTO_SOURCES = ['own', 'alt', 'url'];
+// pokeos (deciso con Mattia): dalla pagina dell'espansione su pokeos indicata per espansione e lingua (tcg_pokeos_sets)
+export const PHOTO_SOURCES = ['own', 'pokeos', 'alt', 'url'];
+
+// Ordine in cui provare le fonti per salvare la foto come «mia»: prima quella mostrata, poi le altre disponibili
+export const saveOrder = (avail, shown) => [shown, ...PHOTO_SOURCES.filter((s) => s !== shown)].filter((s) => s && avail[s]);
 
 // Famiglia dell'altra versione: occidentale ('int') per le carte asiatiche, giapponese per le altre
 export const altFamily = (language) => (isAsian(language) ? 'int' : 'ja');

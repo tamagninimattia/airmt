@@ -1050,6 +1050,13 @@ fieldset.tcg-alt legend { font-weight: 600; padding: 0 .3rem; }
 .tcg-card-none { display: grid; place-items: center; aspect-ratio: 245 / 342; border: 1px dashed var(--line); border-radius: 6px; color: var(--muted); }
 fieldset.tcg-choices { border: 0; padding: 0; margin: .9rem 0 .5rem; display: grid; gap: .35rem; }
 fieldset.tcg-choices legend { font-weight: 600; padding: 0; margin-bottom: .4rem; }
+/* foto «mia» delle carte (deciso con Mattia): riquadro con salva, carica da file, togli e interruttore del bordo */
+.tcg-mine { margin: .9rem 0 .2rem; padding: .6rem .75rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); }
+.tcg-mine > p { margin: 0 0 .5rem; }
+.tcg-mine-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .6rem; }
+.tcg-mine-actions label.check { margin: 0; }
+.tcg-mine .hint:empty { display: none; }
+fieldset.tcg-choices.dim { opacity: .6; }
 label.tcg-choice { display: grid; grid-template-columns: auto 2.4rem 1fr; gap: .6rem; align-items: center; padding: .35rem .5rem;
                    border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; font-weight: 400; margin: 0; }
 label.tcg-choice:has(input:checked) { border-color: var(--accent); }
