@@ -42,10 +42,8 @@
   /* stato delle carte (deciso con Mattia): Delivering = slot giallo pastello con testo scuro */
   --tcg-deliv-bg: #f7e9a8; --tcg-deliv-line: #e3cf72; --tcg-deliv-ink: #2a2410; --tcg-deliv-muted: #5a4e25; --tcg-deliv-accent: #0d6b47;
   /* slab delle carte gradate: case trasparente ed etichette per casa di gradazione (tentativo, da rivedere con Mattia) */
-  --slab-glass: rgb(255 255 255 / .07); --slab-glass-2: rgb(255 255 255 / .02); --slab-edge: rgb(255 255 255 / .30);
-  --slab-shine: rgb(255 255 255 / .12); --slab-well: rgb(0 0 0 / .28);
+  --slab-well: rgb(0 0 0 / .28); --slab-shadow: rgb(0 0 0 / .45);
   --pv-backdrop: rgb(0 0 0 / .88);   /* fondo dell'anteprima delle carte di TCG */
-  --slab-rim: rgb(255 255 255 / .09); --slab-rim-line: rgb(255 255 255 / .24); --slab-bevel-dark: rgb(0 0 0 / .45); --slab-outline: rgb(0 0 0 / .6);
   /* etichette degli slab, una per casa di gradazione (dagli esempi di Mattia) */
   --label-font: Arial, Helvetica, sans-serif;
   --psa-red: #d32a2f; --psa-paper: #fbfbf8; --psa-ink: #161616; --psa-silver-1: #eef0f2; --psa-silver-2: #b9bec4;
@@ -1098,17 +1096,16 @@ details.tcg-more[open] summary { margin-bottom: .3rem; }
 /* TCG: carte gradate come slab (deciso con Mattia, tentativo): case trasparente, etichetta in alto, carta nella finestra */
 .tcg-body.solo { grid-template-columns: minmax(0, 1fr); }
 ul.tcg-slabs { gap: 1rem; }
-.slab-case { container-type: inline-size; position: relative; padding: .8rem; border-radius: 14px; border: 2px solid var(--slab-edge);
-             background: linear-gradient(160deg, var(--slab-glass), var(--slab-glass-2) 45%, var(--slab-glass));
-             /* plastica spessa (deciso con Mattia): bordo luminoso, smusso chiaro in alto a sinistra e scuro in basso a destra,
-                bordo interno della cornice a 7px, contorno scuro e ombra */
-             box-shadow: inset 2px 2px 0 var(--slab-shine), inset -2px -3px 0 var(--slab-bevel-dark),
-                         inset 0 0 0 7px var(--slab-rim), inset 0 0 0 8px var(--slab-rim-line),
-                         0 0 0 1px var(--slab-outline), 0 10px 22px rgb(0 0 0 / .45); }
-.slab-case::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-                    background: linear-gradient(115deg, transparent 30%, var(--slab-shine) 38%, transparent 47%); }
-.slab-window { margin-top: .55rem; padding: .45rem; border-radius: 8px; background: var(--slab-well); border: 1px solid var(--slab-rim-line);
-               box-shadow: inset 0 2px 6px var(--slab-bevel-dark), 0 1px 0 var(--slab-shine); }
+/* cornice dello slab (deciso con Mattia: immagine sua, icons/slab-frame.webp, 1785 × 2976 in origine, aperture trasparenti):
+   la cornice sta sopra, etichetta e carta sotto nelle due aperture, un po' più larghe così i bordi restano sotto la plastica */
+.slab-case { container-type: inline-size; position: relative; isolation: isolate; aspect-ratio: 1785 / 2976; }
+.slab-case::after { content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+                    background: url("../icons/slab-frame.webp?v=1") center / 100% 100% no-repeat; filter: drop-shadow(0 8px 14px var(--slab-shadow)); }
+.slab-case > .slab-label, .slab-case > .label-photo { position: absolute; left: 6.6%; top: 3.5%; width: 86.8%; height: 16%; min-height: 0; margin: 0; border-radius: 0; }
+.slab-window { position: absolute; left: 10%; top: 26.1%; width: 79.5%; height: 66.4%; overflow: hidden; background: var(--slab-well); }
+.slab-window > .tcg-thumb, .slab-window > .pv-card { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; }
+.slab-window img, .slab-window img.pv-card { width: 100%; height: 100%; aspect-ratio: auto; object-fit: cover; border-radius: 0; }
+.slab-window .unsaved-dot, .slab-window .tcg-thumb.news::before { z-index: 3; }
 .slab-foot .slab-grip { display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 5px; color: var(--muted);
                         cursor: grab; touch-action: none; user-select: none; }
 .slab-foot .slab-grip:hover { color: var(--ink); background: var(--surface-muted); }
@@ -1117,8 +1114,8 @@ li.tcg-slab-slot.dragging { outline: 2px solid var(--accent); box-shadow: 0 10px
 li.tcg-slot.status-delivering .slab-grip { color: var(--tcg-deliv-muted); }
 /* foto dell'etichetta caricata (deciso con Mattia): prende il posto dell'etichetta disegnata */
 .label-photo { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; border-radius: 6px; overflow: hidden; }
-.label-photo img { display: block; width: 100%; height: auto; }
-.label-photo.loading { aspect-ratio: 3 / 1; background: var(--surface-2); }
+.label-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.label-photo.loading { background: var(--surface-2); }
 .label-photo:focus-visible { outline: 3px solid var(--focus); }
 .label-upload-row { display: flex; gap: .75rem; align-items: flex-start; }
 .label-upload-preview { flex: 0 0 9rem; min-height: 4rem; display: grid; place-items: center; border: 1px dashed var(--line); border-radius: 8px; font-size: .8rem; text-align: center; padding: .25rem; }
@@ -1343,8 +1340,7 @@ img.pv-card { display: block; width: var(--pv-w); height: auto; aspect-ratio: 63
   border: 1px dashed var(--line); border-radius: 12px; background: var(--card); }
 /* gradate: lo slab intero, largo quanto permette l'altezza (slab circa 0,62 di larghezza per 1 di altezza) */
 .pv-stage.pv-slab .slab-case { width: min(calc(100vw - 9rem), calc((100dvh - 7rem) * .62), 30rem); }
-.pv-stage.pv-slab .slab-window img.pv-card, .pv-stage.pv-slab .slab-window .pv-none { width: 100%; }
-.pv-stage.pv-slab .slab-window .pv-none { aspect-ratio: 63 / 88; }
+.pv-stage.pv-slab .slab-window .pv-none { border: 0; border-radius: 0; }
 .pv-stage.pv-slab .label-photo { cursor: default; }
 .pv-cap { margin: .5rem 0 0; max-width: none; text-align: center; font-size: .8rem; color: var(--muted); }
 @media (max-width: 40rem) {
