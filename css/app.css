@@ -1106,9 +1106,11 @@ ul.tcg-slabs { gap: 1rem; }
 .slab-case > .slab-label { position: absolute; left: 7.6%; top: 4.37%; width: 100cqw; height: 28cqw; min-height: 0; margin: 0;
                           transform: scale(.848); transform-origin: 0 0; }
 .slab-case > .label-photo { position: absolute; left: 6.95%; top: 3.83%; width: 86.1%; height: 15.32%; margin: 0; border-radius: 0; }
-/* la carta sta nell'apertura con un piccolo margine e gli angoli arrotondati di una carta vera (circa 3 mm su 63) */
-.slab-window { position: absolute; left: 10%; top: 26.1%; width: 79.5%; height: 66.4%; overflow: hidden; background: var(--slab-well);
-               box-sizing: border-box; padding: 2.6cqw; }
+/* la carta arriva ai distanziatori interni della cornice (binari ai lati: x 93-802 su 900; barrette sopra e sotto:
+   y 397-1384 su 1501, già nelle proporzioni di una carta) e tiene gli angoli arrotondati di una carta vera (circa 3 mm su 63) */
+.slab-window { position: absolute; left: 10.33%; top: 26.45%; width: 78.78%; height: 65.76%; overflow: hidden; border-radius: 3.6cqw; }
+/* fondo scuro di tutta l'apertura della carta, visibile solo negli angoli */
+.slab-case::before { content: ""; position: absolute; left: 9.5%; top: 25.6%; width: 81%; height: 67.6%; background: var(--slab-well); }
 .slab-window > .tcg-thumb, .slab-window > .pv-card { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 3.6cqw; }
 .slab-window img, .slab-window img.pv-card { width: 100%; height: 100%; aspect-ratio: auto; object-fit: cover; border-radius: 3.6cqw; }
 .slab-window .unsaved-dot, .slab-window .tcg-thumb.news::before { z-index: 3; }
