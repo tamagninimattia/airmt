@@ -81,3 +81,37 @@ test('backup: liquidità di Eureka con gli id conservati, conto di AirTM e dossi
   const order = B.BACKUP_TABLES.map((t) => t.name);
   ok(order.indexOf('cash_accounts') > order.indexOf('dossier') && order.indexOf('cash_movements') > order.indexOf('cash_accounts'));
 });
+
+test('Backup delle foto: percorsi senza doppioni e senza la cartella dell\'utente', () => {
+  const list = B.photoEntries({
+    tcg_raw: [{ id: 1, photo_path: 'u/raw/b.webp' }, { id: 2, photo_path: null }, { id: 3, photo_path: '  ' }],
+    tcg_graded: [{ id: 4, photo_path: 'u/gradate/a.webp', label_path: 'u/label/c.webp' }, { id: 5, photo_path: 'u/raw/b.webp' }],
+    tcg_sealed: [{ id: 6, photo_path: 'u/sealed/d.jpg' }],
+  });
+  eq(list, [{ path: 'u/gradate/a.webp', name: 'gradate/a.webp' }, { path: 'u/label/c.webp', name: 'label/c.webp' },
+            { path: 'u/raw/b.webp', name: 'raw/b.webp' }, { path: 'u/sealed/d.jpg', name: 'sealed/d.jpg' }]);
+  eq(B.photoEntries({}), []);
+  eq(B.photosFileName(new Date('2027-03-04T10:00:00Z')), 'airtm-foto-2027-03-04.zip');
+});
+
+test('File .zip: CRC-32 e struttura con file solo archiviati', async () => {
+  const { crc32, zipStore } = await import('../js/zip.js');
+  const enc = new TextEncoder();
+  eq(crc32(enc.encode('123456789')), 0xCBF43926);   // valore di controllo dello standard
+  eq(crc32(new Uint8Array(0)), 0);
+  const a = enc.encode('ciao');
+  const zip = zipStore([{ name: 'raw/a.txt', data: a }, { name: 'label/è.txt', data: new Uint8Array([1, 2, 3]) }],
+                       new Date(2027, 0, 2, 3, 4, 6));
+  const v = new DataView(zip.buffer);
+  eq(v.getUint32(0, true), 0x04034b50);
+  eq(v.getUint32(14, true), crc32(a));
+  eq(new TextDecoder().decode(zip.slice(30, 39)), 'raw/a.txt');
+  eq(new TextDecoder().decode(zip.slice(39, 43)), 'ciao');
+  const end = zip.length - 22;
+  eq(v.getUint32(end, true), 0x06054b50);
+  eq(v.getUint16(end + 10, true), 2);                 // due file
+  const cenAt = v.getUint32(end + 16, true);
+  eq(v.getUint32(cenAt, true), 0x02014b50);
+  eq(cenAt, 30 + 9 + 4 + 30 + enc.encode('label/è.txt').length + 3);
+  eq(v.getUint16(12 + 0, true), ((2027 - 1980) << 9) | (1 << 5) | 2);   // data in formato MS-DOS
+});

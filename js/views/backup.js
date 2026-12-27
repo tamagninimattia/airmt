@@ -3,6 +3,8 @@
 import { sb, rows, rowsAll } from '../db.js';
 import { h, say, clearMsg, confirmBox } from '../ui.js';
 import * as B from '../backup-model.js';
+import { zipStore } from '../zip.js';
+import { BUCKET } from '../photo-store.js';
 
 // tabelle aggiunte con le migrazioni: se mancano nel database il backup le lascia vuote
 const OPTIONAL = new Set(['favorites', 'imports', 'favorite_groups', 'interest_accounts', 'interest_rates',
@@ -26,6 +28,24 @@ export async function render(root, { session }) {
       say('Backup non riuscito: ' + e.message + '.', true);
     } finally {
       exportBtn.disabled = false;
+    }
+  });
+
+  const photosBtn = h('button', { type: 'button', class: 'quiet' }, 'Scarica le foto');
+  photosBtn.addEventListener('click', async () => {
+    clearMsg();
+    photosBtn.disabled = true;
+    try {
+      const r = await downloadPhotos((text) => { status.textContent = text; });
+      status.textContent = '';
+      if (!r.total) say('Non ci sono foto caricate da scaricare.');
+      else if (r.failed.length) say(`Foto scaricate: ${r.saved} su ${r.total}. Non scaricate (${r.failed.length}): ${r.failed.slice(0, 5).join(', ')}${r.failed.length > 5 ? '…' : ''}. Riprova più tardi.`, true);
+      else say(`Foto scaricate: ${r.saved}.`);
+    } catch (e) {
+      status.textContent = '';
+      say('Foto non scaricate: ' + e.message + '.', true);
+    } finally {
+      photosBtn.disabled = false;
     }
   });
 
@@ -80,7 +100,7 @@ export async function render(root, { session }) {
     h('h1', null, 'Backup'),
     h('section', { class: 'card', 'aria-labelledby': 'bk-exp' },
       h('h2', { id: 'bk-exp' }, 'Esporta'),
-      h('div', { class: 'actions tight' }, exportBtn)),
+      h('div', { class: 'actions tight' }, exportBtn, photosBtn)),
     h('section', { class: 'card', 'aria-labelledby': 'bk-imp' },
       h('h2', { id: 'bk-imp' }, 'Ripristina'),
       drop, picker),
@@ -170,4 +190,51 @@ async function restore(backup, userId, progress) {
       throw fail('canali standard dei conti', e);
     }
   }
+}
+
+// «Scarica le foto» (deciso con Mattia): tutte le foto caricate nello spazio foto di TCG (carte, etichette,
+// prodotti sealed) in un file .zip, con le cartelle dello spazio foto. L'elenco viene dai percorsi salvati nelle
+// tabelle; le foto si scaricano con la sessione, 4 alla volta. Una foto che non si scarica non ferma le altre.
+async function downloadPhotos(progress) {
+  progress('Leggo l\'elenco delle foto…');
+  const tables = {};
+  for (const { table, columns } of B.PHOTO_COLUMNS) {
+    try {
+      tables[table] = await rowsAll(() => sb.from(table).select(['id', ...columns].join(', ')).order('id'));
+    } catch {
+      tables[table] = [];   // tabella o colonna non ancora nel database
+    }
+  }
+  const list = B.photoEntries(tables);
+  if (!list.length) return { total: 0, saved: 0, failed: [] };
+  const files = [];
+  const failed = [];
+  let done = 0;
+  let next = 0;
+  const store = sb.storage.from(BUCKET);
+  async function worker() {
+    while (next < list.length) {
+      const item = list[next++];
+      try {
+        const { data, error } = await store.download(item.path);
+        if (error || !data) throw error ?? new Error('vuota');
+        files.push({ name: item.name, data: new Uint8Array(await data.arrayBuffer()) });
+      } catch {
+        failed.push(item.name);
+      }
+      done++;
+      progress(`Scarico le foto: ${done} di ${list.length}…`);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(4, list.length) }, worker));
+  if (!files.length) throw new Error('nessuna foto scaricata: controlla la connessione e riprova');
+  progress('Preparo il file .zip…');
+  files.sort((a, b) => a.name.localeCompare(b.name));
+  const url = URL.createObjectURL(new Blob([zipStore(files)], { type: 'application/zip' }));
+  const a = h('a', { href: url, download: B.photosFileName() });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  return { total: list.length, saved: files.length, failed };
 }

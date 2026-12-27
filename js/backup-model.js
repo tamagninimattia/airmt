@@ -152,3 +152,31 @@ export function chunks(list, size = 500) {
   for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
   return out;
 }
+
+// Foto dello spazio foto di TCG (deciso con Mattia): tabelle e colonne con il percorso di una foto caricata
+export const PHOTO_COLUMNS = [
+  { table: 'tcg_raw',          columns: ['photo_path'] },
+  { table: 'tcg_graded',       columns: ['photo_path', 'label_path'] },
+  { table: 'tcg_master_cards', columns: ['photo_path'] },
+  { table: 'tcg_sealed',       columns: ['photo_path'] },
+];
+
+// Percorsi delle foto da scaricare, senza doppioni, e nome nel file .zip: la cartella dell'utente si toglie
+// (<user_id>/raw/x.webp -> raw/x.webp), così cartelle e nomi restano quelli dello spazio foto
+export function photoEntries(tables) {
+  const seen = new Set();
+  const out = [];
+  for (const { table, columns } of PHOTO_COLUMNS) {
+    for (const r of tables[table] ?? []) {
+      for (const col of columns) {
+        const path = String(r[col] ?? '').trim();
+        if (!path || seen.has(path)) continue;
+        seen.add(path);
+        out.push({ path, name: path.split('/').slice(1).join('/') || path });
+      }
+    }
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export const photosFileName = (now = new Date()) => backupFileName(now).replace('airtm-backup-', 'airtm-foto-').replace(/\.json$/, '.zip');
