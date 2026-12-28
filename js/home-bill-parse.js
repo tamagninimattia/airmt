@@ -96,7 +96,8 @@ function monthRange(t) {
 }
 
 function parseEnel(t, out) {
-  let m = find(t, new RegExp('Quanto pago per questa bolletta\\?\\s*' + NUM));
+  // da pagare = bolletta + canone TV: prima «TOTALE DA PAGARE», poi il numero subito dopo «Quanto pago…?» (bollette senza canone)
+  let m = find(t, new RegExp('TOTALE DA PAGARE\\s*' + NUM, 'i')) ?? find(t, new RegExp('Quanto pago per questa bolletta\\?\\s*' + NUM));
   if (m) out.amount = parseNumber(m[1]);
   m = find(t, new RegExp('Quando Scade\\?\\s*' + DATE, 'i'));
   if (m) out.due_date = parseDate(m[1]);
@@ -112,7 +113,8 @@ function parseEnel(t, out) {
   const range = m ? { from: parseDate(m[1]), to: parseDate(m[2]) } : monthRange(t);
   if (range) { out.period_from = range.from; out.period_to = range.to; }
   // canone TV dentro la bolletta della luce: si paga con la bolletta, ma non è un costo della fornitura
-  m = find(t, new RegExp('Canone di abbonamento alla televisione per uso privato\\s+dal\\s+\\S+\\s+al\\s+\\S+\\s*\\(VF\\)\\s*' + NUM, 'i'));
+  m = find(t, new RegExp('Canone di abbonamento alla televisione per uso privato\\s+dal\\s+\\S+\\s+al\\s+\\S+\\s*\\(VF\\)\\s*' + NUM, 'i'))
+    ?? find(t, new RegExp('Canone di abbonamento alla televisione per uso privato\\s*' + NUM, 'i'));
   if (m) out.extra_amount = parseNumber(m[1]);
 }
 
@@ -165,7 +167,11 @@ function parseHera(t, out) {
 function parseGeneric(t, out) {
   let m;
   if (out.amount == null) {
-    m = find(t, new RegExp('(?:Totale da pagare|Importo da pagare|Totale bolletta|Totale fattura)\\s*(?:€|euro)?\\s*' + NUM, 'i'));
+    // in ordine: il totale da pagare comprende le voci fuori bolletta (canone TV)
+    for (const label of ['Totale da pagare', 'Importo da pagare', 'Totale bolletta', 'Totale fattura']) {
+      m = find(t, new RegExp(label + '\\s*(?:€|euro)?\\s*' + NUM, 'i'));
+      if (m) break;
+    }
     if (m) out.amount = parseNumber(m[1]);
   }
   if (!out.due_date) {

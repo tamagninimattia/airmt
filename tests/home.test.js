@@ -181,3 +181,35 @@ test('Home lettura bollette: Enel gas con «Consumo del periodo»', () => {
   eq(parseBillText(ENEL_GAS_2026.replace('Consumo del periodo\n7 Smc', '')).consumption, 7);
   eq(parseBillText(ENEL_GAS_2026.replace('Consumo del periodo\n7 Smc', '').replace(/Consumo Fatturato[\s\S]*?7 Smc/, '')).consumption, 7);
 });
+
+// impaginazione nuova della luce con canone TV: «Totale Bolletta» prima del totale da pagare
+const ENEL_LUCE_2026 = `Enel Energia - Mercato libero dell'energia
+ENERGIA
+ELETTRICA
+Periodo DIC. 2025 - GEN. 2026 - spesa per l'ENERGIA ELETTRICA
+Bolletta sintetica riferita alla fattura elettronica n. 2222222222 del 09/02/2026 valida ai fini fiscali.
+Quanto pago per questa bolletta?
+Totale Bolletta 100,00 €
+Canone di abbonamento alla
+televisione per uso privato 18,00 €
+TOTALE DA PAGARE 118,00 €
+Quando Scade? 24/02/2026
+Consumo del periodo
+300 kWh
+Consumo annuo (dal 01.02.2025 al 31.01.2026)
+F1 F2 F3 Tot. consumo
+500 kWh 500 kWh 1.000 kWh 2.000 kWh
+Consumo rilevato (dal 01.12.2025 al 31.01.2026)
+Totale Bolletta 100,00 €
+Canone di abbonamento alla televisione per uso privato
+dal 01/2026 al 02/2026 (VF)
+18,00 €
+Totale da pagare 118,00 €
+Codice POD`;
+
+test('Home lettura bollette: Enel luce con canone TV, importo = totale da pagare', () => {
+  const l = parseBillText(ENEL_LUCE_2026);
+  eq([l.bill_type, l.amount, l.extra_amount, l.consumption, l.period_from, l.period_to, l.due_date],
+     ['luce', 118, 18, 300, '2025-12-01', '2026-01-31', '2026-02-24']);
+  ok(Math.abs(M.unitCost(l) - 100 / 300) < 1e-9, 'costo per kWh senza il canone');
+});
