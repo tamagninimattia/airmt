@@ -1438,3 +1438,9 @@ a.home-balance .hint { margin: 0; }
 .home-pdftext { margin: .25rem 0 .75rem; }
 .home-pdftext summary { cursor: pointer; color: var(--muted); font-size: .85rem; }
 .home-pdftext textarea { width: 100%; margin: .5rem 0; font-size: .8rem; }
+
+/* Selettore delle espansioni: campo e ↻ per riscaricare l'elenco da TCGdex */
+.tcg-set-row { display: flex; gap: .4rem; align-items: stretch; }
+.tcg-set-row > input { flex: 1; min-width: 0; }
+.tcg-set-row > .tcg-set-refresh { flex: none; padding-inline: .6rem; font-size: 1rem; line-height: 1; }
+.tcg-set-pick .tcg-set-status { margin: .3rem 0 0; }

@@ -615,6 +615,26 @@ export function setPicker({ id, family, current, used = [], onPick }) {
   const input = h('input', { id, type: 'search', autocomplete: 'off', placeholder: 'Cerca per nome o sigla (151, MEW, sv03.5…)',
                              value: chosen ? label(chosen) : '' });
   const ul = h('ul', { class: 'tcg-sets tcg-set-drop', hidden: true });
+  // ↻ riscarica l'elenco da TCGdex (deciso con Mattia: per un'espansione appena aggiunta, senza aspettare i 7 giorni)
+  const status = h('p', { class: 'hint tcg-set-status', role: 'status', hidden: true });
+  const refresh = h('button', { type: 'button', class: 'quiet small tcg-set-refresh', title: 'Aggiorna l\'elenco delle espansioni da TCGdex',
+    'aria-label': 'Aggiorna l\'elenco delle espansioni', onclick: async () => {
+      refresh.disabled = true;
+      status.hidden = false;
+      status.textContent = 'Aggiorno l\'elenco da TCGdex…';
+      const before = sets?.length ?? (await load().catch(() => null))?.length ?? null;
+      D.forgetSetLists();
+      setsCache.clear();
+      sets = null;
+      try {
+        const all = await load();
+        const added = before == null ? 0 : all.length - before;
+        status.textContent = `Elenco aggiornato: ${all.length} espansioni` + (added > 0 ? ` (${added} nuove).` : '.');
+        if (document.activeElement === input) fill();
+      } catch (e) {
+        status.textContent = 'Elenco non aggiornato: ' + e.message + '.';
+      } finally { refresh.disabled = false; }
+    } }, '↻');
   const load = async () => {
     sets ??= await familySets(family);
     return sets;
@@ -672,7 +692,7 @@ export function setPicker({ id, family, current, used = [], onPick }) {
   });
   ul.addEventListener('focusout', (ev) => { if (!ul.contains(ev.relatedTarget) && ev.relatedTarget !== input) ul.hidden = true; });
   return {
-    el: h('div', { class: 'tcg-set-pick' }, input, ul),
+    el: h('div', { class: 'tcg-set-pick' }, h('div', { class: 'tcg-set-row' }, input, refresh), ul, status),
     input,
     get: () => chosen,
     // scelta fatta da fuori (ricerca per nome)

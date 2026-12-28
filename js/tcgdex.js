@@ -62,6 +62,14 @@ export const setList = (lang) => get(`/${lang}/sets`, `tcg.dex.sets.${lang}`,
 export const setCards = (lang, id) => get(`/${lang}/sets/${encodeURIComponent(id)}`, `tcg.dex.set3.${lang}.${id}`,
   (s) => (s ? { name: s.name, code: s.abbreviation?.official ?? null, official: s.cardCount?.official ?? null, cards: (s.cards ?? []).map((c) => [c.localId, c.image ?? null, c.name]) } : null));
 
+// Aggiorna l'elenco delle espansioni (deciso con Mattia): toglie le copie degli elenchi e delle sigle ufficiali, nel browser
+// e in memoria, così la richiesta successiva le riscarica da TCGdex (per un'espansione appena aggiunta)
+export function forgetSetLists() {
+  const old = (k) => /^tcg\.dex\.(sets|code)\./.test(k);
+  for (const k of [...memory.keys()]) if (old(k)) memory.delete(k);
+  try { for (const k of Object.keys(localStorage)) if (old(k)) localStorage.removeItem(k); } catch { /* ignorato */ }
+}
+
 // Espansione internazionale dal codice ufficiale (MEW -> sv03.5); null se nessuna o più di una
 export const byCode = (code) => get(`/en/sets?abbreviation.official=eq:${encodeURIComponent(code)}`, `tcg.dex.code.${code}`,
   (list) => (Array.isArray(list) && list.length === 1 ? list[0].id : null));
