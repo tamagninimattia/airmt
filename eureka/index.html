@@ -4408,8 +4408,9 @@ async function saveRebalance(){
       const liqSet=('Liquidità' in nuovi)||(LIQ_EXTRA in nuovi);
       // extra_items (le voci della liquidità extra) si manda solo quando ci sono o c'erano: senza voci si salva anche senza la colonna
       const liqRow={user_id:SB_UID,categoria:'Liquidità',target:null,importo:nuovi['Liquidità']??null,extra:nuovi[LIQ_EXTRA]??null,updated_at:now};
-      if((LIQ_ITEMS in nuovi)||hadItems) liqRow.extra_items=nuovi[LIQ_ITEMS]??null;
       if(liqSet) rows.push(liqRow);
+      // Supabase vuole gli stessi campi in tutte le righe di un invio: extra_items va su tutte (null fuori dalla Liquidità)
+      if((LIQ_ITEMS in nuovi)||hadItems) rows.forEach(r=>{ r.extra_items=r===liqRow?(nuovi[LIQ_ITEMS]??null):null; });
       if(rows.length) await sbQ('rebalance_targets?on_conflict=user_id,categoria',{method:'POST',body:JSON.stringify(rows),prefer:'resolution=merge-duplicates,return=minimal'});
       const vuote=FAMS.map(f=>f.label).filter(c=>c==='Liquidità'?!liqSet:!(c in nuovi));
       if(vuote.length) await sbQ(`rebalance_targets?user_id=eq.${SB_UID}&categoria=in.(${vuote.map(encodeURIComponent).join(',')})`,{method:'DELETE',prefer:'return=minimal'});
