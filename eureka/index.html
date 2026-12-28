@@ -691,6 +691,8 @@ input.reb-in.reb-click:hover{border-color:var(--green);}
           <thead><tr>
             <th style="width:24px"></th>
             <th>Titolo</th>
+            <th>Q.tà</th>
+            <th title="PMC contabile: (prezzo × quantità + Tobin tax + commissioni) ÷ quantità">Costo medio</th>
             <th>Valore di carico</th>
             <th>Prezzo attuale</th>
             <th>Variazione</th>
@@ -3904,6 +3906,8 @@ function updDash(){
   // KPI, metriche e valore liquidazione — tutto in updDashKPI
   updDashKPI();
 
+  // quantità: intera senza decimali, altrimenti fino a 4 (grammi di metallo, frazioni di ETF)
+  const qtyTxt=q=>N(q,q%1?Math.min(4,(String(+(+q).toFixed(4)).split('.')[1]||'').length):0);
   // Posizioni aperte
   const tb=document.getElementById('tb-port');
   const allTit=filteredISIN.map(k=>port[k]).filter(p=>p.qty>0);
@@ -3916,7 +3920,7 @@ function updDash(){
   const tit=orderedKeys.map(k=>allTit.find(p=>(p.isin||p.titolo)===k)).filter(Boolean);
 
   if(!tit.length){
-    tb.innerHTML=`<tr><td colspan="8" class="empty">Nessuna posizione${isFiltered?' per il filtro selezionato':' aperta'}</td></tr>`;
+    tb.innerHTML=`<tr><td colspan="10" class="empty">Nessuna posizione${isFiltered?' per il filtro selezionato':' aperta'}</td></tr>`;
   } else {
     tb.innerHTML=tit.map(p=>{
       const key=p.isin||p.titolo;
@@ -3976,6 +3980,8 @@ function updDash(){
           ondragend="onPortDragEnd(event)">
         <td><span class="drag-handle" title="Trascina per riordinare">⠿</span></td>
         <td class="td-n">${titLink}</td>
+        <td style="font-family:var(--mono);font-size:13px;color:var(--text);">${qtyTxt(p.qty)}</td>
+        <td style="font-family:var(--mono);font-size:13px;color:var(--text);">${E(pmc,4)}</td>
         <td class="gold" style="font-size:15px;font-weight:600;">${E(p.costo)}</td>
         <td>
           <span style="font-family:var(--mono);font-size:13px;color:var(--text);">${prezVal!==''?E(+prezVal,4):'—'}</span>
@@ -3998,6 +4004,8 @@ function updDash(){
     totRow.innerHTML=`
       <td></td>
       <td style="font-family:var(--mono);font-size:11px;color:var(--text2);text-transform:uppercase;letter-spacing:0.05em;font-weight:600;">Totale portafoglio</td>
+      <td></td>
+      <td></td>
       <td style="font-family:var(--mono);font-size:15px;color:var(--gold);font-weight:600;">${E(totCosto)}</td>
       <td></td>
       <td></td>
