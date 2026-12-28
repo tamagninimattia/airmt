@@ -498,22 +498,28 @@ function openBill(bill, { file = null, parsed = null } = {}) {
   const bSmc = h('input', { id: 'hb-bsmc', inputmode: 'decimal', autocomplete: 'off', value: src.building_smc == null ? '' : fmtQty(src.building_smc) });
   const bAmount = h('input', { id: 'hb-bamount', inputmode: 'decimal', autocomplete: 'off', placeholder: '0,00', value: src.building_amount == null ? '' : fmtAmount(src.building_amount) });
   const factor = h('input', { id: 'hb-factor', inputmode: 'decimal', autocomplete: 'off', value: fmtQty(src.kwh_per_smc ?? M.KWH_PER_SMC, 4) });
+  const rounding = h('input', { id: 'hb-round', autocomplete: 'off', placeholder: '0,00', value: src.rounding == null ? '' : fmtAmount(src.rounding) });
   const share = h('p', { class: 'home-share', role: 'status' });
 
   const consField = h('div', { class: 'field' }, h('label', { for: 'hb-cons' }, 'Consumo'), h('div', { class: 'with-unit' }, consumption, unitLabel));
   const amountField = field('Importo da pagare', amount, 'hb-amount');
   const extraField = field('di cui canone TV o altro (facoltativo)', extra, 'hb-extra', h('p', { class: 'hint' }, 'Si paga con la bolletta ma non è un costo della luce: resta fuori dal costo per kWh.'));
   const heatBox = h('div', { class: 'home-heat' },
-    h('p', { class: 'hint' }, 'La tua quota = i tuoi Smc del periodo (letture in kWh ÷ fattore) × importo ÷ Smc della bolletta condominiale.'),
+    h('p', { class: 'hint' }, 'La tua quota = i tuoi Smc del periodo (letture in kWh ÷ fattore) × importo ÷ Smc della bolletta condominiale, più l\'eventuale arrotondamento (negativo se va tolto).'),
     h('div', { class: 'home-form-grid' },
       field('Smc totali della bolletta', bSmc, 'hb-bsmc'),
       field('Importo totale della bolletta', bAmount, 'hb-bamount'),
-      field('kWh per Smc', factor, 'hb-factor')),
+      field('kWh per Smc', factor, 'hb-factor'),
+      field('Arrotondamento (+ o −, facoltativo)', rounding, 'hb-round')),
     share);
 
   function heatingDraft() {
     return { period_from: from.value, period_to: to.value, building_smc: M.parseQty(bSmc.value), building_amount: parseAmount(bAmount.value),
-             kwh_per_smc: M.parseQty(factor.value) };
+             kwh_per_smc: M.parseQty(factor.value), rounding: roundValue() };
+  }
+  function roundValue() {
+    const v = parseAmount(rounding.value.trim().replace(/^\+/, ''));
+    return Number.isNaN(v) ? 0 : v;
   }
   function sync() {
     const t = M.billType(type.value);
@@ -528,7 +534,8 @@ function openBill(bill, { file = null, parsed = null } = {}) {
       const s = M.heatingShare(heatingDraft(), readings);
       if (s.amount != null) {
         amount.value = fmtAmount(s.amount);
-        share.textContent = `${fmtQty(s.kwh)} kWh = ${fmtQty(s.smc)} Smc × ${fmtQty(s.price, 4)} €/Smc = ${fmtEuro(s.amount)}`;
+        share.textContent = `${fmtQty(s.kwh)} kWh = ${fmtQty(s.smc)} Smc × ${fmtQty(s.price, 4)} €/Smc = ${fmtEuro(s.computed)}`
+          + (s.rounding ? ` ${s.rounding > 0 ? '+' : '−'} ${fmtEuro(Math.abs(s.rounding))} di arrotondamento = ${fmtEuro(s.amount)}` : '');
         share.classList.remove('form-error');
       } else {
         amount.value = '';
@@ -537,7 +544,7 @@ function openBill(bill, { file = null, parsed = null } = {}) {
       }
     }
   }
-  for (const el of [type, from, to, bSmc, bAmount, factor]) el.addEventListener('input', sync);
+  for (const el of [type, from, to, bSmc, bAmount, factor, rounding]) el.addEventListener('input', sync);
   type.addEventListener('change', sync);
 
   // documento
@@ -606,7 +613,7 @@ function openBill(bill, { file = null, parsed = null } = {}) {
     ev.preventDefault();
     const input = { bill_type: type.value, supplier: supplier.value, invoice_number: invoice.value, issue_date: issue.value,
       period_from: from.value, period_to: to.value, consumption: consumption.value, amount: amount.value, extra_amount: extra.value,
-      due_date: due.value, channel: channel.get(), note: note.value, building_smc: bSmc.value, building_amount: bAmount.value, kwh_per_smc: factor.value };
+      due_date: due.value, channel: channel.get(), note: note.value, building_smc: bSmc.value, building_amount: bAmount.value, kwh_per_smc: factor.value, rounding: rounding.value };
     const { row, errors } = M.validateBill(input);
     if (errors.length) { error.textContent = errors.join(' '); error.hidden = false; return; }
     save.disabled = true;

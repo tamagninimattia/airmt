@@ -61,6 +61,18 @@ test('Home riscaldamento: letture, interpolazione e quota in proporzione', () =>
                              amount: '27,00', building_smc: '1.000', building_amount: '900,00', kwh_per_smc: '' });
   eq(v.errors, []);
   eq([v.row.building_smc, v.row.building_amount, v.row.kwh_per_smc, v.row.consumption], [1000, 900, 10.69, null]);
+  eq(v.row.rounding, null);
+  // arrotondamento: si aggiunge (o si toglie) alla quota calcolata
+  const r = M.heatingShare({ ...bill, rounding: -0.25 }, readings);
+  eq([r.computed, r.rounding, r.amount], [27, -0.25, 26.75]);
+  eq(M.billAmount({ ...bill, rounding: 0.4 }, readings), 27.4);
+  eq(M.validateBill({ bill_type: 'riscaldamento', due_date: '2026-04-30', period_from: '2026-02-01', period_to: '2026-03-31',
+    amount: '27,40', building_smc: '1000', building_amount: '900', rounding: '+0,40' }).row.rounding, 0.4);
+  eq(M.validateBill({ bill_type: 'riscaldamento', due_date: '2026-04-30', period_from: '2026-02-01', period_to: '2026-03-31',
+    amount: '26,75', building_smc: '1000', building_amount: '900', rounding: '-0,25' }).row.rounding, -0.25);
+  ok(M.validateBill({ bill_type: 'riscaldamento', due_date: '2026-04-30', period_from: '2026-02-01', period_to: '2026-03-31',
+    amount: '27', building_smc: '1000', building_amount: '900', rounding: 'abc' }).errors.length === 1, 'arrotondamento non valido');
+  ok(!('rounding' in M.validateBill({ bill_type: 'luce', due_date: '2026-04-30', amount: '10' }).row), 'solo il riscaldamento');
   eq(M.validateReading({ reading_date: '2026-01-31', kwh: '1.000,5' }, readings).errors.length, 1);
 });
 

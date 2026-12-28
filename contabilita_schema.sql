@@ -1250,7 +1250,8 @@ create index if not exists idx_home_transfers_user on public.home_transfers (use
 
 -- Bollette: importo = totale da pagare (riscaldamento: la quota calcolata dalle letture); extra_amount = di cui non
 -- della fornitura (canone TV nella luce); building_smc e building_amount = Smc e importo della bolletta condominiale
--- del riscaldamento, kwh_per_smc = conversione delle letture (10,69); file_path = PDF nel contenitore home-docs
+-- del riscaldamento, kwh_per_smc = conversione delle letture (10,69), rounding = arrotondamento
+-- della quota del riscaldamento (+ o −, si aggiunge alla quota calcolata); file_path = PDF nel contenitore home-docs
 create table if not exists public.home_bills (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
@@ -1271,6 +1272,7 @@ create table if not exists public.home_bills (
   file_path text,
   note text,
   created_at timestamptz not null default now());
+alter table public.home_bills add column if not exists rounding numeric(14,2);
 create index if not exists idx_home_bills_user on public.home_bills (user_id, due_date);
 
 -- Letture del contatore del riscaldamento condominiale (kWh totali, di solito a fine mese)

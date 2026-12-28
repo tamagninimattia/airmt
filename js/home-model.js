@@ -125,6 +125,10 @@ export function validateBill(input) {
     if (!(row.building_smc > 0)) errors.push('Scrivi gli Smc totali della bolletta condominiale.');
     if (!(row.building_amount > 0)) errors.push('Scrivi l\'importo totale della bolletta condominiale.');
     if (!(row.kwh_per_smc > 0)) errors.push('Il fattore kWh per Smc deve essere maggiore di zero.');
+    // rounding solo per il riscaldamento: le altre bollette si salvano anche senza la colonna nel database
+    const roundText = clean(input.rounding).replace(/^\+/, '');
+    row.rounding = roundText ? parseAmount(roundText) : null;
+    if (Number.isNaN(row.rounding)) errors.push('L\'arrotondamento non è un importo valido (ad esempio 0,37 o -0,25).');
   }
   return { errors, row };
 }
@@ -151,8 +155,9 @@ export function meterAt(readings, date) {
 }
 
 // Quota del riscaldamento (deciso con Mattia): kWh consumati nel periodo (letture, dal giorno prima dell'inizio alla
-// fine), Smc = kWh / 10,69, prezzo = importo / Smc della bolletta condominiale, quota = Smc × prezzo.
-// { kwh, smc, price, amount } o { missing } se mancano le letture agli estremi.
+// fine), Smc = kWh / 10,69, prezzo = importo / Smc della bolletta condominiale, quota = Smc × prezzo, più
+// l'arrotondamento scritto a mano (positivo o negativo, deciso con Mattia).
+// { kwh, smc, price, computed, rounding, amount } o { missing } se mancano le letture agli estremi.
 export function heatingShare(bill, readings) {
   if (!bill.period_from || !bill.period_to) return { missing: 'il periodo' };
   const start = isoOf(dayNum(bill.period_from) - 1);
@@ -166,7 +171,9 @@ export function heatingShare(bill, readings) {
   const bAmount = Number(bill.building_amount);
   if (!(bSmc > 0) || !(bAmount > 0)) return { kwh, smc, missing: 'Smc e importo della bolletta condominiale' };
   const price = bAmount / bSmc;
-  return { kwh, smc: Math.round(smc * 1000) / 1000, price, amount: round2(smc * price) };
+  const computed = round2(smc * price);
+  const rounding = Number(bill.rounding) || 0;
+  return { kwh, smc: Math.round(smc * 1000) / 1000, price, computed, rounding, amount: round2(computed + rounding) };
 }
 
 // Importo della bolletta: il riscaldamento si ricalcola dalle letture (se possibile), le altre come salvate
