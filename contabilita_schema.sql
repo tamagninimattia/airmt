@@ -978,6 +978,8 @@ create table if not exists public.rebalance_targets (
 alter table public.rebalance_targets alter column target drop not null;
 alter table public.rebalance_targets add column if not exists importo numeric(14,2) check (importo >= 0);
 alter table public.rebalance_targets add column if not exists extra numeric(14,2) check (extra >= 0);
+-- voci della liquidità extra (finestra di Eureka): [{descrizione, importo}], la somma è extra
+alter table public.rebalance_targets add column if not exists extra_items jsonb;
 
 alter table public.rebalance_targets enable row level security;
 drop policy if exists "own rows" on public.rebalance_targets;
