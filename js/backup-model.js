@@ -44,7 +44,12 @@ export const BACKUP_TABLES = [
   { name: 'tcg_mastersets',      order: ['id'], label: 'masterset di TCG' },
   { name: 'tcg_master_cards',    order: ['id'], label: 'carte dei masterset di TCG' },
   { name: 'tcg_sealed',          order: ['id'], label: 'prodotti sealed di TCG' },
-  { name: 'tcg_pokeos_sets',     order: ['id'], label: 'pagine di pokeos di TCG' }
+  { name: 'tcg_pokeos_sets',     order: ['id'], label: 'pagine di pokeos di TCG' },
+  // Home (spese della casa): id uuid che restano uguali al ripristino
+  { name: 'home_expenses',       order: ['id'], label: 'spese di Home' },
+  { name: 'home_transfers',      order: ['id'], label: 'versamenti e giroconti di Home' },
+  { name: 'home_bills',          order: ['id'], label: 'bollette di Home' },
+  { name: 'home_readings',       order: ['id'], label: 'letture del riscaldamento di Home' }
 ];
 export const isEureka = (name) => Boolean(BACKUP_TABLES.find((t) => t.name === name)?.eureka);
 

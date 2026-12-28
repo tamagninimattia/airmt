@@ -31,6 +31,11 @@
   --saving: rgb(240 180 41 / .16);
   --prov: #b4bdfa;                    /* movimenti provvisori (lilla) */
   --prov-bg: rgb(180 189 250 / .08);
+  /* Home: colori delle categorie di spesa, primi quattro toni della palette categorica per fondo scuro (come Eureka) */
+  --cat-spesa: #338ced;
+  --cat-paolo: #e76624;
+  --cat-pulizie: #00a888;
+  --cat-altro: #d28e05;
   --input-cell: #ffff99;             /* celle da digitare del Budget (deciso con Mattia) */
   --input-cell-saving: #ebeb7a;
   --input-cell-reached: #99ffcc;      /* budget raggiunto: consuntivo = budget (deciso con Mattia) */
@@ -712,8 +717,8 @@ table.rec td:last-child { width: 40%; }
   .fab-sep { width: 2rem; height: 1px; background: var(--line); margin: .2rem 0; }
   body.fab-open .fab-bar a, body.fab-open .fab-bar button { opacity: 1; transform: none; }
   /* altre app (deciso con Mattia): solo le due diverse da quella aperta; in Eureka, schermata unica, nessuna voce */
-  body:not(.in-tcg):not(.in-eureka) .fab-bar [data-goto="airtm"], body.in-eureka .fab-bar [data-goto="eureka"],
-  body.in-tcg .fab-bar [data-goto="tcg"], body.in-eureka .fab-bar [data-app], body.in-eureka .fab-bar .fab-sep-app,
+  body:not(.in-tcg):not(.in-eureka):not(.in-home) .fab-bar [data-goto="airtm"], body.in-eureka .fab-bar [data-goto="eureka"],
+  body.in-tcg .fab-bar [data-goto="tcg"], body.in-home .fab-bar [data-goto="home"], body.in-eureka .fab-bar [data-app], body.in-eureka .fab-bar .fab-sep-app,
   body.in-eureka .fab-panel { display: none !important; }
   /* Eureka sul telefono: a tutta pagina, il logo volante resta sopra */
   body.in-eureka main { padding: 0; }
@@ -893,11 +898,12 @@ table.grid tr.tone-sign td.neg { color: var(--error); }
 .bulk-label { color: var(--muted); font-size: .9rem; margin-right: .1rem; }
 .bulk button.small { padding: .15rem .5rem; font-size: .82rem; }
 
-/* Sezioni dell'app (deciso con Mattia): selettore 2 × 2 con un posto libero per una quarta sezione;
-   in TCG il menu laterale e la barra del telefono mostrano le voci di TCG al posto di quelle di AirTM */
+/* Sezioni dell'app (deciso con Mattia): selettore 2 × 2 (AirTM, Eureka, TCG, Home); in TCG e in Home il menu laterale
+   e la barra del telefono mostrano le loro voci al posto di quelle di AirTM */
 .app-switch .app-slot { border: 1px dashed var(--line); border-radius: 7px; min-height: 1.9rem; }
-body.in-tcg [data-app="airtm"]:not(.app-switch a),
-body:not(.in-tcg) [data-app="tcg"]:not(.app-switch a) { display: none !important; }
+body.in-tcg [data-app="airtm"]:not(.app-switch a), body.in-home [data-app="airtm"]:not(.app-switch a),
+body:not(.in-tcg) [data-app="tcg"]:not(.app-switch a),
+body:not(.in-home) [data-app="home"]:not(.app-switch a) { display: none !important; }
 
 /* TCG: carte singole raw (deciso con Mattia) */
 .tcg-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: .5rem 1rem; margin-bottom: .75rem; }
@@ -1362,4 +1368,70 @@ img.pv-card { display: block; width: var(--pv-w); height: auto; aspect-ratio: 63
 @media (prefers-reduced-motion: no-preference) {
   img.pv-card { animation: pv-in .12s ease-out; }
   @keyframes pv-in { from { opacity: .4; } to { opacity: 1; } }
+}
+
+/* Home (deciso con Mattia): spese della casa, bollette, conto comune e contanti */
+.home { max-width: 72rem; }
+.home h1 { margin-bottom: .75rem; }
+.home-balances { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .75rem; margin-bottom: 1rem; }
+a.home-balance { display: flex; flex-direction: column; gap: .2rem; color: var(--ink); text-decoration: none; }
+a.home-balance:hover { border-color: var(--accent); }
+a.home-balance strong { font-size: 1.6rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+a.home-balance .hint { margin: 0; }
+.home .neg { color: var(--error); }
+.home td.pos { color: var(--good); }
+.home-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr)); gap: .75rem; align-items: start; }
+.home-grid table.list tr.total th { border-top: 1px solid var(--line); color: var(--ink); font-size: 1rem; }
+.home-grid > .card { min-width: 0; }
+.home-grid table.list { width: 100%; }
+.home-grid table.list td { padding-left: .4rem; padding-right: .4rem; }
+.home-grid table.list td.num { white-space: nowrap; }
+.home-form { margin-bottom: 1rem; }
+.home-form h2 { margin: 0 0 .75rem; font-size: 1.1rem; }
+.home-form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 0 1rem; }
+.home-form-grid .field.wide { grid-column: 1 / -1; }
+.home-form .actions { margin-top: .25rem; }
+.home-seg { display: inline-flex; flex-wrap: wrap; gap: .3rem; }
+.home-seg button { background: transparent; color: var(--ink); border: 1px solid var(--field-border); padding: .45rem .8rem; border-radius: 999px; font-weight: 500; }
+.home-seg button[aria-checked="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.home-seg button:hover:not([aria-checked="true"]) { background: var(--surface-muted); filter: none; }
+.home-repeat { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: .35rem; }
+.home-repeat select, .home-repeat input { width: auto; }
+.home-month { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 1rem 0 .5rem; }
+.home-month strong { min-width: 9rem; text-align: center; text-transform: capitalize; }
+.home-conti .home-month strong { min-width: 0; margin-right: .5rem; }
+.home-chips { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .75rem; }
+.home-chips .chip { display: inline-flex; gap: .35rem; align-items: baseline; padding: .2rem .65rem; border-radius: 999px; background: var(--surface-muted);
+                    border-left: 4px solid var(--line); font-size: .9rem; }
+.home-chips .chip b { font-variant-numeric: tabular-nums; }
+.home-chips .chip.total { border-left-color: var(--accent); }
+.chip.cat-spesa { border-left-color: var(--cat-spesa); }
+.chip.cat-paolo { border-left-color: var(--cat-paolo); }
+.chip.cat-pulizie { border-left-color: var(--cat-pulizie); }
+.chip.cat-altro { border-left-color: var(--cat-altro); }
+.cat-dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; margin-right: .45rem; vertical-align: middle; }
+.cat-dot.cat-spesa { background: var(--cat-spesa); }
+.cat-dot.cat-paolo { background: var(--cat-paolo); }
+.cat-dot.cat-pulizie { background: var(--cat-pulizie); }
+.cat-dot.cat-altro { background: var(--cat-altro); }
+.home-list td.nowrap, .home td.nowrap { white-space: nowrap; }
+.home-list td.num { width: auto; white-space: nowrap; }
+.home-list tr.planned td { color: var(--prov); font-style: italic; background: var(--prov-bg); }
+.home-list tr.planned td.act { font-style: normal; }
+.home-list .badge { font-style: normal; }
+.home-bills { margin-top: 1rem; }
+.home-bills h2 { font-size: 1.1rem; }
+.home-bills .table-wrap, .home-readings .table-wrap { background: var(--surface-2); }
+.home-readings { margin-top: 1rem; }
+.home-reading-form { display: flex; flex-wrap: wrap; gap: 0 1rem; align-items: end; }
+.with-unit { display: flex; align-items: center; gap: .4rem; }
+.with-unit input { flex: 1; min-width: 0; }
+.with-unit .unit { color: var(--muted); }
+.home-heat { border-left: 3px solid var(--accent); padding-left: .75rem; margin: .25rem 0 1rem; }
+.home-share { margin: 0; font-variant-numeric: tabular-nums; }
+.home-doc { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.home-bills + .home-bills { margin-top: .75rem; }
+.home-bollette .drop { margin-bottom: .5rem; }
+@media (max-width: 40rem) {
+  .home-list th:nth-child(3), .home-spese .home-list td:nth-child(3) { max-width: 8rem; overflow: hidden; text-overflow: ellipsis; }
 }

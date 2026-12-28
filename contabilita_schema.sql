@@ -1222,3 +1222,83 @@ on conflict (user_id, tcgdex_set, language) do nothing;
 
 -- TCG, foto dell'etichetta delle gradate (deciso con Mattia): caricata nello spazio foto, sostituisce l'etichetta disegnata
 alter table public.tcg_graded add column if not exists label_path text;
+
+-- Home (deciso con Mattia, dicembre 2026): spese della casa, bollette, conto corrente comune e cassa contanti.
+-- Canali: «conto» (conto corrente comune) e «cassa» (contanti). Le spese escono alla loro data, le bollette alla
+-- scadenza; versamenti e giroconti muovono conto e cassa. Una data futura è un movimento previsto.
+create table if not exists public.home_expenses (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  expense_date date not null,
+  category text not null check (category in ('spesa', 'paolo', 'pulizie', 'altro')),
+  amount numeric(14,2) not null check (amount > 0),
+  channel text not null check (channel in ('conto', 'cassa')),
+  note text,
+  created_at timestamptz not null default now());
+create index if not exists idx_home_expenses_user on public.home_expenses (user_id, expense_date);
+
+create table if not exists public.home_transfers (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  transfer_date date not null,
+  kind text not null check (kind in ('versamento', 'giroconto')),
+  channel text not null check (channel in ('conto', 'cassa')),   -- dove arrivano i soldi
+  amount numeric(14,2) not null check (amount > 0),
+  note text,
+  created_at timestamptz not null default now());
+create index if not exists idx_home_transfers_user on public.home_transfers (user_id, transfer_date);
+
+-- Bollette: importo = totale da pagare (riscaldamento: la quota calcolata dalle letture); extra_amount = di cui non
+-- della fornitura (canone TV nella luce); building_smc e building_amount = Smc e importo della bolletta condominiale
+-- del riscaldamento, kwh_per_smc = conversione delle letture (10,69); file_path = PDF nel contenitore home-docs
+create table if not exists public.home_bills (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  bill_type text not null check (bill_type in ('luce', 'gas', 'acqua', 'internet', 'tari', 'riscaldamento')),
+  supplier text,
+  invoice_number text,
+  issue_date date,
+  period_from date,
+  period_to date,
+  consumption numeric(14,3),
+  amount numeric(14,2) not null,
+  extra_amount numeric(14,2),
+  due_date date not null,
+  channel text not null default 'conto' check (channel in ('conto', 'cassa')),
+  building_smc numeric(14,3),
+  building_amount numeric(14,2),
+  kwh_per_smc numeric(10,4),
+  file_path text,
+  note text,
+  created_at timestamptz not null default now());
+create index if not exists idx_home_bills_user on public.home_bills (user_id, due_date);
+
+-- Letture del contatore del riscaldamento condominiale (kWh totali, di solito a fine mese)
+create table if not exists public.home_readings (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  reading_date date not null,
+  kwh numeric(14,3) not null check (kwh >= 0),
+  note text,
+  created_at timestamptz not null default now(),
+  unique (user_id, reading_date));
+
+do $$
+declare t text;
+begin
+  foreach t in array array['home_expenses', 'home_transfers', 'home_bills', 'home_readings'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('drop policy if exists "own rows" on public.%I', t);
+    execute format('create policy "own rows" on public.%I for all to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()))', t);
+    execute format('grant select, insert, update, delete on public.%I to authenticated', t);
+  end loop;
+end $$;
+
+-- Documenti delle bollette (PDF o foto): contenitore privato, ognuno solo nella propria cartella, al massimo 10 MB
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('home-docs', 'home-docs', false, 10485760, array['application/pdf', 'image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+drop policy if exists "home docs own" on storage.objects;
+create policy "home docs own" on storage.objects for all to authenticated
+  using (bucket_id = 'home-docs' and (storage.foldername(name))[1] = (select auth.uid())::text)
+  with check (bucket_id = 'home-docs' and (storage.foldername(name))[1] = (select auth.uid())::text);
