@@ -54,11 +54,13 @@ function consumptionAfter(t, label) {
          ?? win.match(new RegExp('(?:' + u + ')\\s*' + QTY + '(?![\\d.,/])', 'i'));
   return m ? parseNumber(m[1]) : null;
 }
-// Ripiego: un'etichetta di consumo con numero e unità in tutto il testo
+// Ripiego: un'etichetta di consumo con numero e unità in tutto il testo, saltando consumo annuo, medio e progressivo
 function consumptionAnywhere(t, type) {
   const u = unitOf(type);
-  const m = t.match(new RegExp('(?:consumo|consumato|consumi)[^€]{0,80}?(?<![\\d.,/])' + QTY + '\\s*(?:' + u + ')', 'i'));
-  return m ? parseNumber(m[1]) : null;
+  for (const m of t.matchAll(new RegExp('(?:consumo|consumato|consumi)[^€]{0,80}?(?<![\\d.,/])' + QTY + '\\s*(?:' + u + ')', 'gi'))) {
+    if (!/annu|12 mesi|medio|progressiv|storic/i.test(m[0])) return parseNumber(m[1]);
+  }
+  return null;
 }
 
 // testo del PDF -> una riga sola con spazi semplici (le regole non dipendono da come il PDF va a capo)
@@ -100,7 +102,11 @@ function parseEnel(t, out) {
   if (m) out.due_date = parseDate(m[1]);
   m = find(t, new RegExp('fattura elettronica n\\.\\s*(\\d+)\\s+del\\s+' + DATE, 'i'));
   if (m) { out.invoice_number = m[1]; out.issue_date = parseDate(m[2]); }
-  out.consumption = consumptionAfter(t, /Quanto ho consumato\s*\?/i);
+  // bollette vecchie «Quanto ho consumato?», nuove «Consumo del periodo» in prima pagina; poi il dettaglio «Consumo Fatturato»
+  for (const label of [/Quanto ho consumato\s*\?/i, /Consumo del periodo/i, /Consumo Fatturato/i]) {
+    out.consumption = consumptionAfter(t, label);
+    if (out.consumption != null) break;
+  }
   // luce: periodo esatto dei consumi; gas: mesi della bolletta
   m = find(t, new RegExp('Consumo (?:rilevato|fatturato)\\s*\\(dal\\s+' + DATE + '\\s+al\\s+' + DATE + '\\)', 'i'));
   const range = m ? { from: parseDate(m[1]), to: parseDate(m[2]) } : monthRange(t);

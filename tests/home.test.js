@@ -150,3 +150,34 @@ test('Home lettura bollette: consumo del gas scritto in modi diversi', () => {
   eq(parseBillText(base('Consumo fatturato nel periodo 15 Smc')).consumption, 15);
   eq(parseBillText(base('Prezzo medio 0,95 €/Smc')).consumption, null);
 });
+
+// impaginazione nuova di Enel (2026): «Consumo del periodo» in prima pagina, prima il consumo annuo
+const ENEL_GAS_2026 = `Enel Energia - Mercato Libero dell'energia
+GAS
+Periodo SET. 2026 - OTT. 2026 - spesa per il GAS NATURALE
+Bolletta sintetica riferita alla fattura elettronica n. 1111111111 del 12/11/2026 valida ai fini fiscali.
+Quanto pago per questa bolletta?
+55,55 €
+Per maggiori dettagli si veda lo Scontrino dell'energia nella pagina seguente
+Quando Scade? 02/12/2026
+Consumo annuo (da 01.11.2025 a 31.10.2026)
+Somma dei consumi negli ultimi 12 mesi Totale consumo
+40 Smc
+Consumo del periodo
+7 Smc
+Consumi Rilevati nel periodo oggetto di fatturazione
+Quota consumi 7 Smc 0,870000 €/Smc 6,09 €
+Consumo Fatturato
+Consumi moltiplicati per il coefficiente C pari a 1,000000.
+Consumo
+7 Smc
+Codice PDR`;
+
+test('Home lettura bollette: Enel gas con «Consumo del periodo»', () => {
+  const g = parseBillText(ENEL_GAS_2026);
+  eq([g.bill_type, g.invoice_number, g.issue_date, g.period_from, g.period_to, g.consumption, g.amount, g.due_date],
+     ['gas', '1111111111', '2026-11-12', '2026-09-01', '2026-10-31', 7, 55.55, '2026-12-02']);
+  // senza il riquadro della prima pagina vale il dettaglio, mai il consumo annuo
+  eq(parseBillText(ENEL_GAS_2026.replace('Consumo del periodo\n7 Smc', '')).consumption, 7);
+  eq(parseBillText(ENEL_GAS_2026.replace('Consumo del periodo\n7 Smc', '').replace(/Consumo Fatturato[\s\S]*?7 Smc/, '')).consumption, 7);
+});
