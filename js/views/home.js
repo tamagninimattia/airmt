@@ -454,7 +454,7 @@ async function fromFile(file) {
     try {
       const { pdfText } = await import('../home-pdf.js');
       const text = await pdfText(file);
-      parsed = text.trim() ? parseBillText(text) : { found: [], scanned: true };
+      parsed = text.trim() ? { ...parseBillText(text), text } : { found: [], scanned: true };
     } catch (e) {
       parsed = { found: [], failed: e.message };
     }
@@ -579,6 +579,7 @@ function openBill(bill, { file = null, parsed = null } = {}) {
     h('form', { method: 'dialog', novalidate: true },
       h('h2', null, bill ? 'Modifica bolletta' : 'Nuova bolletta'),
       parsedNote ? h('p', { class: parsed?.found?.length ? 'hint' : 'form-error' }, parsedNote) : '',
+      parsed?.text ? pdfTextBox(parsed.text) : '',
       h('div', { class: 'home-form-grid' },
         field('Tipo', type, 'hb-type'),
         field('Fornitore', supplier, 'hb-supplier'),
@@ -702,4 +703,15 @@ async function removeReading(r) {
   } catch (e) {
     say('Lettura non eliminata: ' + e.message + '.', true);
   }
+}
+
+// Testo letto dal PDF, chiuso: serve quando un dato non viene riconosciuto (si copia e si manda per sistemare le regole)
+function pdfTextBox(text) {
+  const area = h('textarea', { readonly: true, rows: 8, 'aria-label': 'Testo letto dal PDF' });
+  area.value = text;
+  const copy = h('button', { type: 'button', class: 'quiet small', onclick: async () => {
+    try { await navigator.clipboard.writeText(text); copy.textContent = 'Copiato'; }
+    catch { area.select(); copy.textContent = 'Selezionato: copialo con Ctrl+C'; }
+  } }, 'Copia il testo');
+  return h('details', { class: 'home-pdftext' }, h('summary', null, 'Testo letto dal PDF'), area, h('div', null, copy));
 }

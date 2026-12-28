@@ -1435,3 +1435,6 @@ a.home-balance .hint { margin: 0; }
 @media (max-width: 40rem) {
   .home-list th:nth-child(3), .home-spese .home-list td:nth-child(3) { max-width: 8rem; overflow: hidden; text-overflow: ellipsis; }
 }
+.home-pdftext { margin: .25rem 0 .75rem; }
+.home-pdftext summary { cursor: pointer; color: var(--muted); font-size: .85rem; }
+.home-pdftext textarea { width: 100%; margin: .5rem 0; font-size: .8rem; }

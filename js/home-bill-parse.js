@@ -40,6 +40,27 @@ const QTY = '(\\d{1,3}(?:\\.\\d{3})*(?:,\\d+)?|\\d+(?:,\\d+)?)';   // consumo
 const DATE = '(\\d{1,2}[./]\\d{1,2}[./]\\d{2,4})';
 const find = (text, re) => text.match(re);
 
+// Unità dei consumi come possono uscire dal PDF: «Smc», «S mc», «Sm c», «mc», «m³», «m3», «kWh», «kW h»
+const UNITS = { luce: 'k\\s?W\\s?h', gas: 'S\\s?m\\s?c|S\\s?m\\s?3|S\\s?m³|m\\s?c\\b|m³|m3\\b', acqua: 'm\\s?c\\b|m³|m3\\b' };
+const unitOf = (type) => UNITS[type] ?? `${UNITS.luce}|${UNITS.gas}`;
+// Consumo dopo un'etichetta («Quanto ho consumato?»): il primo numero seguito dall'unità entro 200 caratteri,
+// anche se in mezzo il PDF mette altre scritte («nel periodo», «consumi rilevati»…) o l'unità prima del numero
+function consumptionAfter(t, label) {
+  const i = t.search(label);
+  if (i < 0) return null;
+  const win = t.slice(i, i + 200).replace(label, ' ');
+  const u = unitOf(null);   // tutte le unità: il tipo potrebbe essere sbagliato
+  const m = win.match(new RegExp('(?<![\\d.,/])' + QTY + '\\s*(?:' + u + ')', 'i'))
+         ?? win.match(new RegExp('(?:' + u + ')\\s*' + QTY + '(?![\\d.,/])', 'i'));
+  return m ? parseNumber(m[1]) : null;
+}
+// Ripiego: un'etichetta di consumo con numero e unità in tutto il testo
+function consumptionAnywhere(t, type) {
+  const u = unitOf(type);
+  const m = t.match(new RegExp('(?:consumo|consumato|consumi)[^€]{0,80}?(?<![\\d.,/])' + QTY + '\\s*(?:' + u + ')', 'i'));
+  return m ? parseNumber(m[1]) : null;
+}
+
 // testo del PDF -> una riga sola con spazi semplici (le regole non dipendono da come il PDF va a capo)
 export const flatten = (text) => String(text ?? '').replace(/\s+/g, ' ').trim();
 
@@ -79,8 +100,7 @@ function parseEnel(t, out) {
   if (m) out.due_date = parseDate(m[1]);
   m = find(t, new RegExp('fattura elettronica n\\.\\s*(\\d+)\\s+del\\s+' + DATE, 'i'));
   if (m) { out.invoice_number = m[1]; out.issue_date = parseDate(m[2]); }
-  m = find(t, new RegExp('Quanto ho consumato\\?\\s*' + QTY + '\\s*(kWh|Smc)', 'i'));
-  if (m) out.consumption = parseNumber(m[1]);
+  out.consumption = consumptionAfter(t, /Quanto ho consumato\s*\?/i);
   // luce: periodo esatto dei consumi; gas: mesi della bolletta
   m = find(t, new RegExp('Consumo (?:rilevato|fatturato)\\s*\\(dal\\s+' + DATE + '\\s+al\\s+' + DATE + '\\)', 'i'));
   const range = m ? { from: parseDate(m[1]), to: parseDate(m[2]) } : monthRange(t);
@@ -162,6 +182,7 @@ export function parseBillText(text) {
   else if (supplier === 'TIM') parseTim(t, out);
   else if (supplier === 'Hera') parseHera(t, out);
   parseGeneric(t, out);
+  if (out.consumption == null && ['luce', 'gas', 'acqua'].includes(out.bill_type)) out.consumption = consumptionAnywhere(t, out.bill_type);
   out.found = Object.entries(out).filter(([k, v]) => k !== 'found' && v != null).map(([k]) => k);
   return out;
 }

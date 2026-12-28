@@ -139,3 +139,14 @@ test('Home lettura bollette: TIM e Hera', () => {
   const x = parseBillText('Un testo qualsiasi senza dati');
   eq(x.found, []);
 });
+
+test('Home lettura bollette: consumo del gas scritto in modi diversi', () => {
+  const base = (cons) => ENEL_GAS.replace('Quanto ho consumato?\n8Smc', cons);
+  eq(parseBillText(base('Quanto ho consumato?\n8Smc')).consumption, 8);
+  eq(parseBillText(base('Quanto ho consumato?\n8 S mc')).consumption, 8);
+  eq(parseBillText(base('Quanto ho consumato ?\nnel periodo\n12\nSmc')).consumption, 12);
+  eq(parseBillText(base('Quanto ho consumato?\nSmc\n9')).consumption, 9);
+  eq(parseBillText(base('Quanto ho consumato?\n1.024 Sm³')).consumption, 1024);
+  eq(parseBillText(base('Consumo fatturato nel periodo 15 Smc')).consumption, 15);
+  eq(parseBillText(base('Prezzo medio 0,95 €/Smc')).consumption, null);
+});
