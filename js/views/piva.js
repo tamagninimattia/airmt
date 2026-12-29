@@ -8,6 +8,7 @@ import { fmtEuro, fmtAmount, isoDate, parseAmount } from '../format.js';
 import * as M from '../piva-model.js';
 import * as C from '../piva-cnpadc-model.js';
 import * as T from '../piva-tax-model.js';
+import * as L from '../piva-lm-model.js';
 import { readFile } from '../import-view.js';
 
 const SQL_HINT = ' Se le tabelle di P.IVA non ci sono ancora, esegui su Supabase l\'SQL più recente di contabilita_schema.sql.';
@@ -17,7 +18,7 @@ const TABS = {
   imposte: { title: 'Imposte', draw: drawTaxes },
   cnpadc: { title: 'CNPADC', draw: drawCnpadc },
   bollo: { title: 'Bollo', draw: drawStamp },
-  lm: { title: 'Quadro LM', draw: () => drawLater('Quadro LM') },
+  lm: { title: 'Quadro LM', draw: drawLm },
   formazione: { title: 'Formazione', draw: () => drawLater('Formazione') },
 };
 
@@ -29,7 +30,7 @@ const fmtDate = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.sl
 
 export async function render(root, { params }) {
   const tab = TABS[params[0]] ? params[0] : 'panoramica';
-  const needsData = tab !== 'lm' && tab !== 'formazione';
+  const needsData = tab !== 'formazione';
   S = { root, tab, today: isoDate(), invoices: [], payments: [], params: [], cnpadcPayments: [] };
   if (!needsData) { draw(); return; }
   root.replaceChildren(h('div', { class: 'piva' }, h('h1', null, TABS[tab].title), h('p', { class: 'muted' }, 'Carico…')));
@@ -52,9 +53,10 @@ const loadTaxPayments = () => rowsAll(() => sb.from('piva_tax_payments').select(
 async function loadTab() {
   S.invoices = await load();
   if (S.tab === 'bollo') S.payments = await loadPayments();
-  if (S.tab === 'cnpadc' || S.tab === 'imposte') S.params = await loadParams();
-  if (S.tab === 'cnpadc' || S.tab === 'imposte') S.cnpadcPayments = await loadCnpadcPayments();
-  if (S.tab === 'imposte') {
+  const taxes = S.tab === 'imposte' || S.tab === 'lm';
+  if (S.tab === 'cnpadc' || taxes) S.params = await loadParams();
+  if (S.tab === 'cnpadc' || taxes) S.cnpadcPayments = await loadCnpadcPayments();
+  if (taxes) {
     try { S.taxPayments = await loadTaxPayments(); S.taxMissing = false; }
     catch { S.taxPayments = []; S.taxMissing = true; }   // tabella non ancora creata
   }
@@ -541,6 +543,120 @@ function openDeductibleDetail(y) {
   dlg.addEventListener('close', () => dlg.remove());
   document.body.append(dlg);
   dlg.showModal();
+}
+
+// ── Quadro LM: righi LM21-LM39 e LM41-LM49 del modello Redditi PF ───────────
+
+function drawLm() {
+  const cnYears = C.cnpadcYears(S.invoices, S.params, S.cnpadcPayments, S.today);
+  const years = T.taxYears(S.invoices, S.params, cnYears, S.cnpadcPayments, S.taxPayments, S.today);
+  page(h('h1', null, 'Quadro LM'),
+    S.taxMissing ? h('p', { class: 'hint warn' }, 'Versamenti delle imposte non disponibili.' + SQL_HINT) : '',
+    ...L.lmYears(years, S.params).map(lmYearCard));
+}
+
+// Casella del modello: numero di colonna, didascalia facoltativa e valore
+function lmBox(col, caption, value, cls = '') {
+  const empty = value === '' || value === 0 || value === false || value === null || value === undefined;
+  const text = value === true ? 'X' : typeof value === 'number' ? fmtAmount(value) : (value || '');
+  return h('span', { class: 'lm-box ' + cls + (empty ? ' empty' : '') },
+    h('span', { class: 'lm-col' }, String(col)), caption ? h('span', { class: 'lm-cap' }, caption) : '',
+    h('span', { class: 'lm-val' }, empty && typeof value === 'number' ? ',00' : text));
+}
+
+function lmYearCard(y) {
+  const r = y.rows;
+  const badges = [
+    y.estimated ? h('span', { class: 'badge muted', title: `Stima: il ${y.year} non è ancora finito` }, 'stimato') : '',
+    y.cpb ? h('span', { class: 'badge muted' }, 'concordato') : '',
+    !y.codes.activity || !y.codes.ateco ? h('span', { class: 'badge warn', title: 'Mancano i codici attività' }, 'codici mancanti') : '',
+  ];
+  const summary = !r ? '' : r.LM46 ? `Imposta a debito ${fmtEuro(r.LM46)}` : r.LM47 ? `Imposta a credito ${fmtEuro(r.LM47)}` : 'Niente da versare';
+  const { body, card } = yearSection(y.year, 'lm.chiusi', badges, summary);
+  const codesLine = h('div', { class: 'piva-params' },
+    h('span', null, `Modello Redditi PF ${y.year + 1}, periodo d'imposta ${y.year}`),
+    h('button', { type: 'button', class: 'quiet piva-pay', onclick: () => openLmCodes(y) }, 'Codici attività'));
+  if (!r) {
+    body.append(codesLine, h('p', { class: 'hint' }, `Nel ${y.year} c'era il concordato preventivo biennale: il quadro LM di quell'anno ha righi diversi e qui non si compila. I numeri sono nella scheda Imposte.`));
+    return card;
+  }
+  // rigo: codice, descrizione, caselle di dettaglio, casella finale
+  const rigo = (code, desc, details = [], total = null, cls = '') => h('tr', { class: cls || null },
+    h('th', { scope: 'row' }, code), desc ? h('td', { class: 'lm-desc' }, desc) : '',
+    h('td', desc ? null : { colspan: 2 }, h('div', { class: 'lm-details' }, details)), h('td', { class: 'lm-total' }, total));
+  const sec = (title) => h('tr', { class: 'lm-sec' }, h('th', { colspan: 4 }, title));
+  const t = h('table', { class: 'lm-form' }, h('tbody', null,
+    sec('Sezione III – Regime forfetario: determinazione del reddito'),
+    rigo('LM21', '', [
+      lmBox(1, 'Sussistenza requisiti accesso e assenza cause cessazione regime (art. 1, commi 54 e 71)', r.LM21[1], 'check'),
+      lmBox(2, 'Assenza cause ostative applicazione regime (art. 1, comma 57)', r.LM21[2], 'check'),
+      lmBox(3, 'Nuova attività (art. 1, comma 65)', r.LM21[3], 'check'),
+      lmBox(4, 'ATECO 2025', r.LM21[4], 'code')]),
+    rigo('LM22', '', [
+      lmBox(1, 'Codice attività', r.LM22[1], 'code'),
+      lmBox(2, 'Coefficiente redditività', r.LM22[2] ? pctTxt(r.LM22[2]) : '', 'pct'),
+      lmBox(3, 'Componenti positivi', r.LM22[3]),
+      lmBox(4, 'Diritto autore correlati', r.LM22[4]),
+      lmBox(5, 'Reddito per attività', r.LM22[5]),
+      lmBox(6, 'Impresa/lavoro autonomo', r.LM22[6], 'check'),
+      lmBox(7, 'Casi particolari', r.LM22[7], 'check')]),
+    rigo('LM34', 'Reddito lordo', [lmBox(1, 'Artigiani e commercianti', r.LM34[1]), lmBox(2, 'Gestione separata autonomi (art. 2 c. 26 L. 335/95)', r.LM34[2])], lmBox(3, '', r.LM34[3])),
+    rigo('LM35', 'Contributi previdenziali e assistenziali', [lmBox(1, 'Versati', r.LM35[1])], lmBox(2, '', r.LM35[2])),
+    rigo('LM36', 'Reddito netto', [], lmBox('', '', r.LM36), 'strong'),
+    rigo('LM37', 'Perdite pregresse', [lmBox(1, 'Artigiani e commercianti', r.LM37[1]), lmBox(2, 'Gestione separata autonomi', r.LM37[2]),
+      lmBox(3, 'Misura limitata 80%', r.LM37[3]), lmBox(4, 'Misura piena', r.LM37[4])], lmBox(5, '', r.LM37[5])),
+    rigo('LM38', 'Reddito al netto delle perdite soggetto ad imposta sostitutiva', [], lmBox('', '', r.LM38), 'strong'),
+    rigo('LM39', `Imposta sostitutiva (${pctTxt(y.rate)}, art. 1 L. 190/2014)`, [], lmBox('', '', r.LM39), 'strong'),
+    sec('Sezione IV – Determinazione dell\'imposta dovuta'),
+    rigo('LM41', 'Ritenute consorzio', [], lmBox('', '', r.LM41)),
+    rigo('LM42', 'Differenza', [], lmBox('', '', r.LM42)),
+    rigo('LM43', 'Eccedenza d\'imposta risultante dalla precedente dichiarazione', [], lmBox('', '', r.LM43)),
+    rigo('LM44', 'Eccedenza d\'imposta risultante dalla precedente dichiarazione compensata nel Mod. F24', [], lmBox('', '', r.LM44)),
+    rigo('LM45', 'Acconti', [lmBox(1, 'di cui sospesi', r.LM45[1])], lmBox(2, '', r.LM45[2])),
+    rigo('LM46', 'Imposta a debito', [], lmBox('', '', r.LM46), 'strong'),
+    rigo('LM47', 'Imposta a credito', [], lmBox('', '', r.LM47), 'strong'),
+    rigo('LM48', 'Eccedenza di rimanenze di cui al rigo LM3', [], lmBox('', '', r.LM48)),
+    rigo('LM49', 'Eccedenza contributi previdenziali e assistenziali di cui al rigo LM7 e LM35 (riportare tale importo nel quadro RP)', [], lmBox('', '', r.LM49))));
+  body.append(codesLine, h('div', { class: 'table-wrap' }, t));
+  return card;
+}
+
+// Codici attività dell'anno (LM22 col. 1 e LM21 col. 4), proposti dall'anno prima
+function openLmCodes(y) {
+  const own = S.params.find((r) => Number(r.year) === y.year)?.lm_codes ?? {};
+  const inp = (id, v, ph) => h('input', { id, inputmode: 'numeric', autocomplete: 'off', value: v ?? '', placeholder: ph ?? '' });
+  const activity = inp('lm-act', own.activity, y.codes.activity || '');
+  const ateco = inp('lm-ateco', own.ateco, y.codes.ateco || '');
+  const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
+  const save = h('button', { type: 'submit' }, 'Salva');
+  const dlg = h('dialog', { class: 'sheet small' },
+    h('form', { method: 'dialog', novalidate: true },
+      h('h2', null, `Codici attività ${y.year}`),
+      field('Codice attività (LM22)', activity, 'lm-act', h('p', { class: 'hint' }, 'Vuoto = quello dell\'anno prima.')),
+      field('Codice ATECO 2025 (LM21)', ateco, 'lm-ateco', h('p', { class: 'hint' }, 'Vuoto = quello dell\'anno prima.')),
+      error,
+      h('div', { class: 'actions' }, save, h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Annulla'))));
+  dlg.addEventListener('close', () => dlg.remove());
+  dlg.querySelector('form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    clearMsg();
+    const { row, errors } = L.validateLmCodes({ activity: activity.value, ateco: ateco.value });
+    if (errors.length) { error.textContent = errors.join(' '); error.hidden = false; return; }
+    save.disabled = true;
+    try {
+      await saveYearRow(y.year, row);
+      dlg.close();
+      say(`Codici attività ${y.year} salvati.`);
+      await reload();
+    } catch (e) {
+      error.textContent = 'Codici non salvati: ' + e.message + '.' + SQL_HINT;
+      error.hidden = false;
+      save.disabled = false;
+    }
+  });
+  document.body.append(dlg);
+  dlg.showModal();
+  activity.focus();
 }
 
 // ── CNPADC: contributi alla Cassa dei dottori commercialisti ────────────────

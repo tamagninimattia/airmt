@@ -1407,6 +1407,7 @@ alter table public.piva_years add column if not exists tax_cpb_rate numeric(5,2)
 alter table public.piva_years add column if not exists tax_cpb_base numeric(14,2) check (tax_cpb_base >= 0);       -- concordato: reddito di riferimento scritto a mano, vuoto = reddito lordo dell'ultimo anno senza concordato
 alter table public.piva_years add column if not exists tax_deductible numeric(14,2) check (tax_deductible >= 0);   -- contributi dedotti scritti a mano, vuoto = calcolati
 alter table public.piva_years add column if not exists tax_deadlines jsonb;                                         -- scadenze prorogate { A1, A2, S }
+alter table public.piva_years add column if not exists lm_codes jsonb;                                              -- Quadro LM: { activity (LM22 col. 1), ateco (LM21 col. 4) }, vuoto = quelli dell'anno prima
 
 -- P.IVA: versamenti dell'imposta sostitutiva, ognuno per una rata dell'anno d'imposta (A1, A2 acconti, S saldo)
 create table if not exists public.piva_tax_payments (
