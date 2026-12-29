@@ -545,7 +545,7 @@ function openDeductibleDetail(y) {
   dlg.showModal();
 }
 
-// ── Quadro LM: righi LM21-LM39 e LM41-LM49 del modello Redditi PF ───────────
+// ── Quadro LM: righi LM21-LM39 e LM42-LM47 del modello Redditi PF ───────────
 
 function drawLm() {
   const cnYears = C.cnpadcYears(S.invoices, S.params, S.cnpadcPayments, S.today);
@@ -568,18 +568,14 @@ function lmYearCard(y) {
   const r = y.rows;
   const badges = [
     y.estimated ? h('span', { class: 'badge muted', title: `Stima: il ${y.year} non è ancora finito` }, 'stimato') : '',
-    y.cpb ? h('span', { class: 'badge muted' }, 'concordato') : '',
+    y.cpb ? h('span', { class: 'badge muted', title: 'Concordato Preventivo Biennale' }, 'concordato') : '',
     !y.codes.activity || !y.codes.ateco ? h('span', { class: 'badge warn', title: 'Mancano i codici attività' }, 'codici mancanti') : '',
   ];
-  const summary = !r ? '' : r.LM46 ? `Imposta a debito ${fmtEuro(r.LM46)}` : r.LM47 ? `Imposta a credito ${fmtEuro(r.LM47)}` : 'Niente da versare';
+  const summary = r.LM46 ? `Imposta a debito ${fmtEuro(r.LM46)}` : r.LM47 ? `Imposta a credito ${fmtEuro(r.LM47)}` : 'Niente da versare';
   const { body, card } = yearSection(y.year, 'lm.chiusi', badges, summary);
   const codesLine = h('div', { class: 'piva-params' },
     h('span', null, `Modello Redditi PF ${y.year + 1}, periodo d'imposta ${y.year}`),
     h('button', { type: 'button', class: 'quiet piva-pay', onclick: () => openLmCodes(y) }, 'Codici attività'));
-  if (!r) {
-    body.append(codesLine, h('p', { class: 'hint' }, `Nel ${y.year} c'era il concordato preventivo biennale: il quadro LM di quell'anno ha righi diversi e qui non si compila. I numeri sono nella scheda Imposte.`));
-    return card;
-  }
   // rigo: codice, descrizione, caselle di dettaglio, casella finale
   const rigo = (code, desc, details = [], total = null, cls = '') => h('tr', { class: cls || null },
     h('th', { scope: 'row' }, code), desc ? h('td', { class: 'lm-desc' }, desc) : '',
@@ -600,23 +596,27 @@ function lmYearCard(y) {
       lmBox(5, 'Reddito per attività', r.LM22[5]),
       lmBox(6, 'Impresa/lavoro autonomo', r.LM22[6], 'check'),
       lmBox(7, 'Casi particolari', r.LM22[7], 'check')]),
+    ...(r.LM32 ? [
+      sec('Reddito CPB'),
+      rigo('LM32', 'Reddito concordato ad imposta sostitutiva CPB (art. 31-bis D.Lgs. 13/2024)',
+        [lmBox(1, 'Reddito concordato', r.LM32[1]), lmBox(2, 'Reddito effettivo anno precedente', r.LM32[2])], lmBox(3, 'Quota incrementale imponibile', r.LM32[3])),
+      rigo('LM33', 'Reddito concordato ad imposta sostitutiva forfetari (art. 1 L. 190/2014)', [], lmBox(1, 'Reddito CPB al netto della quota incrementale', r.LM33)),
+    ] : []),
     rigo('LM34', 'Reddito lordo', [lmBox(1, 'Artigiani e commercianti', r.LM34[1]), lmBox(2, 'Gestione separata autonomi (art. 2 c. 26 L. 335/95)', r.LM34[2])], lmBox(3, '', r.LM34[3])),
     rigo('LM35', 'Contributi previdenziali e assistenziali', [lmBox(1, 'Versati', r.LM35[1])], lmBox(2, '', r.LM35[2])),
     rigo('LM36', 'Reddito netto', [], lmBox('', '', r.LM36), 'strong'),
-    rigo('LM37', 'Perdite pregresse', [lmBox(1, 'Artigiani e commercianti', r.LM37[1]), lmBox(2, 'Gestione separata autonomi', r.LM37[2]),
-      lmBox(3, 'Misura limitata 80%', r.LM37[3]), lmBox(4, 'Misura piena', r.LM37[4])], lmBox(5, '', r.LM37[5])),
     rigo('LM38', 'Reddito al netto delle perdite soggetto ad imposta sostitutiva', [], lmBox('', '', r.LM38), 'strong'),
-    rigo('LM39', `Imposta sostitutiva (${pctTxt(y.rate)}, art. 1 L. 190/2014)`, [], lmBox('', '', r.LM39), 'strong'),
+    typeof r.LM39 === 'object'
+      ? rigo('LM39', `Imposta sostitutiva (${pctTxt(y.cpbRate)} e ${pctTxt(y.rate)})`, [lmBox(1, 'Art. 31-bis D.Lgs. 13/2024', r.LM39[1])], lmBox(2, 'Art. 1 L. 190/2014', r.LM39[2]), 'strong')
+      : rigo('LM39', `Imposta sostitutiva (${pctTxt(y.rate)})`, [], lmBox('', 'Art. 1 L. 190/2014', r.LM39), 'strong'),
     sec('Sezione IV – Determinazione dell\'imposta dovuta'),
-    rigo('LM41', 'Ritenute consorzio', [], lmBox('', '', r.LM41)),
     rigo('LM42', 'Differenza', [], lmBox('', '', r.LM42)),
     rigo('LM43', 'Eccedenza d\'imposta risultante dalla precedente dichiarazione', [], lmBox('', '', r.LM43)),
     rigo('LM44', 'Eccedenza d\'imposta risultante dalla precedente dichiarazione compensata nel Mod. F24', [], lmBox('', '', r.LM44)),
     rigo('LM45', 'Acconti', [lmBox(1, 'di cui sospesi', r.LM45[1])], lmBox(2, '', r.LM45[2])),
     rigo('LM46', 'Imposta a debito', [], lmBox('', '', r.LM46), 'strong'),
     rigo('LM47', 'Imposta a credito', [], lmBox('', '', r.LM47), 'strong'),
-    rigo('LM48', 'Eccedenza di rimanenze di cui al rigo LM3', [], lmBox('', '', r.LM48)),
-    rigo('LM49', 'Eccedenza contributi previdenziali e assistenziali di cui al rigo LM7 e LM35 (riportare tale importo nel quadro RP)', [], lmBox('', '', r.LM49))));
+));
   body.append(codesLine, h('div', { class: 'table-wrap' }, t));
   return card;
 }

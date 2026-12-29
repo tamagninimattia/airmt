@@ -1,4 +1,4 @@
-// P.IVA, Quadro LM: righi LM21-LM39 e LM41-LM49 dagli anni della scheda Imposte (dati inventati)
+// P.IVA, Quadro LM: righi LM21-LM39 e LM42-LM47 dagli anni della scheda Imposte (dati inventati)
 import { test, eq } from './runner.js';
 import * as T from '../js/piva-tax-model.js';
 import * as L from '../js/piva-lm-model.js';
@@ -23,7 +23,7 @@ test('Quadro LM: righi della Sezione III e IV', () => {
   // 23.400 − 2.000 = 21.400 al 15% = 3.210
   eq([y25.LM34[3], y25.LM35, y25.LM36, y25.LM38, y25.LM39, y25.LM42], [23400, { 1: 2000, 2: 2000 }, 21400, 21400, 3210, 3210]);
   // credito 2024 di 440 compensato; acconti 1.170 + 1.170 (compensazione compresa): a debito 3.210 − 2.340
-  eq([y25.LM43, y25.LM44, y25.LM45[2], y25.LM46, y25.LM47, y25.LM49], [440, 440, 2340, 870, 0, 0]);
+  eq([y25.LM43, y25.LM44, y25.LM45[2], y25.LM46, y25.LM47], [440, 440, 2340, 870, 0]);
   // 2024: acconti 2.780 su un'imposta di 2.340: a credito 440
   const y24 = ys.find((y) => y.year === 2024).rows;
   eq([y24.LM39, y24.LM43, y24.LM45[2], y24.LM46, y24.LM47], [2340, 0, 2780, 0, 440]);
@@ -32,11 +32,15 @@ test('Quadro LM: righi della Sezione III e IV', () => {
   eq([y23.LM21[3], y23.LM39], [true, 1560]);
 });
 
-test('Quadro LM: contributi oltre il reddito lordo in LM49, concordato e anni senza fatture', () => {
+test('Quadro LM: contributi oltre il reddito, concordato e anni senza fatture', () => {
   const y24 = lm([...params, { year: 2024, tax_deductible: 30000 }]).find((y) => y.year === 2024).rows;
-  eq([y24.LM35, y24.LM36, y24.LM39, y24.LM49], [{ 1: 30000, 2: 15600 }, 0, 0, 14400]);
-  const c = lm([...params, { year: 2024, tax_cpb_income: 10000 }]).find((y) => y.year === 2024);
-  eq([c.cpb, c.rows], [true, null]);
+  eq([y24.LM35, y24.LM36, y24.LM39], [{ 1: 30000, 2: 15600 }, 0, 0]);
+  // concordato 40.000 sul reddito 2023 di 31.200: incrementale 8.800 al 10% = 880, ordinaria 31.200 al 15% = 4.680
+  const c = lm([...params, { year: 2024, tax_cpb_income: 40000 }]).find((y) => y.year === 2024);
+  eq([c.cpb, c.rows.LM32, c.rows.LM33, c.rows.LM34[3], c.rows.LM36, c.rows.LM39, c.rows.LM42],
+    [true, { 1: 40000, 2: 31200, 3: 8800 }, 31200, 15600, 31200, { 1: 880, 2: 4680 }, 4680]);
+  // acconti 2024 sull'imposta 2023: 2.780 versati, a debito 4.680 − 2.780
+  eq([c.rows.LM45[2], c.rows.LM46, c.rows.LM47], [2780, 1900, 0]);
   // l'anno dopo l'ultimo con fatture (solo acconti) non ha il quadro
   eq(L.lmYears(T.taxYears(invoices, params, [], [], pays, '2025-12-01'), params).map((y) => y.year), [2025, 2024, 2023]);
 });

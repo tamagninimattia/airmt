@@ -58,6 +58,8 @@
   --graad-paper: #f3f4f1; --graad-green: #7cc254; --graad-ink: #1d1d1b; --graad-muted: #55564f; --graad-dot: rgb(0 0 0 / .07);
   --ai-bg: #0b0b0d; --ai-ink: #ffffff; --ai-muted: #9ea2ab; --ai-blue: #2aa7e6; --ai-purple: #7b4fc9;
   --bgs-bg: #0d0d0d; --bgs-silver: #d3d6da; --bgs-gold: #dcb76d;
+  /* P.IVA, Quadro LM: colori del modello dell'Agenzia delle Entrate (deciso con Mattia) */
+  --lm-band: #b6c0d4; --lm-paper: #ffffff; --lm-ink: #1b1b1b; --lm-line: #26467a; --lm-box-line: #8f9bb5; --lm-muted: #8a93a6;
   --ca-bg-1: #1b2233; --ca-bg-2: #0b0e16; --ca-ink: #ffffff; --ca-muted: #b8bfcc; --ca-glow-1: rgb(64 118 214 / .35); --ca-glow-2: rgb(123 79 201 / .25);
   /* colori delle categorie dei preferiti: gli 8 toni della palette di riferimento per fondo scuro */
   --cat-blu: #338ced; --cat-arancio: #e76624; --cat-acqua: #00a888; --cat-giallo: #d28e05;
@@ -1532,22 +1534,26 @@ dialog.sheet.piva-ded { width: min(64rem, calc(100vw - 2rem)); }
 .piva-narrow { max-width: 48rem; }
 .piva-list input.piva-cell { width: 6rem; min-height: 0; padding: .3rem .5rem; }
 
-/* P.IVA, Quadro LM: righi come nel modello (codice, descrizione, caselle numerate, casella finale a destra) */
-.lm-form { width: 100%; min-width: 56rem; border-collapse: collapse; font-size: .9rem; }
-.lm-form th[scope="row"] { width: 3.6rem; padding: .45rem .5rem; text-align: left; font-weight: 700; color: var(--ink); vertical-align: middle; white-space: nowrap; }
-.lm-form td { padding: .35rem .5rem; border-top: 1px solid var(--line-soft); vertical-align: middle; }
-.lm-form th[scope="row"] { border-top: 1px solid var(--line-soft); }
-.lm-form tr.lm-sec th { padding: 1rem .5rem .35rem; text-align: left; color: var(--muted); font-size: .8rem; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
-.lm-form tr.strong .lm-desc, .lm-form tr.strong .lm-val { font-weight: 600; }
-.lm-desc { color: var(--ink); width: 22rem; }
-.lm-details { display: flex; flex-wrap: wrap; gap: .35rem; }
+/* P.IVA, Quadro LM: righi come nel modello dell'Agenzia delle Entrate, con i suoi colori (deciso con Mattia):
+   fascia azzurro-grigia, caselle bianche, linee e numeri di colonna blu scuro, testo nero */
+.lm-form { width: 100%; min-width: 56rem; border-collapse: collapse; font-size: .88rem; color: var(--lm-ink); background: var(--lm-band);
+  border-top: 2px solid var(--lm-line); border-bottom: 2px solid var(--lm-line); }
+.piva-lm .table-wrap { border: 0; background: transparent; }
+.lm-form th[scope="row"] { width: 3.6rem; padding: .4rem .5rem; text-align: left; font-weight: 700; vertical-align: middle; white-space: nowrap; }
+.lm-form th[scope="row"], .lm-form td { border-top: 1px solid var(--lm-line); }
+.lm-form td { padding: .3rem .5rem; vertical-align: middle; }
+.lm-form tr.lm-sec th { padding: .9rem .5rem .3rem; text-align: left; background: var(--lm-paper); color: var(--lm-line); font-size: .78rem; font-weight: 700;
+  text-transform: uppercase; letter-spacing: .04em; border-top: 2px solid var(--lm-line); }
+.lm-form tr.strong .lm-desc, .lm-form tr.strong .lm-val { font-weight: 700; }
+.lm-desc { width: 22rem; }
+.lm-details { display: flex; flex-wrap: wrap; gap: .3rem; }
 .lm-total { width: 11rem; }
 .lm-box { position: relative; display: inline-flex; flex-direction: column; justify-content: flex-end; min-width: 7.5rem; max-width: 15rem;
-  padding: .15rem .45rem .2rem 1.1rem; border: 1px solid var(--line); border-radius: .3rem; background: var(--field-bg); }
+  padding: .15rem .45rem .2rem 1.1rem; border: 1px solid var(--lm-box-line); border-radius: 0; background: var(--lm-paper); color: var(--lm-ink); }
 .lm-total .lm-box { display: flex; max-width: none; }
-.lm-box .lm-col { position: absolute; top: .1rem; left: .3rem; font-size: .68rem; color: var(--muted); }
-.lm-box .lm-cap { font-size: .7rem; line-height: 1.2; color: var(--muted); }
-.lm-box .lm-val { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.lm-box.empty .lm-val { color: var(--muted); }
+.lm-box .lm-col { position: absolute; top: .1rem; left: .3rem; font-size: .66rem; color: var(--lm-line); }
+.lm-box .lm-cap { font-size: .68rem; line-height: 1.2; color: var(--lm-line); }
+.lm-box .lm-val { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; font-size: .95rem; }
+.lm-box.empty .lm-val { color: var(--lm-muted); }
 .lm-box.check, .lm-box.code, .lm-box.pct { min-width: 0; }
 .lm-box.check .lm-val { text-align: center; font-weight: 700; }
