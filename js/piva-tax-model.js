@@ -143,6 +143,7 @@ export function taxYears(invoices, params, cnYears, cnPayments, payments, today)
   for (const x of payments) ys.add(Number(x.year));
   const out = [];
   const taxOf = {};
+  const creditOf = {}; // credito di un anno chiuso: { amount, date } compensato alla scadenza del suo saldo
   const grossOf = {}; // reddito lordo dichiarato degli anni senza concordato, per il riferimento del concordato
   for (const year of [...ys].sort((a, b) => a - b)) {
     const p = taxParams(params, year);
@@ -170,14 +171,24 @@ export function taxYears(invoices, params, cnYears, cnPayments, payments, today)
       cpb = { refYear: p.cpbBase !== null || !Number.isFinite(refYear) ? null : refYear, base, manualBase: p.cpbBase !== null,
         ordinary, ordinaryTax, incremental, rate: p.cpbRate, incrementalTax };
     }
-    taxOf[year] = tax;
+    // gli acconti dell'anno dopo si calcolano sulla sola imposta ordinaria, senza l'incrementale (deciso con Mattia)
+    taxOf[year] = cpb ? cpb.ordinaryTax : tax;
     const prevTax = taxOf[year - 1] ?? 0;
-    const pays = payments.filter((x) => Number(x.year) === year);
     const make = (code, legal, amount) => ({ code, label: INSTALLMENTS[code], f24: F24_CODES[code], legal,
       deadline: p.deadlines[code] ?? nextWorkingDay(legal), extended: Boolean(p.deadlines[code]), amount: round2(amount) });
     const [p1, p2] = accontoPct(year);
     const a1 = round2(prevTax * p1 / 100);
     const a2 = p1 + p2 === 100 ? round2(prevTax - a1) : round2(prevTax * p2 / 100);
+    // credito dell'anno prima: compensato alla scadenza del suo saldo (deciso con Mattia), prima sul 1° acconto,
+    // il resto sul 2° (che così riduce anche il saldo); versamenti in memoria, non modificabili
+    const pays = payments.filter((x) => Number(x.year) === year);
+    const cr = creditOf[year - 1];
+    if (cr) {
+      const onA1 = Math.min(cr.amount, a1);
+      const note = `credito ${year - 1} compensato`;
+      if (onA1 > 0) pays.push({ id: `credit-${year}-A1`, year, installment: 'A1', paid_date: cr.date, amount: onA1, note, credit: true });
+      if (cr.amount - onA1 > 0) pays.push({ id: `credit-${year}-A2`, year, installment: 'A2', paid_date: cr.date, amount: round2(cr.amount - onA1), note, credit: true });
+    }
     const acconti = [make('A1', `${year}-06-30`, a1), make('A2', `${year}-11-30`, a2)]
       .filter((r) => r.amount > 0 || pays.some((x) => x.installment === r.code))
       .map((r) => settle(r, pays, today, false));
@@ -190,9 +201,10 @@ export function taxYears(invoices, params, cnYears, cnPayments, payments, today)
     const installments = [...acconti];
     if (incremental > 0 || pays.some((x) => x.installment === 'I')) installments.push(settle(make('I', `${year}-11-30`, incremental), pays, today, false));
     const saldoRow = make('S', `${year + 1}-06-30`, Math.max(0, saldo));
+    if (saldo < 0 && !open) creditOf[year] = { amount: -saldo, date: saldoRow.deadline };
     if (saldoRow.amount > 0 || pays.some((x) => x.installment === 'S')) installments.push(settle(saldoRow, pays, today, open));
     out.push({ year, params: p, open, income, withPlanned: open ? b.planned : 0, effective, deducted, deductible, gross, reddito, cpb, tax,
-      prevTax, accontiCounted, saldo, credit: saldo < 0 ? -saldo : 0, installments,
+      prevTax, accontiCounted, saldo, credit: saldo < 0 ? -saldo : 0, creditDate: saldo < 0 ? saldoRow.deadline : null, installments,
       total: round2(installments.reduce((s, r) => s + r.amount, 0)),
       paid: round2(pays.reduce((s, x) => s + Number(x.amount), 0)),
       residual: round2(installments.reduce((s, r) => s + r.residual, 0)),

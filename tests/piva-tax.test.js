@@ -48,9 +48,23 @@ test('Imposte: concordato, contributi a mano e scadenze prorogate', () => {
   const inc = y24.installments.find((r) => r.code === 'I');
   eq([inc.amount, inc.f24, inc.deadline, y24.saldo], [220, '4072', '2024-12-02', 1170]);
   eq([y25.deductible, y25.reddito, y25.tax, y25.cpb], [400, 23000, 3450, null]);
+  // acconti 2025 sulla sola imposta ordinaria del 2024 (1.170), senza l'incrementale
   // acconti 2025 sull'imposta concordata del 2024; nessun versamento: contano zero, saldo pieno
   const s = y25.installments.find((r) => r.code === 'S');
-  eq([y25.installments.map((r) => r.amount), s.deadline, s.extended, y25.saldo], [[695, 695, 3450], '2026-07-21', true, 3450]);
+  eq([y25.installments.map((r) => r.amount), s.deadline, s.extended, y25.saldo], [[585, 585, 3450], '2026-07-21', true, 3450]);
+});
+
+test('Imposte: credito compensato alla scadenza del suo saldo', () => {
+  const l = [inv('0', '2023-03-01', 40000, { paid_date: '2023-04-01' }), ...list];   // imposta 2023: 4.680
+  const pays = [{ id: 'a', year: 2024, installment: 'A1', paid_date: '2024-07-01', amount: 2340 },
+    { id: 'b', year: 2024, installment: 'A2', paid_date: '2024-12-02', amount: 2340 }];
+  const ys = T.taxYears(l, [], [], [], pays, '2026-03-01');
+  const y24 = ys.find((y) => y.year === 2024), y25 = ys.find((y) => y.year === 2025);
+  // 2024: imposta 2.340, acconti 4.680 -> credito 2.340 compensato il 30/06/2025
+  eq([y24.tax, y24.credit, y24.creditDate], [2340, 2340, '2025-06-30']);
+  // 2025: acconti 1.170 + 1.170 coperti dal credito alla stessa data, saldo = 3.510 − 2.340
+  eq(y25.installments.slice(0, 2).map((r) => [r.code, r.paid, r.residual, r.status]), [['A1', 1170, 0, 'versato'], ['A2', 1170, 0, 'versato']]);
+  eq([y25.saldo, y25.payments.every((x) => x.credit && x.paid_date === '2025-06-30')], [1170, true]);
 });
 
 test('Imposte: concordato con i contributi dedotti, riferimento a mano e sotto il riferimento', () => {

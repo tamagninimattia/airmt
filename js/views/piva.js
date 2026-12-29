@@ -395,7 +395,7 @@ function taxYearCard(y) {
         row(`Imposta (${pctTxt(p.rate)})`, fmtAmount(y.tax), 'total')]),
       y.cpb?.incrementalTax ? row('Imposta incrementale (versata a parte)', '− ' + fmtAmount(y.cpb.incrementalTax), null, 'Entro il 2° acconto dello stesso anno, codice F24 4072') : '',
       y.accontiCounted ? row('Acconti', '− ' + fmtAmount(y.accontiCounted), null, `1° e 2° acconto: ${T.accontoPct(y.year).map(pctTxt).join(' e ')} dell'imposta ${y.year - 1} (${fmtEuro(y.prevTax)})`) : '',
-      row(y.saldo < 0 ? 'Credito' : `Saldo (${fmtDate(`${y.year + 1}-06-30`)})`, fmtAmount(Math.abs(y.saldo)), 'total'))));
+      row(y.saldo < 0 ? `Credito (compensato il ${fmtDate(y.creditDate)})` : `Saldo (${fmtDate(`${y.year + 1}-06-30`)})`, fmtAmount(Math.abs(y.saldo)), 'total'))));
   const tbody = h('tbody');
   for (const r of y.installments) {
     const st = CNPADC_STATUS[r.status];
@@ -687,7 +687,7 @@ function paymentList(kind, y) {
     h('ul', null, y.payments.map((x) => h('li', null,
       h('span', { class: 'nowrap' }, fmtDate(x.paid_date)), h('b', { class: 'num' }, fmtEuro(x.amount)),
       h('span', { class: 'muted' }, K.names[x.installment] ?? '', x.note ? ' · ' + x.note : ''),
-      h('span', { class: 'act' },
+      x.credit ? h('span', { class: 'act' }) : h('span', { class: 'act' },
         h('button', { type: 'button', class: 'icon-btn', title: 'Modifica', 'aria-label': `Modifica il versamento del ${fmtDate(x.paid_date)}`, onclick: () => openInstPayment(kind, y, null, x) }, '✎'),
         h('button', { type: 'button', class: 'icon-btn', title: 'Elimina', 'aria-label': `Elimina il versamento del ${fmtDate(x.paid_date)}`, onclick: () => removeInstPayment(kind, x) }, '✕')))))) : '';
 }
