@@ -687,7 +687,8 @@ function fpcTable(reg, trienni) {
   for (const t of trienni) {
     const r = t[reg], tg = t.targets[reg];
     const minYear = isMef ? `${tg.year} (rev. ${tg.yearRev}, ESG ${tg.yearEsg})` : `${tg.year} (obbl. ${tg.yearMand})`;
-    const minTri = isMef ? `${tg.tri} (rev. ${tg.triRev}, ESG ${tg.triEsg})` : `${tg.tri} (obbl. ${tg.triMand})`;
+    const tt = r.triTargets;
+    const minTri = isMef ? `${tt.tri} (rev. ${tt.triRev}, ESG ${fmtCred(tt.triEsg)})` : `${tt.tri} (obbl. ${tt.triMand})`;
     const totTxt = isMef ? `${fmtCred(r.totals.mef)} (rev. ${fmtCred(r.totals.rev)}, ESG ${fmtCred(r.totals.esg)})` : `${fmtCred(r.totals.cndcec)} (obbl. ${fmtCred(r.totals.cndcecMand)})`;
     // triennio comprimibile (deciso con Mattia): di base chiusi quelli «Ok», la scelta si ricorda nel browser
     const key = `${reg}-${t.start}`;
@@ -714,6 +715,7 @@ function fpcTable(reg, trienni) {
         i === 0 ? h('th', { rowspan: 3, class: 'fpc-tri', scope: 'rowgroup' },
           toggle,
           h('div', { class: 'muted' }, 'Minimo annuo ', h('b', null, minYear)),
+          r.esgExempt ? h('div', { class: 'muted' }, 'Con esonero ESG ', h('b', null, `${tg.yearNoEsg} (rev. ${tg.yearRev})`)) : '',
           h('div', { class: 'muted' }, 'Minimo triennio ', h('b', null, minTri)),
           h('div', { class: 'muted' }, 'Totale ', h('b', null, totTxt)),
           h('button', { type: 'button', class: 'quiet piva-pay', onclick: () => openTargets(t) }, 'Target')) : '',
@@ -748,7 +750,7 @@ async function saveExempt(reg, year, value) {
 function openTargets(t) {
   const fields = {
     cndcec: [['year', 'Crediti annui'], ['yearMand', 'di cui obbligatori'], ['tri', 'Crediti nel triennio'], ['triMand', 'di cui obbligatori']],
-    mef: [['year', 'Crediti annui'], ['yearRev', 'di cui revisione (A)'], ['yearEsg', 'di cui ESG (D)'], ['tri', 'Crediti nel triennio'], ['triRev', 'di cui revisione (A)'], ['triEsg', 'di cui ESG (D)']],
+    mef: [['year', 'Crediti annui'], ['yearRev', 'di cui revisione (A)'], ['yearEsg', 'di cui ESG (D)'], ['yearNoEsg', 'Crediti annui con esonero ESG'], ['tri', 'Crediti nel triennio'], ['triRev', 'di cui revisione (A)'], ['triEsg', 'di cui ESG (D)']],
   };
   const inputs = { cndcec: {}, mef: {} };
   const group = (reg, title) => h('fieldset', { class: 'fpc-targets' }, h('legend', null, title),

@@ -6,7 +6,8 @@
 //   quelli oltre i limiti del programma. I totali di un anno sono le somme dei corsi con la data in quell'anno.
 // - Esonero per anno e regolamento (`piva_years.fpc_cndcec_exempt`, `fpc_mef_exempt`): «Non iscritto» o «Esonero
 //   completo»; l'anno è a posto. Solo per il MEF anche «Esonero ESG» (deciso con Mattia): l'anno non deve avere i
-//   crediti ESG minimi, il resto sì, e nel triennio non si controlla il minimo triennale ESG.
+//   crediti ESG e il minimo annuo è quello con esonero ESG (di base 20, di cui revisione come sempre); nel triennio
+//   il minimo ESG si riduce in proporzione agli anni senza esonero ESG (30 × 2 / 3 = 20).
 // - Target per triennio (`piva_years.fpc_targets` sulla riga del primo anno; un triennio senza target prende quelli
 //   del triennio prima): CNDCEC crediti annui e di cui obbligatori, triennali e di cui obbligatori; MEF crediti
 //   annui, di cui revisione (A) e di cui ESG (D), e gli stessi triennali.
@@ -24,7 +25,7 @@ export const MEF_SUBJECTS = { a: 'A · Caratterizzanti', b: 'B · Economia azien
 // valori di partenza dal file di Mattia (regolamenti in vigore quando l'ha compilato)
 export const DEFAULT_TARGETS = {
   cndcec: { year: 20, yearMand: 0, tri: 90, triMand: 9 },
-  mef: { year: 25, yearRev: 10, yearEsg: 10, tri: 75, triRev: 30, triEsg: 30 },
+  mef: { year: 25, yearRev: 10, yearEsg: 10, yearNoEsg: 20, tri: 75, triRev: 30, triEsg: 30 },
 };
 
 export const trienniumOf = (year) => year - ((((year - FIRST_TRIENNIUM) % 3) + 3) % 3);
@@ -82,7 +83,8 @@ export function trainingTrienni(courses, params, today) {
         const t = yearTotals(courses, year);
         const exempt = params.find((r) => Number(r.year) === year)?.[exemptCol] || '';
         const esgOnly = exempt === ESG_EXEMPTION;
-        const complete = checks.every(([field, target]) => (esgOnly && field === 'esg') || t[field] >= targets[key][target]);
+        const complete = checks.every(([field, target]) => (esgOnly && field === 'esg')
+          || t[field] >= targets[key][esgOnly && target === 'year' ? 'yearNoEsg' : target]);
         return { year, exempt, fullExempt: isFull(exempt), esgExempt: esgOnly, ...t,
           status: yearStatus(complete, isFull(exempt), year, thisYear) };
       });
@@ -90,10 +92,13 @@ export function trainingTrienni(courses, params, today) {
       for (const [field] of triChecks) totals[field] = round2(years.reduce((s, y) => s + y[field], 0));
       const anyExempt = years.some((y) => y.fullExempt);
       const esgExempt = years.some((y) => y.esgExempt);
+      // minimi del triennio, con quello ESG ridotto in proporzione agli anni con esonero ESG
+      const triTargets = { ...targets[key] };
+      if (esgExempt) triTargets.triEsg = round2(triTargets.triEsg * years.filter((y) => !y.esgExempt).length / 3);
       const yearsOk = years.every((y) => y.status === 'ok' || y.status === 'esonero');
-      const triOk = anyExempt || triChecks.every(([field, target]) => (esgExempt && field === 'esg') || totals[field] >= targets[key][target]);
+      const triOk = anyExempt || triChecks.every(([field, target]) => totals[field] >= triTargets[target]);
       const status = yearsOk && triOk ? 'ok' : end >= thisYear ? 'in-corso' : 'incompleto';
-      return { years, totals, anyExempt, esgExempt, status };
+      return { years, totals, anyExempt, esgExempt, triTargets, status };
     };
     out.push({ start, end, targets,
       cndcec: reg('cndcec', 'fpc_cndcec_exempt', [['cndcec', 'year'], ['cndcecMand', 'yearMand']], [['cndcec', 'tri'], ['cndcecMand', 'triMand']]),
