@@ -689,6 +689,22 @@ function fpcTable(reg, trienni) {
     const minYear = isMef ? `${tg.year} (rev. ${tg.yearRev}, ESG ${tg.yearEsg})` : `${tg.year} (obbl. ${tg.yearMand})`;
     const minTri = isMef ? `${tg.tri} (rev. ${tg.triRev}, ESG ${tg.triEsg})` : `${tg.tri} (obbl. ${tg.triMand})`;
     const totTxt = isMef ? `${fmtCred(r.totals.mef)} (rev. ${fmtCred(r.totals.rev)}, ESG ${fmtCred(r.totals.esg)})` : `${fmtCred(r.totals.cndcec)} (obbl. ${fmtCred(r.totals.cndcecMand)})`;
+    // triennio comprimibile (deciso con Mattia): di base chiusi quelli «Ok», la scelta si ricorda nel browser
+    const key = `${reg}-${t.start}`;
+    const closed = fpcFolds()[key] ?? r.status === 'ok';
+    const toggle = h('button', { type: 'button', class: 'fpc-tri-name', 'aria-expanded': String(!closed),
+      title: closed ? 'Apri il triennio' : 'Chiudi il triennio',
+      onclick: () => { remember('formazione.chiusi', JSON.stringify({ ...fpcFolds(), [key]: !closed })); draw(); } },
+      h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'), `${t.start} - ${t.end}`);
+    const statusCell = (rowspan) => h('td', { rowspan, class: 'fpc-tri-status' }, fpcBadge(r.status, r.anyExempt && r.status === 'ok' ? 'Triennio con esonero: bastano gli anni senza esonero' : null));
+    if (closed) {
+      tbody.append(h('tr', { class: 'fpc-last fpc-closed' },
+        h('th', { class: 'fpc-tri', scope: 'row' }, toggle, h('div', { class: 'muted' }, 'Totale ', h('b', null, totTxt))),
+        h('td', { colspan: cols.length + 3, class: 'muted' },
+          r.years.map((y) => `${y.year} ${y.exempt ? y.exempt.toLowerCase() : FPC_STATUS[y.status].label}`).join(' · ')),
+        statusCell(1)));
+      continue;
+    }
     r.years.forEach((y, i) => {
       const sel = h('select', { 'aria-label': `Esonero ${reg.toUpperCase()} ${y.year}`, class: 'fpc-exempt' },
         h('option', { value: '' }, '—'), ...F.EXEMPTIONS.map((e) => h('option', { value: e }, e)));
@@ -696,7 +712,7 @@ function fpcTable(reg, trienni) {
       sel.addEventListener('change', () => saveExempt(reg, y.year, sel.value));
       tbody.append(h('tr', { class: i === 2 ? 'fpc-last' : null },
         i === 0 ? h('th', { rowspan: 3, class: 'fpc-tri', scope: 'rowgroup' },
-          h('div', { class: 'fpc-tri-name' }, `${t.start} - ${t.end}`),
+          toggle,
           h('div', { class: 'muted' }, 'Minimo annuo ', h('b', null, minYear)),
           h('div', { class: 'muted' }, 'Minimo triennio ', h('b', null, minTri)),
           h('div', { class: 'muted' }, 'Totale ', h('b', null, totTxt)),
@@ -705,13 +721,17 @@ function fpcTable(reg, trienni) {
         h('td', null, sel),
         ...cols.map(([k]) => h('td', { class: 'num' + (k === 'mef' || k === 'cndcec' ? ' strong' : '') }, y.exempt && !y[k] ? '' : fmtCred(y[k]))),
         h('td', null, fpcBadge(y.status)),
-        i === 0 ? h('td', { rowspan: 3, class: 'fpc-tri-status' }, fpcBadge(r.status, r.anyExempt && r.status === 'ok' ? 'Triennio con esonero: bastano gli anni senza esonero' : null)) : ''));
+        i === 0 ? statusCell(3) : ''));
     });
   }
   return h('div', { class: 'table-wrap' }, h('table', { class: 'list piva-list fpc-table' },
     h('thead', null, h('tr', null, h('th', null, 'Triennio'), h('th', null, 'Anno'), h('th', null, 'Esonero'),
       ...cols.map(([, label, title]) => h('th', { class: 'num', title: title ?? null }, label)),
       h('th', null, 'Stato anno'), h('th', null, 'Stato triennio'))), tbody));
+}
+
+function fpcFolds() {
+  try { return JSON.parse(recall('formazione.chiusi', '{}')) || {}; } catch { return {}; }
 }
 
 async function saveExempt(reg, year, value) {

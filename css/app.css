@@ -1563,7 +1563,11 @@ dialog.sheet.piva-ded { width: min(64rem, calc(100vw - 2rem)); }
 .piva-fpc h2 { margin: 0 0 .6rem; font-size: 1.05rem; }
 .fpc-table td, .fpc-table th { white-space: nowrap; }
 .fpc-table th.fpc-tri { vertical-align: top; text-align: left; font-weight: 400; padding-right: 1rem; border-right: 1px solid var(--line); }
-.fpc-table .fpc-tri-name { font-weight: 700; font-size: 1rem; margin-bottom: .2rem; }
+.fpc-table .fpc-tri-name { display: flex; align-items: center; gap: .35rem; background: none; border: 0; padding: 0; color: inherit; font: inherit; font-weight: 700; font-size: 1rem; margin-bottom: .2rem; cursor: pointer; white-space: nowrap; }
+.fpc-table .fpc-tri-name .chev { display: inline-block; width: .8rem; color: var(--muted); transition: transform .15s; }
+.fpc-table .fpc-tri-name[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.fpc-table tr.fpc-closed td { vertical-align: middle; font-size: .85rem; }
+@media (prefers-reduced-motion: reduce) { .fpc-table .fpc-tri-name .chev { transition: none; } }
 .fpc-table .fpc-tri div.muted { font-size: .82rem; }
 .fpc-table .fpc-tri .piva-pay { margin-top: .35rem; }
 .fpc-table td.fpc-tri-status { vertical-align: middle; border-left: 1px solid var(--line); }
