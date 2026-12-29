@@ -38,13 +38,30 @@ test('Imposte: anni, acconti dal 50% dell\'anno prima, saldo e credito', () => {
 
 test('Imposte: concordato, contributi a mano e scadenze prorogate', () => {
   const params = [{ year: 2024, tax_cpb_income: 10000 }, { year: 2025, tax_deductible: 400, tax_deadlines: { S: '2026-07-21' } }];
-  const ys = T.taxYears(list, params, [], [], [], '2026-03-01');
+  const l = [inv('0', '2023-03-01', 10000, { paid_date: '2023-04-01' }), ...list];   // reddito lordo 2023: 7.800
+  const ys = T.taxYears(l, params, [], [], [], '2026-03-01');
   const y24 = ys.find((y) => y.year === 2024), y25 = ys.find((y) => y.year === 2025);
-  eq([y24.effective, y24.gross, y24.tax], [15600, 10000, 1500]);
-  eq([y25.deductible, y25.reddito, y25.tax], [400, 23000, 3450]);
+  // concordato 10.000: 7.800 (reddito 2023) al 15% = 1.170, incrementale 2.200 al 10% = 220
+  eq([y24.effective, y24.gross, y24.reddito, y24.tax], [15600, 10000, 7800, 1390]);
+  eq([y24.cpb.refYear, y24.cpb.ordinaryTax, y24.cpb.incremental, y24.cpb.incrementalTax], [2023, 1170, 2200, 220]);
+  eq([y25.deductible, y25.reddito, y25.tax, y25.cpb], [400, 23000, 3450, null]);
   // acconti 2025 sull'imposta concordata del 2024; nessun versamento: contano zero, saldo pieno
   const s = y25.installments.find((r) => r.code === 'S');
-  eq([y25.installments.map((r) => r.amount), s.deadline, s.extended, y25.saldo], [[750, 750, 3450], '2026-07-21', true, 3450]);
+  eq([y25.installments.map((r) => r.amount), s.deadline, s.extended, y25.saldo], [[695, 695, 3450], '2026-07-21', true, 3450]);
+});
+
+test('Imposte: concordato con i contributi dedotti, riferimento a mano e sotto il riferimento', () => {
+  const l = [inv('0', '2023-03-01', 50000, { paid_date: '2023-04-01' }), ...list];    // reddito lordo 2023: 39.000
+  const at = (p) => T.taxYears(l, [{ year: 2024, ...p }], [], [], [], '2026-03-01').find((y) => y.year === 2024);
+  // 39.000 − 4.000 dedotti = 35.000 al 15% = 5.250; incrementale 6.000 al 10% = 600
+  const a = at({ tax_cpb_income: 45000, tax_deductible: 4000 });
+  eq([a.reddito, a.cpb.ordinaryTax, a.cpb.incrementalTax, a.tax], [35000, 5250, 600, 5850]);
+  // riferimento scritto a mano e aliquota incrementale diversa
+  const b = at({ tax_cpb_income: 45000, tax_deductible: 4000, tax_cpb_base: 40000, tax_cpb_rate: 3 });
+  eq([b.cpb.refYear, b.cpb.manualBase, b.reddito, b.cpb.incremental, b.tax], [null, true, 36000, 5000, 5400 + 150]);
+  // concordato sotto il reddito di riferimento: niente incrementale
+  const c = at({ tax_cpb_income: 30000 });
+  eq([c.cpb.ordinary, c.cpb.incremental, c.tax], [30000, 0, 4500]);
 });
 
 test('Imposte: contributi dedotti = soggettivo e maternità versati nell\'anno', () => {

@@ -1529,5 +1529,5 @@ dialog.sheet.piva-ded { width: min(64rem, calc(100vw - 2rem)); }
 .piva-planned { color: var(--prov); font-size: .92rem; margin: .25rem 0 0; }
 .piva-sub { margin: 1rem 0 .35rem; font-size: .95rem; }
 .piva-sched { width: auto; min-width: 40rem; }
-.piva-narrow { max-width: 40rem; }
+.piva-narrow { max-width: 48rem; }
 .piva-list input.piva-cell { width: 6rem; min-height: 0; padding: .3rem .5rem; }

@@ -1,7 +1,8 @@
 // P.IVA, Imposte (deciso con Mattia, dicembre 2026): imposta sostitutiva del regime forfettario per anno
 // d'imposta N. Regole pure, senza importi veri: i parametri di ogni anno li scrive Mattia in piva_years.
 // - Reddito lordo di N = compensi incassati in N (imponibile, senza il 4%) × coefficiente di redditività di N
-//   (di base 78%), oppure il reddito concordato scritto a mano (Concordato Preventivo Biennale, `tax_cpb_income`).
+//   (di base 78%), oppure il reddito concordato scritto a mano (Concordato Preventivo Biennale, `tax_cpb_income`,
+//   con il reddito incrementale a parte: vedi `CPB_RATE`).
 // - Contributi dedotti = contributi CNPADC versati in N, solo soggettivo e maternità (l'integrativo no; delle
 //   rate conta solo quanto versato in N; gli interessi delle rate no). Nell'anno in corso si aggiungono le rate
 //   ancora da versare che scadono entro l'anno. Si possono scrivere a mano (`tax_deductible`). Compensi e
@@ -22,13 +23,17 @@ export const F24_CODES = { A1: '1790', A2: '1791', S: '1792' };
 export const ACCONTO_PCT = { 2019: [40, 50] };
 export const accontoPct = (year) => ACCONTO_PCT[year] ?? [50, 50];
 export const defaultRate = (year) => (year <= 2022 ? 5 : 15);
+// Concordato Preventivo Biennale (deciso con Mattia): il reddito concordato fino al reddito lordo dell'ultimo anno
+// prima senza concordato si tassa come sempre (meno i contributi dedotti, aliquota dell'anno); il resto, «reddito
+// incrementale», con la sostitutiva del 10% (`tax_cpb_rate`), senza deduzioni. Riferimento scrivibile a mano (`tax_cpb_base`).
+export const CPB_RATE = 10;
 
 const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
 const euro = (n) => Math.round(round2(n));
 const daysBetween = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000);
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
-// Parametri dell'anno: { year, coefficient, rate, cpbIncome, deductible, deadlines { A1?, A2?, S? } }
+// Parametri dell'anno: { year, coefficient, rate, cpbIncome, cpbRate, cpbBase, deductible, deadlines { A1?, A2?, S? } }
 export function taxParams(rows, year) {
   const r = rows.find((x) => Number(x.year) === year) ?? {};
   const dl = r.tax_deadlines && typeof r.tax_deadlines === 'object' ? r.tax_deadlines : {};
@@ -37,6 +42,8 @@ export function taxParams(rows, year) {
     coefficient: num(r.coefficient) ?? CN_DEFAULTS.coefficient,
     rate: num(r.tax_rate) ?? defaultRate(year),
     cpbIncome: num(r.tax_cpb_income),
+    cpbRate: num(r.tax_cpb_rate) ?? CPB_RATE,
+    cpbBase: num(r.tax_cpb_base),
     deductible: num(r.tax_deductible),
     deadlines: Object.fromEntries(Object.entries(dl).filter(([k, v]) => INSTALLMENTS[k] && ISO.test(String(v)))),
   };
@@ -121,7 +128,8 @@ function settle(r, pays, today, open) {
 
 /**
  * Imposte per anno d'imposta, dal più recente: { year, params, open, income, withPlanned, deducted, deductible,
- * gross, reddito, tax, prevTax, accontiCounted, saldo, credit, installments: [{ code, label, f24, legal, deadline,
+ * gross, reddito, cpb ({ refYear, base, manualBase, ordinary, ordinaryTax, incremental, rate, incrementalTax }
+ * solo con il concordato; reddito = imponibile della parte ordinaria), tax, prevTax, accontiCounted, saldo, credit, installments: [{ code, label, f24, legal, deadline,
  * extended, amount, paid, residual, paidOn, status }], total, paid, residual, regular, payments }.
  * Nell'anno in corso (open) compensi con le fatture previste e saldo «stimato» (deciso con Mattia).
  */
@@ -133,6 +141,7 @@ export function taxYears(invoices, params, cnYears, cnPayments, payments, today)
   for (const x of payments) ys.add(Number(x.year));
   const out = [];
   const taxOf = {};
+  const grossOf = {}; // reddito lordo dichiarato degli anni senza concordato, per il riferimento del concordato
   for (const year of [...ys].sort((a, b) => a - b)) {
     const p = taxParams(params, year);
     const open = today <= `${year}-12-31`;
@@ -142,7 +151,23 @@ export function taxYears(invoices, params, cnYears, cnPayments, payments, today)
     const deductible = p.deductible ?? euro(deducted.total);
     const effective = euro(income * p.coefficient / 100);
     const gross = p.cpbIncome ?? effective;
-    const { reddito, tax } = taxDue(gross, deductible, p.rate);
+    let reddito, tax, cpb = null;
+    if (p.cpbIncome === null) {
+      ({ reddito, tax } = taxDue(gross, deductible, p.rate));
+      grossOf[year] = gross;
+    } else {
+      // concordato: parte fino al reddito di riferimento tassata come sempre, il resto (incrementale) al 10%
+      const refYear = Math.max(...Object.keys(grossOf).map(Number).filter((y) => y < year), -Infinity);
+      const base = p.cpbBase ?? (Number.isFinite(refYear) ? grossOf[refYear] : 0);
+      const ordinary = Math.min(gross, base);
+      const incremental = Math.max(0, euro(gross - base));
+      ({ reddito, tax } = taxDue(ordinary, deductible, p.rate));
+      const ordinaryTax = tax;
+      const incrementalTax = euro(incremental * p.cpbRate / 100);
+      tax = ordinaryTax + incrementalTax;
+      cpb = { refYear: p.cpbBase !== null || !Number.isFinite(refYear) ? null : refYear, base, manualBase: p.cpbBase !== null,
+        ordinary, ordinaryTax, incremental, rate: p.cpbRate, incrementalTax };
+    }
     taxOf[year] = tax;
     const prevTax = taxOf[year - 1] ?? 0;
     const pays = payments.filter((x) => Number(x.year) === year);
@@ -160,7 +185,7 @@ export function taxYears(invoices, params, cnYears, cnPayments, payments, today)
     const installments = [...acconti];
     const saldoRow = make('S', `${year + 1}-06-30`, Math.max(0, saldo));
     if (saldoRow.amount > 0 || pays.some((x) => x.installment === 'S')) installments.push(settle(saldoRow, pays, today, open));
-    out.push({ year, params: p, open, income, withPlanned: open ? b.planned : 0, effective, deducted, deductible, gross, reddito, tax,
+    out.push({ year, params: p, open, income, withPlanned: open ? b.planned : 0, effective, deducted, deductible, gross, reddito, cpb, tax,
       prevTax, accontiCounted, saldo, credit: saldo < 0 ? -saldo : 0, installments,
       total: round2(installments.reduce((s, r) => s + r.amount, 0)),
       paid: round2(pays.reduce((s, x) => s + Number(x.amount), 0)),
@@ -208,6 +233,8 @@ export function validateTaxParams(input, parse) {
     coefficient: percent(input.coefficient, 'Coefficiente di redditività', 0.01),
     tax_rate: percent(input.rate, 'Aliquota'),
     tax_cpb_income: amount(input.cpbIncome, 'Reddito concordato'),
+    tax_cpb_rate: percent(input.cpbRate, 'Aliquota del reddito incrementale'),
+    tax_cpb_base: amount(input.cpbBase, 'Reddito di riferimento del concordato'),
     tax_deductible: amount(input.deductible, 'Contributi dedotti'),
     tax_deadlines: Object.keys(deadlines).length ? deadlines : null,
   };

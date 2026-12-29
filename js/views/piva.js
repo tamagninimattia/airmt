@@ -389,9 +389,10 @@ function taxYearCard(y) {
       p.cpbIncome !== null
         ? row('Reddito concordato (CPB)', fmtAmount(p.cpbIncome), null, `Reddito effettivo: ${fmtEuro(y.effective)} (compensi × ${pctTxt(p.coefficient)})`)
         : row(`Reddito lordo (× ${pctTxt(p.coefficient)})`, fmtAmount(y.gross)),
-      row('Contributi dedotti' + (p.deductible !== null ? ' (a mano)' : ''), '− ' + fmtAmount(y.deductible), null, dedTitle),
-      row('Reddito imponibile', fmtAmount(y.reddito), 'total'),
-      row(`Imposta (${pctTxt(p.rate)})`, fmtAmount(y.tax), 'total'),
+      ...(y.cpb ? cpbRows(y, row, dedTitle) : [
+        row('Contributi dedotti' + (p.deductible !== null ? ' (a mano)' : ''), '− ' + fmtAmount(y.deductible), null, dedTitle),
+        row('Reddito imponibile', fmtAmount(y.reddito), 'total'),
+        row(`Imposta (${pctTxt(p.rate)})`, fmtAmount(y.tax), 'total')]),
       y.accontiCounted ? row('Acconti', '− ' + fmtAmount(y.accontiCounted), null, `1° e 2° acconto: ${T.accontoPct(y.year).map(pctTxt).join(' e ')} dell'imposta ${y.year - 1} (${fmtEuro(y.prevTax)})`) : '',
       row(y.saldo < 0 ? 'Credito' : `Saldo (${fmtDate(`${y.year + 1}-06-30`)})`, fmtAmount(Math.abs(y.saldo)), 'total'))));
   const tbody = h('tbody');
@@ -419,6 +420,21 @@ function taxYearCard(y) {
   return card;
 }
 
+// Concordato: parte fino al reddito di riferimento tassata come sempre, reddito incrementale con la sostitutiva
+function cpbRows(y, row, dedTitle) {
+  const c = y.cpb, p = y.params;
+  const refTxt = c.manualBase ? 'reddito di riferimento scritto a mano' : c.refYear ? `reddito lordo ${c.refYear}` : 'nessun anno prima senza concordato';
+  return [
+    row(`Parte ordinaria (fino al ${refTxt})`, fmtAmount(c.ordinary), null, `Reddito di riferimento: ${fmtEuro(c.base)}`),
+    row('Contributi dedotti' + (p.deductible !== null ? ' (a mano)' : ''), '− ' + fmtAmount(y.deductible), null, dedTitle),
+    row('Reddito imponibile ordinario', fmtAmount(y.reddito), 'total'),
+    row(`Imposta ordinaria (${pctTxt(p.rate)})`, fmtAmount(c.ordinaryTax)),
+    row('Reddito incrementale', fmtAmount(c.incremental), null, `Reddito concordato − reddito di riferimento ${fmtEuro(c.base)}`),
+    row(`Imposta sul reddito incrementale (${pctTxt(c.rate)})`, fmtAmount(c.incrementalTax)),
+    row('Imposta', fmtAmount(y.tax), 'total'),
+  ];
+}
+
 // Parametri dell'anno d'imposta: coefficiente, aliquota, reddito concordato, contributi dedotti, scadenze prorogate
 function openTaxParams(y) {
   const own = S.params.find((r) => Number(r.year) === y.year) ?? {};
@@ -428,6 +444,8 @@ function openTaxParams(y) {
   const coefficient = inp('tx-coef', val(own.coefficient, true), pctTxt(C.DEFAULTS.coefficient));
   const rate = inp('tx-rate', val(own.tax_rate, true), pctTxt(T.defaultRate(y.year)));
   const cpb = inp('tx-cpb', val(own.tax_cpb_income), 'nessuno');
+  const cpbRate = inp('tx-cpbr', val(own.tax_cpb_rate, true), pctTxt(T.CPB_RATE));
+  const cpbBase = inp('tx-cpbb', val(own.tax_cpb_base), y.cpb && !y.cpb.manualBase ? fmtAmount(y.cpb.base) : 'calcolato');
   const ded = inp('tx-ded', val(own.tax_deductible), fmtAmount(y.deducted.total));
   const dl = {};
   for (const r of ['A1', 'A2', 'S']) {
@@ -444,6 +462,8 @@ function openTaxParams(y) {
         field('Coefficiente di redditività %', coefficient, 'tx-coef', h('p', { class: 'hint' }, `Vuoto = ${pctTxt(C.DEFAULTS.coefficient)}. Vale anche per i contributi CNPADC sul reddito ${y.year}.`)),
         field('Aliquota %', rate, 'tx-rate', h('p', { class: 'hint' }, `Vuota = ${pctTxt(T.defaultRate(y.year))}.`)),
         field('Reddito concordato (CPB)', cpb, 'tx-cpb', h('p', { class: 'hint' }, 'Solo con il Concordato Preventivo Biennale: prende il posto di compensi × coefficiente. Non cambia i contributi.')),
+        field('Concordato: reddito di riferimento', cpbBase, 'tx-cpbb', h('p', { class: 'hint' }, 'Vuoto = reddito lordo (prima dei contributi) dell\'ultimo anno senza concordato. Fino a qui il concordato si tassa con l\'aliquota dell\'anno.')),
+        field('Concordato: aliquota del reddito incrementale %', cpbRate, 'tx-cpbr', h('p', { class: 'hint' }, `Vuota = ${pctTxt(T.CPB_RATE)}, sulla parte del concordato oltre il reddito di riferimento.`)),
         field('Contributi dedotti', h('div', { class: 'date-row' }, ded,
           h('button', { type: 'button', class: 'quiet', title: 'Dettaglio del calcolo proposto', onclick: () => openDeductibleDetail(y) }, 'Dettaglio')), 'tx-ded', h('p', { class: 'hint' }, `Vuoto = calcolati dai versamenti CNPADC: ${fmtEuro(y.deducted.total)}.`))),
       h('h3', { class: 'piva-sub' }, 'Scadenze prorogate'),
@@ -455,7 +475,7 @@ function openTaxParams(y) {
   dlg.querySelector('form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     clearMsg();
-    const { row, errors } = T.validateTaxParams({ coefficient: coefficient.value, rate: rate.value, cpbIncome: cpb.value, deductible: ded.value,
+    const { row, errors } = T.validateTaxParams({ coefficient: coefficient.value, rate: rate.value, cpbIncome: cpb.value, cpbRate: cpbRate.value, cpbBase: cpbBase.value, deductible: ded.value,
       deadlines: Object.fromEntries(Object.entries(dl).map(([k, v]) => [k, v.input.value])) }, parseAmount);
     if (errors.length) { error.textContent = errors.join(' '); error.hidden = false; return; }
     save.disabled = true;

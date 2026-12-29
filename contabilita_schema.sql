@@ -1403,6 +1403,8 @@ grant select, insert, update, delete on public.piva_cnpadc_payments to authentic
 -- P.IVA, Imposte (forfettario): parametri dell'anno d'imposta nella stessa riga di piva_years
 alter table public.piva_years add column if not exists tax_rate numeric(5,2) check (tax_rate between 0 and 100);   -- vuota = 5% fino al 2022, poi 15%
 alter table public.piva_years add column if not exists tax_cpb_income numeric(14,2) check (tax_cpb_income >= 0);   -- reddito concordato (CPB), vuoto = compensi × coefficiente
+alter table public.piva_years add column if not exists tax_cpb_rate numeric(5,2) check (tax_cpb_rate between 0 and 100); -- concordato: aliquota del reddito incrementale, vuota = 10%
+alter table public.piva_years add column if not exists tax_cpb_base numeric(14,2) check (tax_cpb_base >= 0);       -- concordato: reddito di riferimento scritto a mano, vuoto = reddito lordo dell'ultimo anno senza concordato
 alter table public.piva_years add column if not exists tax_deductible numeric(14,2) check (tax_deductible >= 0);   -- contributi dedotti scritti a mano, vuoto = calcolati
 alter table public.piva_years add column if not exists tax_deadlines jsonb;                                         -- scadenze prorogate { A1, A2, S }
 
