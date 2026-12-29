@@ -158,27 +158,82 @@ function stampYearCard(y) {
       h('td', { class: 'nowrap', title: moved ? `Scadenza del trimestre: ${fmtDate(q.legal)}; rimandata con le regole delle soglie e dei giorni lavorativi` : null },
         q.due || q.status === 'in-corso' ? fmtDate(q.deadline) + (moved ? ' *' : '') : ''),
       h('td', { class: 'muted' }, q.code),
-      h('td', { class: 'num' }, q.paid ? fmtAmount(q.paid) : ''),
+      h('td', { class: 'num' }, h('span', { class: 'piva-paid' }, q.paid ? fmtAmount(q.paid) : '',
+        q.residual > 0 && q.status !== 'in-corso' ? h('button', { type: 'button', class: 'quiet piva-pay',
+          title: `Registra il versamento di ${fmtEuro(q.residual)} del trimestre ${q.name} (codice F24 ${q.code})`,
+          'aria-label': `Registra il versamento del trimestre ${q.name} ${y.year}`, onclick: () => openQuarterPayment(y, q) }, 'Versa') : '')),
       h('td', { class: 'num' + (q.residual > 0 && q.status === 'scaduto' ? ' bad' : '') }, q.residual > 0 ? fmtAmount(q.residual) : ''),
       h('td', null, h('span', { class: 'badge ' + st.cls }, st.label))), detail);
   }
   const pays = y.payments.length ? h('div', { class: 'piva-pays' }, h('h3', null, 'Versamenti'),
     h('ul', null, y.payments.map((p) => h('li', null,
       h('span', { class: 'nowrap' }, fmtDate(p.paid_date)), h('b', { class: 'num' }, fmtEuro(p.amount)),
-      h('span', { class: 'muted' }, p.note ?? ''),
+      h('span', { class: 'muted' }, p.quarter ? `trimestre ${M.QUARTER_NAMES[p.quarter - 1]} (${M.STAMP_CODES[p.quarter - 1]})` : '',
+        p.quarter && p.note ? ' · ' : '', p.note ?? ''),
       h('span', { class: 'act' },
         h('button', { type: 'button', class: 'icon-btn', title: 'Modifica', 'aria-label': `Modifica il versamento del ${fmtDate(p.paid_date)}`, onclick: () => openPayment(p) }, '✎'),
         h('button', { type: 'button', class: 'icon-btn', title: 'Elimina', 'aria-label': `Elimina il versamento del ${fmtDate(p.paid_date)}`, onclick: () => removePayment(p) }, '✕')))))) : '';
-  return h('section', { class: 'card piva-year' },
-    h('div', { class: 'piva-year-head' }, h('h2', null, String(y.year)),
-      h('span', { class: 'muted' }, `Dovuto ${fmtEuro(y.due)} · versato ${fmtEuro(y.paid)}`,
-        y.residual > 0 ? ` · da versare ${fmtEuro(y.residual)}` : y.extra > 0 ? ` · versato in più ${fmtEuro(y.extra)}` : '')),
+  // anno comprimibile (deciso con Mattia): gli anni chiusi si ricordano nel browser
+  const closed = closedYears().includes(y.year);
+  const body = h('div', { class: 'piva-year-body', hidden: closed });
+  const head = h('button', { type: 'button', class: 'piva-year-head', 'aria-expanded': String(!closed),
+    onclick: () => {
+      body.hidden = !body.hidden;
+      head.setAttribute('aria-expanded', String(!body.hidden));
+      const set = new Set(closedYears());
+      if (body.hidden) set.add(y.year); else set.delete(y.year);
+      remember('bollo.chiusi', JSON.stringify([...set]));
+    } },
+    h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'), h('h2', null, String(y.year)),
+    h('span', { class: 'muted' }, `Dovuto ${fmtEuro(y.due)} · versato ${fmtEuro(y.paid)}`,
+      y.residual > 0 ? ` · da versare ${fmtEuro(y.residual)}` : y.extra > 0 ? ` · versato in più ${fmtEuro(y.extra)}` : ''));
+  body.append(
     h('div', { class: 'table-wrap' }, h('table', { class: 'list piva-list piva-stamp' },
       h('thead', null, h('tr', null, h('th', null, 'Trimestre'), h('th', { class: 'num' }, 'Fatture'), h('th', { class: 'num' }, 'Dovuto'),
         h('th', { title: 'Con * la scadenza è rimandata (soglie e giorni lavorativi)' }, 'Scadenza'), h('th', null, 'Codice F24'),
         h('th', { class: 'num' }, 'Versato'), h('th', { class: 'num' }, 'Da versare'), h('th', null, 'Stato'))),
       tbody)),
     pays);
+  return h('section', { class: 'card piva-year' }, head, body);
+}
+
+function closedYears() {
+  try { return JSON.parse(recall('bollo.chiusi', '[]')).map(Number); } catch { return []; }
+}
+
+// Versamento di un trimestre dalla casella «Versato»: importo = da versare del trimestre, si chiede solo la data
+function openQuarterPayment(y, q) {
+  const date = dateField('pq-date', S.today);
+  const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
+  const save = h('button', { type: 'submit' }, 'Registra');
+  const dlg = h('dialog', { class: 'sheet' },
+    h('form', { method: 'dialog', novalidate: true },
+      h('h2', null, `Bollo ${y.year}, trimestre ${q.name}`),
+      h('p', null, 'Importo: ', h('b', null, fmtEuro(q.residual)), ` · codice F24 ${q.code} · scadenza ${fmtDate(q.deadline)}`),
+      field('Data del versamento', date.el, 'pq-date'),
+      error,
+      h('div', { class: 'actions' }, save, h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Annulla'))));
+  dlg.addEventListener('close', () => dlg.remove());
+  dlg.querySelector('form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    clearMsg();
+    const { row, errors } = M.validateStampPayment({ year: y.year, quarter: q.q, paid_date: date.input.value, amount: q.residual });
+    if (errors.length) { error.textContent = errors.join(' '); error.hidden = false; return; }
+    save.disabled = true;
+    try {
+      await rows(sb.from('piva_stamp_payments').insert(row));
+      dlg.close();
+      say(`Versamento del bollo ${y.year}, trimestre ${q.name} (${fmtEuro(row.amount)}) registrato con data ${fmtDate(row.paid_date)}.`);
+      await reload();
+    } catch (e) {
+      error.textContent = 'Versamento non registrato: ' + e.message + '.' + SQL_HINT;
+      error.hidden = false;
+      save.disabled = false;
+    }
+  });
+  document.body.append(dlg);
+  dlg.showModal();
+  date.input.focus();
 }
 
 // Finestra del versamento (nuovo o in modifica); l'importo proposto è quello della prossima scadenza dell'anno

@@ -1471,7 +1471,13 @@ a.home-balance .hint { margin: 0; }
 /* P.IVA, Bollo: un riquadro per anno con i quattro trimestri e i versamenti */
 .piva-next { margin: 0 0 .9rem; }
 .piva-year { margin-bottom: 1rem; }
-.piva-year-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1rem; margin-bottom: .5rem; }
+.piva-year-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1rem; width: 100%; margin: 0; padding: 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; min-height: 0; }
+.piva-year-head .chev { display: inline-block; width: .8rem; color: var(--muted); transition: transform .15s; }
+.piva-year-head[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.piva-year-body { margin-top: .6rem; }
+.piva-paid { display: inline-flex; align-items: center; justify-content: flex-end; gap: .45rem; }
+.piva-stamp button.piva-pay { min-height: 0; padding: .15rem .55rem; font-size: .8rem; }
+@media (prefers-reduced-motion: reduce) { .piva-year-head .chev { transition: none; } }
 .piva-year-head h2 { margin: 0; }
 .piva-list .badge.ok { background: var(--good-soft); color: var(--good); }
 .piva-list .badge.bad { background: var(--error-soft); color: var(--error); }
@@ -1485,7 +1491,8 @@ a.home-balance .hint { margin: 0; }
 .piva-pays li { display: grid; grid-template-columns: 6.5rem 6.5rem 1fr auto; align-items: center; gap: .75rem; padding: .3rem 0; border-top: 1px solid var(--line-soft); }
 .piva-pays li .num { text-align: right; font-variant-numeric: tabular-nums; }
 .piva-stamp { table-layout: fixed; min-width: 44rem; }
-.piva-stamp th:nth-child(1) { width: 22%; }
-.piva-stamp th:nth-child(2), .piva-stamp th:nth-child(3), .piva-stamp th:nth-child(6), .piva-stamp th:nth-child(7) { width: 10%; }
-.piva-stamp th:nth-child(4) { width: 14%; }
-.piva-stamp th:nth-child(5) { width: 10%; }
+.piva-stamp th:nth-child(1) { width: 20%; }
+.piva-stamp th:nth-child(2) { width: 8%; }
+.piva-stamp th:nth-child(3), .piva-stamp th:nth-child(5), .piva-stamp th:nth-child(7) { width: 10%; }
+.piva-stamp th:nth-child(4) { width: 13%; }
+.piva-stamp th:nth-child(6) { width: 16%; }

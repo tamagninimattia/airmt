@@ -121,3 +121,16 @@ test('P.IVA bollo: controllo del versamento', () => {
     { row: { year: 2026, paid_date: '2026-11-30', amount: 8, note: 'F24' }, errors: [] });
   eq(M.validateStampPayment({ year: '', paid_date: '2026-02-30', amount: '0' }).errors.length, 3);
 });
+
+test('P.IVA bollo: versamento di un trimestre preciso', () => {
+  const list = [inv('1', '2026-02-10', 500, { stamp: 'E' }), inv('2', '2026-05-10', 500, { stamp: 'E' }), inv('3', '2026-05-20', 500, { stamp: 'E' })];
+  // pagato solo il II: il I resta da versare, anche se il versamento è arrivato prima
+  let y = M.stampYears(list, [{ id: 'a', year: 2026, quarter: 2, paid_date: '2026-09-01', amount: 4 }], '2026-12-10')[0];
+  eq(y.quarters.map((q) => [q.paid, q.residual, q.status]).slice(0, 2), [[0, 2, 'scaduto'], [4, 0, 'versato']]);
+  // versato più del trimestre: l'eccedenza va ai trimestri in ordine
+  y = M.stampYears(list, [{ id: 'a', year: 2026, quarter: 2, paid_date: '2026-09-01', amount: 6 }], '2026-12-10')[0];
+  eq(y.quarters.map((q) => q.paid).slice(0, 2), [2, 4]);
+  eq(M.validateStampPayment({ year: 2026, paid_date: '2026-11-30', amount: 2, quarter: 3 }).row.quarter, 3);
+  ok(!('quarter' in M.validateStampPayment({ year: 2026, paid_date: '2026-11-30', amount: 2 }).row), 'senza trimestre la modifica non lo tocca');
+  eq(M.validateStampPayment({ year: 2026, paid_date: '2026-11-30', amount: 2, quarter: 5 }).errors.length, 1);
+});

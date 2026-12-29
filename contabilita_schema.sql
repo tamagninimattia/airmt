@@ -1339,8 +1339,11 @@ create table if not exists public.piva_stamp_payments (
   paid_date date not null,
   amount numeric(14,2) not null check (amount > 0),
   note text,
+  quarter smallint check (quarter between 1 and 4),
   created_at timestamptz not null default now()
 );
+-- trimestre del versamento (facoltativo: quello registrato dalla casella «Versato» di un trimestre)
+alter table public.piva_stamp_payments add column if not exists quarter smallint check (quarter between 1 and 4);
 create index if not exists idx_piva_stamp_payments_user on public.piva_stamp_payments (user_id, year);
 alter table public.piva_stamp_payments enable row level security;
 drop policy if exists "own rows" on public.piva_stamp_payments;

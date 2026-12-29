@@ -263,7 +263,8 @@ const quarterEnd = (year, q) => isoOf(utc(year, q * 3 + 1, 0));
 
 /**
  * Bollo per anno, dal più recente: { year, quarters: [{ q, name, code, start, end, invoices, count, due,
- * deadline, legal, paid, residual, status }], due, paid, residual, payments }.
+ * deadline, legal, paid, residual, status }], due, paid, residual, extra, payments }. Un versamento con
+ * quarter (1-4) vale prima per quel trimestre; gli altri e l'eccedenza coprono i trimestri in ordine.
  * status: 'nessuno' (niente da versare), 'in-corso' (trimestre non finito), 'versato', 'parziale' (versato in
  * parte, scadenza lontana), 'da-versare', 'in-scadenza' (entro 30 giorni), 'scaduto'.
  */
@@ -282,12 +283,23 @@ export function stampYears(invoices, payments = [], today) {
   return [...years.values()].sort((a, b) => b.year - a.year).map(({ year, quarters, payments: pays }) => {
     const dues = quarters.map((l) => l.length * STAMP_AMOUNT);
     const dl = stampDeadlines(year, dues);
-    let left = round2(pays.reduce((s, p) => s + Number(p.amount), 0));
-    const total = left;
+    // prima i versamenti di un trimestre (pulsante nella casella «Versato»), il resto copre i trimestri in ordine
+    const total = round2(pays.reduce((s, p) => s + Number(p.amount), 0));
+    const byQ = [0, 0, 0, 0];
+    let left = 0;
+    for (const p of pays) {
+      const i = Number(p.quarter) - 1;
+      if (p.quarter != null && i >= 0 && i < 4) {
+        const take = Math.min(round2(dues[i] - byQ[i]), Number(p.amount));
+        byQ[i] = round2(byQ[i] + take);
+        left = round2(left + Number(p.amount) - take);
+      } else left = round2(left + Number(p.amount));
+    }
     const qs = quarters.map((list, i) => {
       const due = dues[i];
-      const paid = Math.min(due, left);
-      left = round2(left - paid);
+      const more = Math.min(round2(due - byQ[i]), left);
+      left = round2(left - more);
+      const paid = round2(byQ[i] + more);
       const residual = round2(due - paid);
       const end = quarterEnd(year, i + 1);
       let status;
@@ -331,5 +343,12 @@ export function validateStampPayment(input) {
   const amount = typeof input.amount === 'number' ? input.amount : parseAmount(clean(input.amount));
   if (!(amount > 0)) errors.push('Scrivi l\'importo versato, maggiore di zero.');
   const note = clean(input.note) || null;
-  return { row: { year, paid_date, amount: round2(amount), note }, errors };
+  const row = { year, paid_date, amount: round2(amount), note };
+  // trimestre (1-4) solo se indicato: il versamento fatto dalla casella «Versato» di un trimestre
+  if (input.quarter !== undefined) {
+    const q = input.quarter === null || input.quarter === '' ? null : Number(input.quarter);
+    if (q !== null && !(Number.isInteger(q) && q >= 1 && q <= 4)) errors.push('Il trimestre del versamento non è valido.');
+    row.quarter = q;
+  }
+  return { row, errors };
 }
