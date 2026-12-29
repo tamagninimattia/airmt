@@ -7,7 +7,9 @@
 //   fino al massimale se indicato.
 // - Dovuto: il maggiore tra calcolato e minimo, salvo l'esonero dai minimi (primi anni di iscrizione): allora il
 //   calcolato e niente rate dei minimi.
-// - Minimi: due rate uguali il 31/05/N e il 31/10/N. Eccedenze (dovuto − minimi) e maternità: 20/12/N+1, oppure
+// - Maternità di N: non si rateizza e si versa il 20/12/N (con le eccedenze di N−1); il primo anno, senza
+//   versamenti, va al 20/12/N+1 con quella dell'anno dopo (deciso con Mattia).
+// - Minimi: due rate uguali il 31/05/N e il 31/10/N. Eccedenze (soggettivo + integrativo − minimi): 20/12/N+1, oppure
 //   in 4 rate (20/12/N+1, 1/4, 1/7, 30/9/N+2) con gli interessi scritti a mano. Una scadenza di sabato, domenica
 //   o festivo slitta al primo giorno lavorativo.
 import { round2 } from './format.js';
@@ -15,8 +17,8 @@ import { invoiceYear, isIssued, nextWorkingDay } from './piva-model.js';
 
 export const DEFAULTS = { coefficient: 78, cnpadc_rate: 12, cnpadc_int_rate: 4 };
 export const INSTALLMENTS = {
-  M1: 'Minimi, 1ª rata', M2: 'Minimi, 2ª rata', S: 'Eccedenze e maternità',
-  R1: 'Eccedenze e maternità, 1ª rata', R2: 'Eccedenze e maternità, 2ª rata', R3: 'Eccedenze e maternità, 3ª rata', R4: 'Eccedenze e maternità, 4ª rata',
+  M1: 'Minimi, 1ª rata', M2: 'Minimi, 2ª rata', MAT: 'Maternità', S: 'Eccedenze',
+  R1: 'Eccedenze, 1ª rata', R2: 'Eccedenze, 2ª rata', R3: 'Eccedenze, 3ª rata', R4: 'Eccedenze, 4ª rata',
 };
 const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
 const pct = (v, d) => (num(v) ?? d);
@@ -75,11 +77,12 @@ export function cnpadcDue(income, volume, p) {
   const minimi = round2(minSogg + minInt);
   const total = round2(sogg + integ + maternity);
   return { reddito, soggBase, soggCalc, intCalc, minSogg, minInt, sogg, integ, maternity, minimi, total,
-    balance: round2(total - minimi), capped: p.cap !== null && reddito > p.cap };
+    balance: round2(sogg + integ - minimi), capped: p.cap !== null && reddito > p.cap };
 }
 
 // Rate di N: [{ code, label, legal, deadline, amount, interest }]
-export function cnpadcSchedule(year, due, p) {
+// firstYear: il primo anno, la cui maternità va al 20/12 dell'anno dopo
+export function cnpadcSchedule(year, due, p, firstYear = false) {
   const out = [];
   const add = (code, legal, amount, interest = 0) => {
     if (round2(amount + interest) <= 0) return;
@@ -90,6 +93,7 @@ export function cnpadcSchedule(year, due, p) {
     add('M1', `${year}-05-31`, first);
     add('M2', `${year}-10-31`, round2(due.minimi - first));
   }
+  add('MAT', `${firstYear ? year + 1 : year}-12-20`, due.maternity);
   if (!p.split) add('S', `${year + 1}-12-20`, due.balance);
   else {
     const q = Math.floor(due.balance / 4 * 100) / 100;
@@ -122,7 +126,7 @@ export function cnpadcYears(invoices, params, payments, today) {
     const planned = bases.planned ? cnpadcDue(bases.plannedIncome, bases.plannedVolume, p) : null;
     const pays = payments.filter((x) => Number(x.year) === year);
     const yearOpen = today <= `${year}-12-31`;
-    const installments = cnpadcSchedule(year, due, p).map((r) => {
+    const installments = cnpadcSchedule(year, due, p, year === first).map((r) => {
       const mine = pays.filter((x) => x.installment === r.code).sort((a, b) => a.paid_date.localeCompare(b.paid_date));
       const paid = round2(mine.reduce((s, x) => s + Number(x.amount), 0));
       const residual = round2(r.amount - paid);
@@ -130,7 +134,7 @@ export function cnpadcYears(invoices, params, payments, today) {
       for (const x of mine) { acc = round2(acc + Number(x.amount)); if (acc >= r.amount) { paidOn = x.paid_date; break; } }
       let status;
       if (residual <= 0) status = paidOn && paidOn > r.deadline ? 'versato-ritardo' : 'versato';
-      else if (r.code !== 'M1' && r.code !== 'M2' && yearOpen) status = 'in-corso';
+      else if ((r.code === 'S' || r.code.startsWith('R')) && yearOpen) status = 'in-corso';   // eccedenze stimate
       else if (r.deadline < today) status = 'scaduto';
       else if (daysBetween(today, r.deadline) <= 30) status = 'in-scadenza';
       else status = paid > 0 ? 'parziale' : 'da-versare';

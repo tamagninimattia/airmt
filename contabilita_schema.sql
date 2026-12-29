@@ -1383,13 +1383,17 @@ create table if not exists public.piva_cnpadc_payments (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
   year int not null check (year between 2000 and 2100),
-  installment text not null check (installment in ('M1', 'M2', 'S', 'R1', 'R2', 'R3', 'R4')),
+  installment text not null check (installment in ('M1', 'M2', 'MAT', 'S', 'R1', 'R2', 'R3', 'R4')),
   paid_date date not null,
   amount numeric(14,2) not null check (amount > 0),
   note text,
   created_at timestamptz not null default now()
 );
 create index if not exists idx_piva_cnpadc_payments_user on public.piva_cnpadc_payments (user_id, year);
+-- la maternità è una rata a sé (MAT)
+alter table public.piva_cnpadc_payments drop constraint if exists piva_cnpadc_payments_installment_check;
+alter table public.piva_cnpadc_payments add constraint piva_cnpadc_payments_installment_check
+  check (installment in ('M1', 'M2', 'MAT', 'S', 'R1', 'R2', 'R3', 'R4'));
 alter table public.piva_cnpadc_payments enable row level security;
 drop policy if exists "own rows" on public.piva_cnpadc_payments;
 create policy "own rows" on public.piva_cnpadc_payments for all to authenticated

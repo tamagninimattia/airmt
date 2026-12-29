@@ -412,6 +412,7 @@ function cnpadcYearCard(y) {
   const row = (label, base, rate, calc, min, due, cls) => h('tr', { class: cls ?? null },
     h('td', null, label), h('td', { class: 'num' }, base), h('td', { class: 'num' }, rate), h('td', { class: 'num' }, calc),
     h('td', { class: 'num' }, min), h('td', { class: 'num strong' }, due));
+  const matDue = y.installments.find((r) => r.code === 'MAT');
   const calc = h('div', { class: 'table-wrap' }, h('table', { class: 'list piva-list piva-calc' },
     h('thead', null, h('tr', null, h('th', null, 'Contributo'), h('th', { class: 'num' }, 'Base'), h('th', { class: 'num' }, 'Aliquota'),
       h('th', { class: 'num' }, 'Calcolato'), h('th', { class: 'num' }, 'Minimo'), h('th', { class: 'num' }, 'Dovuto'))),
@@ -420,14 +421,14 @@ function cnpadcYearCard(y) {
         fmtAmount(d.capped ? d.soggBase : d.reddito) + (d.capped ? ' (massimale)' : ''), pctTxt(p.rate), fmtAmount(d.soggCalc), p.exempt ? 'esonero' : fmtAmount(d.minSogg), fmtAmount(d.sogg)),
       row(h('span', { title: `Imponibile delle fatture emesse nel ${y.year}` }, 'Integrativo (sul volume d\'affari)'),
         fmtAmount(y.bases.volume), pctTxt(p.intRate), fmtAmount(d.intCalc), p.exempt ? 'esonero' : fmtAmount(d.minInt), fmtAmount(d.integ)),
-      row('Maternità', '', '', '', '', fmtAmount(d.maternity)),
-      row('Totale', '', '', '', '', fmtAmount(d.total), 'total'),
       d.minimi ? row(`Minimi versati nel ${y.year}`, '', '', '', '', '− ' + fmtAmount(d.minimi)) : '',
-      row(`Eccedenze e maternità (${y.year + 1})`, '', '', '', '', fmtAmount(d.balance), 'total'))));
+      row(`Eccedenze (${y.year + 1})`, '', '', '', '', fmtAmount(d.balance), 'total'),
+      row(matDue ? `Maternità (20/12/${matDue.legal.slice(0, 4)})` : 'Maternità', '', '', '', '', fmtAmount(d.maternity)),
+      row('Totale dovuto', '', '', '', '', fmtAmount(d.total), 'total'))));
   const basis = h('p', { class: 'hint' }, `Reddito ${y.year}: compensi incassati ${fmtEuro(y.bases.income)} × ${pctTxt(p.coefficient)} = ${fmtEuro(d.reddito)}. `,
     `Volume d'affari ${y.year}: ${fmtEuro(y.bases.volume)}.`);
   const planned = y.planned ? h('p', { class: 'piva-planned' }, `Con ${y.bases.planned === 1 ? 'la fattura prevista' : `le ${y.bases.planned} fatture previste`}: `,
-    `reddito ${fmtEuro(y.planned.reddito)}, volume d'affari ${fmtEuro(y.bases.plannedVolume)}, dovuto ${fmtEuro(y.planned.total)}, eccedenze e maternità ${fmtEuro(y.planned.balance)}.`) : '';
+    `reddito ${fmtEuro(y.planned.reddito)}, volume d'affari ${fmtEuro(y.bases.plannedVolume)}, dovuto ${fmtEuro(y.planned.total)}, eccedenze ${fmtEuro(y.planned.balance)}.`) : '';
   const warn = p.missing.length ? h('p', { class: 'hint warn' }, `Mancano ${p.missing.join(', ')} del ${y.year}: scrivili nei parametri.`) : '';
   const tbody = h('tbody');
   for (const r of y.installments) {
@@ -490,7 +491,7 @@ function openCnpadcParams(y) {
         field('Minimo integrativo', minInt, 'pc-minint'),
         field('Contributo di maternità', maternity, 'pc-mat')),
       h('label', { class: 'piva-issued' }, exempt, h('span', null, 'Esonero minimali')),
-      h('label', { class: 'piva-issued' }, split, h('span', null, 'Eccedenze e maternità in 4 rate'),
+      h('label', { class: 'piva-issued' }, split, h('span', null, 'Eccedenze in 4 rate'),
         h('span', { class: 'hint' }, ` 20/12/${y.year + 1}, 1/4, 1/7 e 30/9/${y.year + 2}`)),
       intBox, error,
       h('div', { class: 'actions' }, save, h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Annulla'))));
