@@ -42,37 +42,57 @@ export function taxParams(rows, year) {
   };
 }
 
-// Quota deducibile di una rata CNPADC (soggettivo e maternità, senza interessi)
+// Quota deducibile di una rata CNPADC (soggettivo e maternità, senza interessi), con la spiegazione
 function deductibleShare(inst, due) {
   const principal = inst.amount > 0 ? (inst.amount - (inst.interest ?? 0)) / inst.amount : 1;
-  let share;
-  if (inst.code === 'MAT') share = 1;
-  else if (inst.code === 'M1' || inst.code === 'M2') share = due.minimi ? due.minSogg / due.minimi : 0;
-  else share = due.balance ? (due.sogg - due.minSogg) / due.balance : 0;
-  return principal * share;
+  let share, rule;
+  if (inst.code === 'MAT') { share = 1; rule = 'mat'; }
+  else if (inst.code === 'M1' || inst.code === 'M2') {
+    share = due.minimi ? due.minSogg / due.minimi : 0;
+    rule = 'min';
+  } else {
+    share = due.balance ? (due.sogg - due.minSogg) / due.balance : 0;
+    rule = 'ecc';
+  }
+  return { principal, share, rule, factor: principal * share };
 }
 
 /**
  * Contributi deducibili nell'anno: { paid (versati nell'anno), expected (rate dell'anno ancora da versare, solo se
- * l'anno non è finito), total }. cnYears = risultato di cnpadcYears (rate e dovuto per anno di contribuzione).
+ * l'anno non è finito), total, lines }. cnYears = risultato di cnpadcYears (rate e dovuto per anno di contribuzione).
+ * lines = dettaglio del calcolo (deciso con Mattia): { kind: 'paid' | 'expected', contribYear, code, label, date,
+ * amount, interest, share, rule (mat, min, ecc, off), due (dovuto CNPADC dell'anno), deductible }.
  */
 export function deductibleContributions(cnYears, cnPayments, year, today) {
-  let paid = 0, expected = 0;
-  for (const x of cnPayments) {
-    if (Number(String(x.paid_date).slice(0, 4)) !== year) continue;
+  const lines = [];
+  const pays = cnPayments.filter((x) => Number(String(x.paid_date).slice(0, 4)) === year)
+    .sort((a, b) => String(a.paid_date).localeCompare(String(b.paid_date)));
+  for (const x of pays) {
+    const amount = Number(x.amount);
     const cy = cnYears.find((y) => y.year === Number(x.year));
     const inst = cy?.installments.find((r) => r.code === x.installment);
-    if (inst) paid += Number(x.amount) * deductibleShare(inst, cy.due);
-    else if (x.installment === 'MAT') paid += Number(x.amount);
+    const base = { kind: 'paid', contribYear: Number(x.year), code: x.installment, label: inst?.label ?? x.installment, date: x.paid_date, amount };
+    if (inst) {
+      const s = deductibleShare(inst, cy.due);
+      lines.push({ ...base, interest: round2(amount * (1 - s.principal)), share: s.share, rule: s.rule, due: cy.due, deductible: round2(amount * s.factor) });
+    } else if (x.installment === 'MAT') {
+      lines.push({ ...base, interest: 0, share: 1, rule: 'mat', due: null, deductible: round2(amount) });
+    } else {
+      lines.push({ ...base, interest: 0, share: 0, rule: 'off', due: null, deductible: 0 });
+    }
   }
   if (today <= `${year}-12-31`) {
     for (const cy of cnYears) for (const r of cy.installments) {
-      if (r.residual > 0 && r.deadline.slice(0, 4) === String(year)) expected += r.residual * deductibleShare(r, cy.due);
+      if (!(r.residual > 0 && r.deadline.slice(0, 4) === String(year))) continue;
+      const s = deductibleShare(r, cy.due);
+      lines.push({ kind: 'expected', contribYear: cy.year, code: r.code, label: r.label, date: r.deadline, amount: r.residual,
+        interest: round2(r.residual * (1 - s.principal)), share: s.share, rule: s.rule, due: cy.due, deductible: round2(r.residual * s.factor) });
     }
   }
+  const sum = (k) => lines.filter((l) => l.kind === k).reduce((t, l) => t + l.deductible, 0);
   // arrotondati all'euro (deciso con Mattia)
-  const p = euro(paid), e = euro(expected);
-  return { paid: p, expected: e, total: p + e };
+  const p = euro(sum('paid')), e = euro(sum('expected'));
+  return { paid: p, expected: e, total: p + e, lines };
 }
 
 // Imposta dato il reddito lordo e i contributi dedotti

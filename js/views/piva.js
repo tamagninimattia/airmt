@@ -444,7 +444,8 @@ function openTaxParams(y) {
         field('Coefficiente di redditività %', coefficient, 'tx-coef', h('p', { class: 'hint' }, `Vuoto = ${pctTxt(C.DEFAULTS.coefficient)}. Vale anche per i contributi CNPADC sul reddito ${y.year}.`)),
         field('Aliquota %', rate, 'tx-rate', h('p', { class: 'hint' }, `Vuota = ${pctTxt(T.defaultRate(y.year))}.`)),
         field('Reddito concordato (CPB)', cpb, 'tx-cpb', h('p', { class: 'hint' }, 'Solo con il Concordato Preventivo Biennale: prende il posto di compensi × coefficiente. Non cambia i contributi.')),
-        field('Contributi dedotti', ded, 'tx-ded', h('p', { class: 'hint' }, `Vuoto = calcolati dai versamenti CNPADC: ${fmtEuro(y.deducted.total)}.`))),
+        field('Contributi dedotti', h('div', { class: 'date-row' }, ded,
+          h('button', { type: 'button', class: 'quiet', title: 'Dettaglio del calcolo proposto', onclick: () => openDeductibleDetail(y) }, 'Dettaglio')), 'tx-ded', h('p', { class: 'hint' }, `Vuoto = calcolati dai versamenti CNPADC: ${fmtEuro(y.deducted.total)}.`))),
       h('h3', { class: 'piva-sub' }, 'Scadenze prorogate'),
       h('div', { class: 'home-form-grid' }, ['A1', 'A2', 'S'].map((r) => field(T.INSTALLMENTS[r], dl[r].input, 'tx-dl-' + r,
         h('p', { class: 'hint' }, `Vuota = ${fmtDate(dl[r].proposed)}.`)))),
@@ -472,6 +473,50 @@ function openTaxParams(y) {
   document.body.append(dlg);
   dlg.showModal();
   coefficient.focus();
+}
+
+// Dettaglio del calcolo dei contributi dedotti proposti (deciso con Mattia)
+function openDeductibleDetail(y) {
+  const d = y.deducted;
+  const pct = (n) => pctTxt(Math.round(n * 10000) / 100);
+  const why = (l) => ({
+    mat: 'Maternità: tutta',
+    min: l.due && `Minimo soggettivo ${fmtEuro(l.due.minSogg)} su minimi ${fmtEuro(l.due.minimi)}`,
+    ecc: l.due && `(Soggettivo ${fmtEuro(l.due.sogg)} − minimo soggettivo ${fmtEuro(l.due.minSogg)}) su eccedenze ${fmtEuro(l.due.balance)}`,
+    off: 'Rata non più prevista: esclusa',
+  }[l.rule] ?? '');
+  const num = (v, opts) => h('td', { class: 'num', ...opts }, v);
+  const section = (kind, title, total) => {
+    const ls = d.lines.filter((l) => l.kind === kind);
+    if (!ls.length) return [];
+    return [
+      h('tr', { class: 'piva-ded-head' }, h('th', { colspan: 7 }, title)),
+      ...ls.map((l) => h('tr', null,
+        h('td', null, fmtDate(l.date)),
+        h('td', null, `${l.label} ${l.contribYear}`),
+        num(fmtAmount(l.amount)),
+        num(l.interest ? '− ' + fmtAmount(l.interest) : ''),
+        num(pct(l.share)),
+        h('td', { class: 'muted' }, why(l)),
+        num(fmtAmount(l.deductible)))),
+      h('tr', { class: 'total' }, h('td', { colspan: 6 }, `Totale ${title.toLowerCase()} (arrotondato all'euro)`), num(fmtAmount(total))),
+    ];
+  };
+  const rows = [...section('paid', `Versati nel ${y.year}`, d.paid), ...section('expected', `Da versare entro il ${y.year}`, d.expected)];
+  const dlg = h('dialog', { class: 'sheet wide piva-ded' },
+    h('h2', null, `Contributi dedotti ${y.year}`),
+    rows.length
+      ? h('div', { class: 'table-wrap' }, h('table', { class: 'list piva-list' },
+          h('thead', null, h('tr', null, h('th', null, 'Data'), h('th', null, 'Rata'), h('th', { class: 'num' }, 'Importo'),
+            h('th', { class: 'num' }, 'Interessi'), h('th', { class: 'num' }, 'Quota'), h('th', null, 'Quota deducibile'), h('th', { class: 'num' }, 'Dedotto'))),
+          h('tbody', null, rows,
+            h('tr', { class: 'total' }, h('td', { colspan: 6 }, h('b', null, 'Contributi dedotti proposti')), num(h('b', null, fmtAmount(d.total)))))))
+      : h('p', { class: 'muted' }, `Nessun versamento CNPADC nel ${y.year}.`),
+    y.params.deductible !== null ? h('p', { class: 'hint' }, `Per il ${y.year} valgono i contributi scritti a mano: ${fmtEuro(y.params.deductible)}.`) : '',
+    h('div', { class: 'actions' }, h('button', { type: 'button', onclick: () => dlg.close() }, 'Chiudi')));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
 }
 
 // ── CNPADC: contributi alla Cassa dei dottori commercialisti ────────────────

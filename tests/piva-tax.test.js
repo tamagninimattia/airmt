@@ -59,11 +59,16 @@ test('Imposte: contributi dedotti = soggettivo e maternità versati nell\'anno',
     { year: 2025, installment: 'S', paid_date: '2025-12-20', amount: 600 },     // 600 × 1.000/1.500 = 400
     { year: 2025, installment: 'R2', paid_date: '2026-03-31', amount: 101 },    // altro anno
   ];
-  eq(T.deductibleContributions(cnYears, cnPays, 2025, '2026-03-01'), { paid: 950, expected: 0, total: 950 });
+  const tot = ({ paid, expected, total }) => ({ paid, expected, total });
+  const d25 = T.deductibleContributions(cnYears, cnPays, 2025, '2026-03-01');
+  eq(tot(d25), { paid: 950, expected: 0, total: 950 });
+  // dettaglio del calcolo: una riga per versamento, in ordine di data
+  eq(d25.lines.map((l) => [l.kind, l.code, l.rule, l.deductible]), [['paid', 'M1', 'min', 500], ['paid', 'MAT', 'mat', 50], ['paid', 'S', 'ecc', 400]]);
   // anno in corso: più le rate ancora da versare che scadono entro l'anno
-  eq(T.deductibleContributions(cnYears, cnPays.slice(0, 3), 2025, '2025-12-01'), { paid: 950, expected: 600, total: 1550 });
+  eq(tot(T.deductibleContributions(cnYears, cnPays.slice(0, 3), 2025, '2025-12-01')), { paid: 950, expected: 600, total: 1550 });
   // interessi delle rate esclusi
-  eq(T.deductibleContributions(cnYears, cnPays, 2026, '2027-01-10').paid, 67);
+  const d26 = T.deductibleContributions(cnYears, cnPays, 2026, '2027-01-10');
+  eq([d26.paid, d26.lines[0].interest], [67, 1]);
 });
 
 test('Imposte: compensi arrotondati all\'euro', () => {
