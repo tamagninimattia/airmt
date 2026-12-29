@@ -403,7 +403,7 @@ button.fav-use:focus-visible, button.fav-menu:focus-visible { outline: 3px solid
 /* Budget a griglia (desktop): intestazione e prima colonna fisse */
 main:has(.budget) { max-width: none; }
 main:has(#view > .tcg) { max-width: none; }   /* TCG: tutta la larghezza (deciso con Mattia) */
-main:has(.piva-fatture), main:has(.piva-bollo), main:has(.piva-cnpadc), main:has(.piva-imposte), main:has(.piva-lm) { max-width: none; }   /* P.IVA, Fatture, Bollo, CNPADC, Imposte e Quadro LM: tutta la larghezza (deciso con Mattia) */
+main:has(.piva-fatture), main:has(.piva-bollo), main:has(.piva-cnpadc), main:has(.piva-imposte), main:has(.piva-lm), main:has(.piva-formazione) { max-width: none; }   /* P.IVA, Fatture, Bollo, CNPADC, Imposte, Quadro LM e Formazione: tutta la larghezza (deciso con Mattia) */
 .budget-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem; }
 .budget-head h1 { margin: 0; }
 .budget-head .tabs { margin: 0; border: 0; }
@@ -1557,3 +1557,22 @@ dialog.sheet.piva-ded { width: min(64rem, calc(100vw - 2rem)); }
 .lm-box.empty .lm-val { color: var(--lm-muted); font-weight: 400; }
 .lm-box.check, .lm-box.code, .lm-box.pct { min-width: 0; }
 .lm-box.check .lm-val { text-align: center; font-weight: 700; }
+
+/* P.IVA, Formazione: trienni a gruppi di tre righe come nel file, poi i corsi */
+.piva-fpc { margin-bottom: 1rem; }
+.piva-fpc h2 { margin: 0 0 .6rem; font-size: 1.05rem; }
+.fpc-table td, .fpc-table th { white-space: nowrap; }
+.fpc-table th.fpc-tri { vertical-align: top; text-align: left; font-weight: 400; padding-right: 1rem; border-right: 1px solid var(--line); }
+.fpc-table .fpc-tri-name { font-weight: 700; font-size: 1rem; margin-bottom: .2rem; }
+.fpc-table .fpc-tri div.muted { font-size: .82rem; }
+.fpc-table .fpc-tri .piva-pay { margin-top: .35rem; }
+.fpc-table td.fpc-tri-status { vertical-align: middle; border-left: 1px solid var(--line); }
+.fpc-table tr.fpc-last td { border-bottom: 2px solid var(--line); }
+.fpc-table tr:has(+ tr th.fpc-tri) td { border-bottom: 2px solid var(--line); }
+.fpc-table select.fpc-exempt { min-height: 0; padding: .15rem .4rem; font-size: .85rem; }
+.fpc-list th.fpc-grp { text-align: center; border-bottom: 1px solid var(--line); }
+.fpc-list .small { font-size: .82rem; }
+.fpc-targets { border: 1px solid var(--line); border-radius: .5rem; padding: .5rem .8rem .2rem; margin: .6rem 0; }
+.fpc-targets legend { padding: 0 .3rem; font-weight: 600; }
+.fpc-table button.link { color: var(--accent-text); }
+@media (min-width: 40rem) { .home-form-grid.fpc-subjects { grid-template-columns: repeat(4, minmax(0, 1fr)); } }

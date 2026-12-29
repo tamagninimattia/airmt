@@ -1429,3 +1429,31 @@ drop policy if exists "own rows" on public.piva_tax_payments;
 create policy "own rows" on public.piva_tax_payments for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 grant select, insert, update, delete on public.piva_tax_payments to authenticated;
+
+-- P.IVA, Formazione professionale continua (CNDCEC e MEF): esonero per anno e target per triennio in piva_years
+alter table public.piva_years add column if not exists fpc_cndcec_exempt text check (fpc_cndcec_exempt in ('Non iscritto', 'Esonero completo'));
+alter table public.piva_years add column if not exists fpc_mef_exempt text check (fpc_mef_exempt in ('Non iscritto', 'Esonero completo'));
+alter table public.piva_years add column if not exists fpc_targets jsonb;   -- sulla riga del primo anno del triennio: { cndcec: {…}, mef: {…} }
+
+-- P.IVA: corsi di formazione con i crediti CNDCEC (di cui obbligatori) e MEF per materia (A, B, C, D)
+create table if not exists public.piva_training_courses (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  course_date date not null,
+  title text not null,
+  provider text,
+  cndcec numeric(6,2) not null default 0 check (cndcec >= 0),
+  cndcec_mandatory numeric(6,2) not null default 0 check (cndcec_mandatory >= 0),
+  mef_a numeric(6,2) not null default 0 check (mef_a >= 0),
+  mef_b numeric(6,2) not null default 0 check (mef_b >= 0),
+  mef_c numeric(6,2) not null default 0 check (mef_c >= 0),
+  mef_d numeric(6,2) not null default 0 check (mef_d >= 0),
+  note text,
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_piva_training_courses_user on public.piva_training_courses (user_id, course_date);
+alter table public.piva_training_courses enable row level security;
+drop policy if exists "own rows" on public.piva_training_courses;
+create policy "own rows" on public.piva_training_courses for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+grant select, insert, update, delete on public.piva_training_courses to authenticated;

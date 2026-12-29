@@ -9,6 +9,7 @@ import * as M from '../piva-model.js';
 import * as C from '../piva-cnpadc-model.js';
 import * as T from '../piva-tax-model.js';
 import * as L from '../piva-lm-model.js';
+import * as F from '../piva-training-model.js';
 import { readFile } from '../import-view.js';
 
 const SQL_HINT = ' Se le tabelle di P.IVA non ci sono ancora, esegui su Supabase l\'SQL più recente di contabilita_schema.sql.';
@@ -19,7 +20,7 @@ const TABS = {
   cnpadc: { title: 'CNPADC', draw: drawCnpadc },
   bollo: { title: 'Bollo', draw: drawStamp },
   lm: { title: 'Quadro LM', draw: drawLm },
-  formazione: { title: 'Formazione', draw: () => drawLater('Formazione') },
+  formazione: { title: 'Formazione', draw: drawTraining },
 };
 
 let S = null;   // { root, tab, today, invoices, payments, params, cnpadcPayments }
@@ -30,9 +31,7 @@ const fmtDate = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.sl
 
 export async function render(root, { params }) {
   const tab = TABS[params[0]] ? params[0] : 'panoramica';
-  const needsData = tab !== 'formazione';
   S = { root, tab, today: isoDate(), invoices: [], payments: [], params: [], cnpadcPayments: [] };
-  if (!needsData) { draw(); return; }
   root.replaceChildren(h('div', { class: 'piva' }, h('h1', null, TABS[tab].title), h('p', { class: 'muted' }, 'Carico…')));
   try {
     await loadTab();
@@ -54,7 +53,11 @@ async function loadTab() {
   S.invoices = await load();
   if (S.tab === 'bollo') S.payments = await loadPayments();
   const taxes = S.tab === 'imposte' || S.tab === 'lm';
-  if (S.tab === 'cnpadc' || taxes) S.params = await loadParams();
+  if (S.tab === 'cnpadc' || taxes || S.tab === 'formazione') S.params = await loadParams();
+  if (S.tab === 'formazione') {
+    try { S.courses = await rowsAll(() => sb.from('piva_training_courses').select('*').order('course_date').order('id')); S.trainingMissing = false; }
+    catch { S.courses = []; S.trainingMissing = true; }   // tabella non ancora creata
+  }
   if (S.tab === 'cnpadc' || taxes) S.cnpadcPayments = await loadCnpadcPayments();
   if (taxes) {
     try { S.taxPayments = await loadTaxPayments(); S.taxMissing = false; }
@@ -92,12 +95,6 @@ function seg(name, options, value, onchange = () => {}) {
   }
   paint();
   return { el, get: () => current, set: (v) => { current = v; paint(); } };
-}
-
-// ── Schede ancora da definire ────────────────────────────────────────────────
-
-function drawLater(title) {
-  page(h('h1', null, title), h('p', { class: 'muted' }, 'In preparazione.'));
 }
 
 // ── Panoramica: un primo riepilogo per anno dalle fatture ────────────────────
@@ -658,6 +655,221 @@ function openLmCodes(y) {
   document.body.append(dlg);
   dlg.showModal();
   activity.focus();
+}
+
+// ── Formazione professionale continua: CNDCEC e MEF per triennio, con l'elenco dei corsi ─
+
+const FPC_STATUS = {
+  ok: { label: 'Ok', cls: 'ok' },
+  esonero: { label: 'Ok', cls: 'ok', title: 'Anno esonerato' },
+  'in-corso': { label: 'in corso', cls: 'muted' },
+  incompleto: { label: 'Incompleto', cls: 'bad' },
+};
+const fmtCred = (n) => (Number.isInteger(n) ? String(n) : String(n).replace('.', ','));
+const fpcBadge = (st, title) => h('span', { class: 'badge ' + FPC_STATUS[st].cls, title: title ?? FPC_STATUS[st].title ?? null }, FPC_STATUS[st].label);
+
+function drawTraining() {
+  const trienni = F.trainingTrienni(S.courses, S.params, S.today);
+  page(h('h1', null, 'Formazione'),
+    S.trainingMissing ? h('p', { class: 'hint warn' }, 'Corsi non disponibili.' + SQL_HINT) : '',
+    h('section', { class: 'card piva-fpc' }, h('h2', null, 'Regolamento CNDCEC'), fpcTable('cndcec', trienni)),
+    h('section', { class: 'card piva-fpc' }, h('h2', null, 'Regolamento MEF'), fpcTable('mef', trienni)),
+    coursesCard());
+}
+
+// Tabella di un regolamento: un gruppo di tre righe per triennio, come nel file
+function fpcTable(reg, trienni) {
+  const isMef = reg === 'mef';
+  const cols = isMef
+    ? [['a', 'A', 'Caratterizzanti la revisione'], ['b', 'B', 'Economia aziendale'], ['c', 'C', 'Complementari'], ['d', 'D', 'ESG'], ['mef', 'Totale'], ['rev', 'di cui rev.'], ['esg', 'di cui ESG']]
+    : [['cndcec', 'Crediti'], ['cndcecMand', 'di cui obbl.']];
+  const tbody = h('tbody');
+  for (const t of trienni) {
+    const r = t[reg], tg = t.targets[reg];
+    const minYear = isMef ? `${tg.year} (rev. ${tg.yearRev}, ESG ${tg.yearEsg})` : `${tg.year} (obbl. ${tg.yearMand})`;
+    const minTri = isMef ? `${tg.tri} (rev. ${tg.triRev}, ESG ${tg.triEsg})` : `${tg.tri} (obbl. ${tg.triMand})`;
+    const totTxt = isMef ? `${fmtCred(r.totals.mef)} (rev. ${fmtCred(r.totals.rev)}, ESG ${fmtCred(r.totals.esg)})` : `${fmtCred(r.totals.cndcec)} (obbl. ${fmtCred(r.totals.cndcecMand)})`;
+    r.years.forEach((y, i) => {
+      const sel = h('select', { 'aria-label': `Esonero ${reg.toUpperCase()} ${y.year}`, class: 'fpc-exempt' },
+        h('option', { value: '' }, '—'), ...F.EXEMPTIONS.map((e) => h('option', { value: e }, e)));
+      sel.value = y.exempt;
+      sel.addEventListener('change', () => saveExempt(reg, y.year, sel.value));
+      tbody.append(h('tr', { class: i === 2 ? 'fpc-last' : null },
+        i === 0 ? h('th', { rowspan: 3, class: 'fpc-tri', scope: 'rowgroup' },
+          h('div', { class: 'fpc-tri-name' }, `${t.start} - ${t.end}`),
+          h('div', { class: 'muted' }, 'Minimo annuo ', h('b', null, minYear)),
+          h('div', { class: 'muted' }, 'Minimo triennio ', h('b', null, minTri)),
+          h('div', { class: 'muted' }, 'Totale ', h('b', null, totTxt)),
+          h('button', { type: 'button', class: 'quiet piva-pay', onclick: () => openTargets(t) }, 'Target')) : '',
+        h('td', null, h('button', { type: 'button', class: 'link', title: `Corsi del ${y.year}`, onclick: () => { FPC.year = y.year; draw(); document.querySelector('.fpc-courses')?.scrollIntoView({ behavior: 'smooth' }); } }, String(y.year))),
+        h('td', null, sel),
+        ...cols.map(([k]) => h('td', { class: 'num' + (k === 'mef' || k === 'cndcec' ? ' strong' : '') }, y.exempt && !y[k] ? '' : fmtCred(y[k]))),
+        h('td', null, fpcBadge(y.status)),
+        i === 0 ? h('td', { rowspan: 3, class: 'fpc-tri-status' }, fpcBadge(r.status, r.anyExempt && r.status === 'ok' ? 'Triennio con esonero: bastano gli anni senza esonero' : null)) : ''));
+    });
+  }
+  return h('div', { class: 'table-wrap' }, h('table', { class: 'list piva-list fpc-table' },
+    h('thead', null, h('tr', null, h('th', null, 'Triennio'), h('th', null, 'Anno'), h('th', null, 'Esonero'),
+      ...cols.map(([, label, title]) => h('th', { class: 'num', title: title ?? null }, label)),
+      h('th', null, 'Stato anno'), h('th', null, 'Stato triennio'))), tbody));
+}
+
+async function saveExempt(reg, year, value) {
+  clearMsg();
+  try {
+    await saveYearRow(year, { [reg === 'mef' ? 'fpc_mef_exempt' : 'fpc_cndcec_exempt']: value || null });
+    await reload();
+  } catch (e) {
+    say('Esonero non salvato: ' + e.message + '.' + SQL_HINT, true);
+  }
+}
+
+// Target del triennio, salvati sulla riga del primo anno
+function openTargets(t) {
+  const fields = {
+    cndcec: [['year', 'Crediti annui'], ['yearMand', 'di cui obbligatori'], ['tri', 'Crediti nel triennio'], ['triMand', 'di cui obbligatori']],
+    mef: [['year', 'Crediti annui'], ['yearRev', 'di cui revisione (A)'], ['yearEsg', 'di cui ESG (D)'], ['tri', 'Crediti nel triennio'], ['triRev', 'di cui revisione (A)'], ['triEsg', 'di cui ESG (D)']],
+  };
+  const inputs = { cndcec: {}, mef: {} };
+  const group = (reg, title) => h('fieldset', { class: 'fpc-targets' }, h('legend', null, title),
+    h('div', { class: 'home-form-grid' }, fields[reg].map(([k, label]) => {
+      const id = `fpc-${reg}-${k}`;
+      inputs[reg][k] = h('input', { id, inputmode: 'decimal', autocomplete: 'off', value: fmtCred(t.targets[reg][k]) });
+      return field(label, inputs[reg][k], id);
+    })));
+  const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
+  const save = h('button', { type: 'submit' }, 'Salva');
+  const dlg = h('dialog', { class: 'sheet wide' },
+    h('form', { method: 'dialog', novalidate: true },
+      h('h2', null, `Target del triennio ${t.start} - ${t.end}`),
+      t.targets.own ? '' : h('p', { class: 'hint' }, 'Proposti quelli del triennio prima.'),
+      group('cndcec', 'Regolamento CNDCEC'), group('mef', 'Regolamento MEF'),
+      error,
+      h('div', { class: 'actions' }, save, h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Annulla'))));
+  dlg.addEventListener('close', () => dlg.remove());
+  dlg.querySelector('form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    clearMsg();
+    const read = (reg) => Object.fromEntries(Object.entries(inputs[reg]).map(([k, el]) => [k, el.value]));
+    const { targets, errors } = F.validateTargets({ cndcec: read('cndcec'), mef: read('mef') }, parseAmount);
+    if (errors.length) { error.textContent = errors.join(' '); error.hidden = false; return; }
+    save.disabled = true;
+    try {
+      await saveYearRow(t.start, { fpc_targets: targets });
+      dlg.close();
+      say(`Target del triennio ${t.start} - ${t.end} salvati.`);
+      await reload();
+    } catch (e) {
+      error.textContent = 'Target non salvati: ' + e.message + '.' + SQL_HINT;
+      error.hidden = false;
+      save.disabled = false;
+    }
+  });
+  document.body.append(dlg);
+  dlg.showModal();
+  inputs.cndcec.year.focus();
+}
+
+const FPC = { year: null, query: '' };   // filtri dell'elenco dei corsi (restano finché la pagina è aperta)
+
+function coursesCard() {
+  const years = [...new Set(S.courses.map((x) => Number(String(x.course_date).slice(0, 4))))].sort((a, b) => b - a);
+  const yearSel = h('select', { 'aria-label': 'Anno dei corsi' }, h('option', { value: '' }, 'Tutti gli anni'), ...years.map((y) => h('option', { value: String(y) }, String(y))));
+  yearSel.value = FPC.year && years.includes(FPC.year) ? String(FPC.year) : '';
+  const search = h('input', { type: 'search', placeholder: 'Cerca titolo, ente, note…', 'aria-label': 'Cerca tra i corsi', value: FPC.query });
+  const body = h('div');
+  const paint = () => {
+    const list = F.courseList(S.courses, Number(yearSel.value) || null, search.value);
+    const sum = (k) => list.reduce((s, x) => s + Number(x[k] ?? 0), 0);
+    const n = (v) => (Number(v) ? fmtCred(Math.round(Number(v) * 100) / 100) : '');
+    body.replaceChildren(list.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'list piva-list fpc-list' },
+      h('thead', null,
+        h('tr', null, h('th', { colspan: 3 }, ''), h('th', { colspan: 2, class: 'fpc-grp' }, 'CNDCEC'), h('th', { colspan: 4, class: 'fpc-grp' }, 'MEF'), h('th', null, '')),
+        h('tr', null, h('th', null, 'Data'), h('th', null, 'Corso'), h('th', null, 'Ente'),
+          h('th', { class: 'num' }, 'Crediti'), h('th', { class: 'num' }, 'obbl.'),
+          ...Object.entries(F.MEF_SUBJECTS).map(([k, t]) => h('th', { class: 'num', title: t }, k.toUpperCase())), h('th', null, ''))),
+      h('tbody', null, list.map((x) => h('tr', null,
+        h('td', { class: 'nowrap' }, fmtDate(x.course_date)),
+        h('td', null, x.title, x.note ? h('div', { class: 'muted small' }, x.note) : ''),
+        h('td', { class: 'muted' }, x.provider ?? ''),
+        h('td', { class: 'num strong' }, n(x.cndcec)), h('td', { class: 'num' }, n(x.cndcec_mandatory)),
+        h('td', { class: 'num' }, n(x.mef_a)), h('td', { class: 'num' }, n(x.mef_b)), h('td', { class: 'num' }, n(x.mef_c)), h('td', { class: 'num' }, n(x.mef_d)),
+        h('td', { class: 'act' },
+          h('button', { type: 'button', class: 'icon-btn', title: 'Duplica', 'aria-label': `Duplica il corso ${x.title}`, onclick: () => openCourse({ ...x, id: undefined }) }, '⧉'),
+          h('button', { type: 'button', class: 'icon-btn', title: 'Modifica', 'aria-label': `Modifica il corso ${x.title}`, onclick: () => openCourse(x) }, '✎'),
+          h('button', { type: 'button', class: 'icon-btn', title: 'Elimina', 'aria-label': `Elimina il corso ${x.title}`, onclick: () => removeCourse(x) }, '✕')))),
+        h('tr', { class: 'total' }, h('td', { colspan: 3 }, `Totale (${list.length} ${list.length === 1 ? 'corso' : 'corsi'})`),
+          ...['cndcec', 'cndcec_mandatory', 'mef_a', 'mef_b', 'mef_c', 'mef_d'].map((k) => h('td', { class: 'num strong' }, fmtCred(Math.round(sum(k) * 100) / 100))), h('td', null, '')))))
+      : h('p', { class: 'muted' }, S.courses.length ? 'Nessun corso con questi filtri.' : 'Nessun corso: aggiungi il primo.'));
+  };
+  yearSel.addEventListener('change', () => { FPC.year = Number(yearSel.value) || null; paint(); });
+  search.addEventListener('input', () => { FPC.query = search.value; paint(); });
+  paint();
+  return h('section', { class: 'card piva-fpc fpc-courses' },
+    h('div', { class: 'tcg-head' }, h('h2', null, 'Corsi'), h('button', { type: 'button', class: 'push', onclick: () => openCourse(null) }, 'Aggiungi corso')),
+    h('div', { class: 'piva-tools' }, yearSel, search), body);
+}
+
+// Corso nuovo o da modificare (c con id) o da duplicare (c senza id)
+function openCourse(c) {
+  const editing = Boolean(c?.id);
+  const date = dateField('fc-date', c?.course_date ?? S.today);
+  const txt = (id, v, attrs = {}) => h('input', { id, autocomplete: 'off', value: v ?? '', ...attrs });
+  const cr = (id, v) => txt(id, v && Number(v) ? fmtCred(Number(v)) : '', { inputmode: 'decimal', placeholder: '0' });
+  const title = txt('fc-title', c?.title, { maxlength: 300 });
+  const provider = txt('fc-provider', c?.provider, { maxlength: 200 });
+  const cnd = cr('fc-cnd', c?.cndcec), mand = cr('fc-mand', c?.cndcec_mandatory);
+  const subj = { a: cr('fc-a', c?.mef_a), b: cr('fc-b', c?.mef_b), c: cr('fc-c', c?.mef_c), d: cr('fc-d', c?.mef_d) };
+  const note = txt('fc-note', c?.note, { maxlength: 500 });
+  const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
+  const save = h('button', { type: 'submit' }, editing ? 'Salva' : 'Aggiungi');
+  const dlg = h('dialog', { class: 'sheet wide' },
+    h('form', { method: 'dialog', novalidate: true },
+      h('h2', null, editing ? 'Modifica corso' : 'Nuovo corso'),
+      h('div', { class: 'home-form-grid' },
+        field('Data', date.el, 'fc-date'), field('Corso', title, 'fc-title'), field('Ente', provider, 'fc-provider')),
+      h('fieldset', { class: 'fpc-targets' }, h('legend', null, 'Crediti CNDCEC'),
+        h('div', { class: 'home-form-grid' }, field('Crediti', cnd, 'fc-cnd'), field('di cui obbligatori', mand, 'fc-mand'))),
+      h('fieldset', { class: 'fpc-targets' }, h('legend', null, 'Crediti MEF per materia'),
+        h('div', { class: 'home-form-grid fpc-subjects' }, Object.entries(F.MEF_SUBJECTS).map(([k, label]) => field(label, subj[k], 'fc-' + k))),
+        h('p', { class: 'hint' }, 'Al netto dei crediti oltre i limiti del programma, che non si possono contare.')),
+      field('Note', note, 'fc-note'),
+      error,
+      h('div', { class: 'actions' }, save, h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Annulla'))));
+  dlg.addEventListener('close', () => dlg.remove());
+  dlg.querySelector('form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    clearMsg();
+    const { row, errors } = F.validateCourse({ date: date.input.value, title: title.value, provider: provider.value, cndcec: cnd.value, cndcecMand: mand.value,
+      a: subj.a.value, b: subj.b.value, c: subj.c.value, d: subj.d.value, note: note.value }, parseAmount);
+    if (errors.length) { error.textContent = errors.join(' '); error.hidden = false; return; }
+    save.disabled = true;
+    try {
+      if (editing) await rows(sb.from('piva_training_courses').update(row).eq('id', c.id));
+      else await rows(sb.from('piva_training_courses').insert(row));
+      dlg.close();
+      say(`Corso «${row.title}» ${editing ? 'modificato' : 'aggiunto'}.`);
+      await reload();
+    } catch (e) {
+      error.textContent = 'Corso non salvato: ' + e.message + '.' + SQL_HINT;
+      error.hidden = false;
+      save.disabled = false;
+    }
+  });
+  document.body.append(dlg);
+  dlg.showModal();
+  (editing || c ? title : date.input).focus();
+}
+
+async function removeCourse(c) {
+  if (!await confirmBox({ title: 'Eliminare il corso?', lines: [`«${c.title}» del ${fmtDate(c.course_date)}`], ok: 'Elimina', danger: true })) return;
+  try {
+    await rows(sb.from('piva_training_courses').delete().eq('id', c.id));
+    say(`Corso «${c.title}» eliminato.`);
+    await reload();
+  } catch (e) {
+    say('Corso non eliminato: ' + e.message + '.', true);
+  }
 }
 
 // ── CNPADC: contributi alla Cassa dei dottori commercialisti ────────────────

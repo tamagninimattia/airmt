@@ -55,7 +55,8 @@ export const BACKUP_TABLES = [
   { name: 'piva_stamp_payments', order: ['id'], label: 'versamenti del bollo di P.IVA' },
   { name: 'piva_years',          order: ['id'], label: 'parametri per anno di P.IVA' },
   { name: 'piva_cnpadc_payments', order: ['id'], label: 'versamenti CNPADC di P.IVA' },
-  { name: 'piva_tax_payments',   order: ['id'], label: 'versamenti delle imposte di P.IVA' }
+  { name: 'piva_tax_payments',   order: ['id'], label: 'versamenti delle imposte di P.IVA' },
+  { name: 'piva_training_courses', order: ['id'], label: 'corsi di formazione di P.IVA' }
 ];
 export const isEureka = (name) => Boolean(BACKUP_TABLES.find((t) => t.name === name)?.eureka);
 
