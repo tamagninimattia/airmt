@@ -215,7 +215,7 @@ function closedYears() {
 
 // Versamento di un trimestre dalla casella «Versato»: importo = da versare del trimestre, si chiede solo la data
 function openQuarterPayment(y, q) {
-  const date = dateField('pq-date', S.today);
+  const date = dateField('pq-date', q.deadline ?? S.today);   // proposta la scadenza (deciso con Mattia)
   const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
   const save = h('button', { type: 'submit' }, 'Registra');
   const dlg = h('dialog', { class: 'sheet' },
@@ -423,7 +423,7 @@ function cnpadcYearCard(y) {
         fmtAmount(y.bases.volume), pctTxt(p.intRate), fmtAmount(d.intCalc), p.exempt ? 'esonero' : fmtAmount(d.minInt), fmtAmount(d.integ)),
       d.minimi ? row(`Minimi versati nel ${y.year}`, '', '', '', '', '− ' + fmtAmount(d.minimi)) : '',
       row(`Eccedenze (${y.year + 1})`, '', '', '', '', fmtAmount(d.balance), 'total'),
-      row(matDue ? `Maternità (31/10/${matDue.legal.slice(0, 4)})` : 'Maternità', '', '', '', '', fmtAmount(d.maternity)),
+      row(matDue ? `Maternità (${fmtDate(matDue.legal)})` : 'Maternità', '', '', '', '', fmtAmount(d.maternity)),
       row('Totale dovuto', '', '', '', '', fmtAmount(d.total), 'total'))));
   const basis = h('p', { class: 'hint' }, `Reddito ${y.year}: compensi incassati ${fmtEuro(y.bases.income)} × ${pctTxt(p.coefficient)} = ${fmtEuro(d.reddito)}. `,
     `Volume d'affari ${y.year}: ${fmtEuro(y.bases.volume)}.`);
