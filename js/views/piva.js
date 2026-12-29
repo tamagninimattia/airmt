@@ -405,7 +405,7 @@ function cnpadcYearCard(y) {
     `Dovuto ${fmtEuro(y.total)} · versato ${fmtEuro(y.paid)}` + (y.residual > 0 ? ` · da versare ${fmtEuro(y.residual)}` : ''));
   const opt = (v) => (v === null ? '—' : fmtEuro(v));
   const paramsLine = h('div', { class: 'piva-params' },
-    h('span', null, `Aliquota soggettiva ${pctTxt(p.rate)} · integrativa ${pctTxt(p.intRate)} · coefficiente ${pctTxt(p.coefficient)}`),
+    h('span', null, `Aliquota soggettiva ${pctTxt(p.rate)} · integrativa ${pctTxt(p.intRate)} · coefficiente ${y.incomeYear} ${pctTxt(p.coefficient)}`),
     h('span', null, p.exempt ? 'esonero dai minimi' : `minimi ${opt(p.minSogg)} + ${opt(p.minInt)}`, ` · maternità ${opt(p.maternity)}`,
       p.cap !== null ? ` · massimale ${fmtEuro(p.cap)}` : '', p.split ? ' · eccedenze in 4 rate' : ''),
     h('button', { type: 'button', class: 'quiet piva-pay', onclick: () => openCnpadcParams(y) }, 'Parametri'));
@@ -417,16 +417,17 @@ function cnpadcYearCard(y) {
     h('thead', null, h('tr', null, h('th', null, 'Contributo'), h('th', { class: 'num' }, 'Base'), h('th', { class: 'num' }, 'Aliquota'),
       h('th', { class: 'num' }, 'Calcolato'), h('th', { class: 'num' }, 'Minimo'), h('th', { class: 'num' }, 'Dovuto'))),
     h('tbody', null,
-      row(h('span', { title: `Compensi incassati nel ${y.year} ${fmtEuro(y.bases.income)} × coefficiente ${pctTxt(p.coefficient)}` }, 'Soggettivo (sul reddito)'),
+      row(h('span', { title: `Compensi incassati nel ${y.incomeYear} ${fmtEuro(y.bases.income)} × coefficiente ${pctTxt(p.coefficient)}` }, 'Soggettivo (sul reddito)'),
         fmtAmount(d.capped ? d.soggBase : d.reddito) + (d.capped ? ' (massimale)' : ''), pctTxt(p.rate), fmtAmount(d.soggCalc), p.exempt ? 'esonero' : fmtAmount(d.minSogg), fmtAmount(d.sogg)),
-      row(h('span', { title: `Imponibile delle fatture emesse nel ${y.year}` }, 'Integrativo (sul volume d\'affari)'),
+      row(h('span', { title: `Imponibile delle fatture emesse nel ${y.incomeYear}` }, 'Integrativo (sul volume d\'affari)'),
         fmtAmount(y.bases.volume), pctTxt(p.intRate), fmtAmount(d.intCalc), p.exempt ? 'esonero' : fmtAmount(d.minInt), fmtAmount(d.integ)),
       d.minimi ? row(`Minimi versati nel ${y.year}`, '', '', '', '', '− ' + fmtAmount(d.minimi)) : '',
-      row(`Eccedenze (${y.year + 1})`, '', '', '', '', fmtAmount(d.balance), 'total'),
+      row(`Eccedenze (20/12/${y.year})`, '', '', '', '', fmtAmount(d.balance), 'total'),
       row(matDue ? `Maternità (${fmtDate(matDue.legal)})` : 'Maternità', '', '', '', '', fmtAmount(d.maternity)),
       row('Totale dovuto', '', '', '', '', fmtAmount(d.total), 'total'))));
-  const basis = h('p', { class: 'hint' }, `Reddito ${y.year}: compensi incassati ${fmtEuro(y.bases.income)} × ${pctTxt(p.coefficient)} = ${fmtEuro(d.reddito)}. `,
-    `Volume d'affari ${y.year}: ${fmtEuro(y.bases.volume)}.`);
+  const basis = h('p', { class: 'hint' }, `Contributi ${y.year} sul reddito e sul volume d'affari del ${y.incomeYear}. `,
+    `Reddito ${y.incomeYear}: compensi incassati ${fmtEuro(y.bases.income)} × ${pctTxt(p.coefficient)} = ${fmtEuro(d.reddito)}. `,
+    `Volume d'affari ${y.incomeYear}: ${fmtEuro(y.bases.volume)}.`);
   const planned = y.planned ? h('p', { class: 'piva-planned' }, `Con ${y.bases.planned === 1 ? 'la fattura prevista' : `le ${y.bases.planned} fatture previste`}: `,
     `reddito ${fmtEuro(y.planned.reddito)}, volume d'affari ${fmtEuro(y.bases.plannedVolume)}, dovuto ${fmtEuro(y.planned.total)}, eccedenze ${fmtEuro(y.planned.balance)}.`) : '';
   const warn = p.missing.length ? h('p', { class: 'hint warn' }, `Mancano ${p.missing.join(', ')} del ${y.year}: scrivili nei parametri.`) : '';
@@ -442,7 +443,7 @@ function cnpadcYearCard(y) {
         r.residual > 0 ? h('button', { type: 'button', class: 'quiet piva-pay', 'aria-label': `Registra il versamento: ${r.label}, ${y.year}`,
           title: `Registra il versamento di ${fmtEuro(r.residual)}`, onclick: () => openCnpadcPayment(y, r) }, 'Versa') : '')),
       h('td', { class: 'num' + (r.status === 'scaduto' ? ' bad' : '') }, r.residual > 0 ? fmtAmount(r.residual) : ''),
-      h('td', null, h('span', { class: 'badge ' + st.cls, title: r.status === 'in-corso' ? `Stima: il ${y.year} non è ancora finito` : r.paidOn ? `Versato il ${fmtDate(r.paidOn)}; scadenza ${fmtDate(r.deadline)}` : null }, st.label))));
+      h('td', null, h('span', { class: 'badge ' + st.cls, title: r.status === 'in-corso' ? `Stima: il ${y.incomeYear} non è ancora finito` : r.paidOn ? `Versato il ${fmtDate(r.paidOn)}; scadenza ${fmtDate(r.deadline)}` : null }, st.label))));
   }
   const schedule = y.installments.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'list piva-list piva-sched' },
     h('thead', null, h('tr', null, h('th', null, 'Rata'), h('th', null, 'Scadenza'), h('th', { class: 'num' }, 'Importo'),
@@ -492,7 +493,7 @@ function openCnpadcParams(y) {
         field('Contributo di maternità', maternity, 'pc-mat')),
       h('label', { class: 'piva-issued' }, exempt, h('span', null, 'Esonero minimali')),
       h('label', { class: 'piva-issued' }, split, h('span', null, 'Eccedenze in 4 rate'),
-        h('span', { class: 'hint' }, ` 20/12/${y.year + 1}, 1/4, 1/7 e 30/9/${y.year + 2}`)),
+        h('span', { class: 'hint' }, ` 20/12/${y.year}, 31/3, 30/6 e 30/9/${y.year + 1}`)),
       intBox, error,
       h('div', { class: 'actions' }, save, h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Annulla'))));
   dlg.addEventListener('close', () => dlg.remove());

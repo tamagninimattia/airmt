@@ -1,18 +1,19 @@
 // P.IVA, CNPADC (deciso con Mattia, dicembre 2026): contributi alla Cassa dei dottori commercialisti, per anno
-// di competenza N (l'anno del reddito). Regole pure, senza importi veri: i parametri di ogni anno (aliquote,
-// minimi, maternità, massimale) li scrive Mattia e stanno nella tabella piva_years.
-// - Integrativo: aliquota (di base 4%) del volume d'affari di N = imponibile delle fatture emesse con data in N.
-// - Soggettivo: aliquota scelta per l'anno (di base 12%) del reddito professionale di N = compensi incassati in N
-//   (imponibile, senza il 4%) × coefficiente di redditività di N (si sceglie nella scheda Imposte, di base 78%),
-//   fino al massimale se indicato.
-// - Dovuto: il maggiore tra calcolato e minimo, salvo l'esonero dai minimi (primi anni di iscrizione): allora il
-//   calcolato e niente rate dei minimi.
+// di contribuzione N, calcolati sul reddito e sul volume d'affari dell'anno prima (N−1). Regole pure, senza importi
+// veri: i parametri di ogni anno N (aliquote, minimi, maternità, massimale) li scrive Mattia e stanno nella tabella
+// piva_years; il coefficiente di redditività è quello dell'anno del reddito (N−1, scheda Imposte).
+// - Integrativo: aliquota di N (di base 4%) del volume d'affari di N−1 = imponibile delle fatture emesse con data
+//   in N−1.
+// - Soggettivo: aliquota scelta per N (di base 12%) del reddito professionale di N−1 = compensi incassati in N−1
+//   (imponibile, senza il 4%) × coefficiente di redditività di N−1 (di base 78%), fino al massimale se indicato.
+// - Dovuto: il maggiore tra calcolato e minimo di N, salvo l'esonero dai minimi (primi anni di iscrizione): allora
+//   il calcolato e niente rate dei minimi.
+// - Minimi di N: due rate uguali il 31/05/N e il 31/10/N, scomputate dalle eccedenze. Eccedenze (soggettivo +
+//   integrativo − minimi): 20/12/N, oppure in 4 rate (20/12/N, 31/3, 30/6, 30/9/N+1) con gli interessi scritti a
+//   mano. Una scadenza di sabato, domenica o festivo slitta al primo giorno lavorativo.
 // - Maternità di N: non si rateizza. Fino al 2023 si versa entro il 31/10/N con la 2ª rata dei minimi, dal 2024
-//   il 20/12/N con le eccedenze di N−1; il primo anno, senza versamenti, va all'anno dopo con quella dell'anno
-//   dopo (deciso con Mattia: `MAT_WITH_BALANCE_FROM`).
-// - Minimi: due rate uguali il 31/05/N e il 31/10/N. Eccedenze (soggettivo + integrativo − minimi): 20/12/N+1, oppure
-//   in 4 rate (20/12/N+1, 31/3, 30/6, 30/9/N+2) con gli interessi scritti a mano. Una scadenza di sabato, domenica
-//   o festivo slitta al primo giorno lavorativo.
+//   il 20/12/N con le eccedenze; il primo anno, senza versamenti, va all'anno dopo con quella dell'anno dopo
+//   (deciso con Mattia: `MAT_WITH_BALANCE_FROM`).
 import { round2 } from './format.js';
 import { invoiceYear, isIssued, nextWorkingDay } from './piva-model.js';
 
@@ -86,7 +87,7 @@ export function cnpadcDue(income, volume, p) {
 }
 
 // Rate di N: [{ code, label, legal, deadline, amount, interest }]
-// Dal 2024 (competenza) la maternità scade con le eccedenze dell'anno prima, il 20/12/N (deciso con Mattia)
+// Dal 2024 la maternità scade con le eccedenze, il 20/12/N (deciso con Mattia)
 export const MAT_WITH_BALANCE_FROM = 2024;
 
 // firstYear: il primo anno, la cui maternità va all'anno dopo
@@ -103,10 +104,10 @@ export function cnpadcSchedule(year, due, p, firstYear = false) {
   }
   const matYear = firstYear ? year + 1 : year;
   add('MAT', `${matYear}-${year >= MAT_WITH_BALANCE_FROM ? '12-20' : '10-31'}`, due.maternity);
-  if (!p.split) add('S', `${year + 1}-12-20`, due.balance);
+  if (!p.split) add('S', `${year}-12-20`, due.balance);
   else {
     const q = Math.floor(due.balance / 4 * 100) / 100;
-    const legal = [`${year + 1}-12-20`, `${year + 2}-03-31`, `${year + 2}-06-30`, `${year + 2}-09-30`];
+    const legal = [`${year}-12-20`, `${year + 1}-03-31`, `${year + 1}-06-30`, `${year + 1}-09-30`];
     legal.forEach((d, i) => add(`R${i + 1}`, d, i < 3 ? q : round2(due.balance - 3 * q), p.interest[i]));
   }
   return out;
@@ -115,26 +116,28 @@ export function cnpadcSchedule(year, due, p, firstYear = false) {
 const daysBetween = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000);
 
 /**
- * CNPADC per anno di competenza, dal più recente: { year, params, bases, due, planned (dovuto con le previste, se
- * ce ne sono), installments: [{ ...rata, paid, residual, paidOn, status, payments }], total, paid, residual,
- * regular, payments }. Anni: dal primo con fatture all'anno di oggi, più quelli con parametri o versamenti.
- * status: 'versato', 'versato-ritardo', 'in-corso' (saldo stimato: l'anno N non è finito), 'parziale',
+ * CNPADC per anno di contribuzione N, dal più recente: { year, incomeYear (N−1), params (coefficient = quello di
+ * N−1), bases (di N−1), due, planned (dovuto con le previste, se ce ne sono), installments: [{ ...rata, paid,
+ * residual, paidOn, status, payments }], total, paid, residual, regular, payments }. Anni: dal primo con fatture
+ * all'anno dopo quello di oggi (il cui reddito è quello di quest'anno), più quelli con parametri o versamenti.
+ * status: 'versato', 'versato-ritardo', 'in-corso' (eccedenze stimate: l'anno N−1 non è finito), 'parziale',
  * 'da-versare', 'in-scadenza' (entro 30 giorni), 'scaduto'.
  */
 export function cnpadcYears(invoices, params, payments, today) {
   const thisYear = Number(today.slice(0, 4));
   const ys = new Set([thisYear]);
   const first = Math.min(...invoices.map(invoiceYear).filter(Boolean), thisYear);
-  for (let y = first; y <= thisYear; y++) ys.add(y);
+  for (let y = first; y <= thisYear + 1; y++) ys.add(y);
   for (const r of params) ys.add(Number(r.year));
   for (const p of payments) ys.add(Number(p.year));
   return [...ys].sort((a, b) => b - a).map((year) => {
-    const p = yearParams(params, year);
-    const bases = cnpadcBases(invoices, year);
+    const incomeYear = year - 1;
+    const p = { ...yearParams(params, year), coefficient: yearParams(params, incomeYear).coefficient };
+    const bases = cnpadcBases(invoices, incomeYear);
     const due = cnpadcDue(bases.income, bases.volume, p);
     const planned = bases.planned ? cnpadcDue(bases.plannedIncome, bases.plannedVolume, p) : null;
     const pays = payments.filter((x) => Number(x.year) === year);
-    const yearOpen = today <= `${year}-12-31`;
+    const yearOpen = today <= `${incomeYear}-12-31`;
     const installments = cnpadcSchedule(year, due, p, year === first).map((r) => {
       const mine = pays.filter((x) => x.installment === r.code).sort((a, b) => a.paid_date.localeCompare(b.paid_date));
       const paid = round2(mine.reduce((s, x) => s + Number(x.amount), 0));
@@ -151,7 +154,7 @@ export function cnpadcYears(invoices, params, payments, today) {
     });
     const total = round2(installments.reduce((s, r) => s + r.amount, 0));
     const paid = round2(pays.reduce((s, x) => s + Number(x.amount), 0));
-    return { year, params: p, bases, due, planned, installments, total, paid,
+    return { year, incomeYear, params: p, bases, due, planned, installments, total, paid,
       residual: round2(installments.reduce((s, r) => s + r.residual, 0)),
       regular: installments.length > 0 && installments.every((r) => r.status === 'versato'),
       payments: [...pays].sort((a, b) => b.paid_date.localeCompare(a.paid_date)) };

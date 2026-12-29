@@ -37,8 +37,8 @@ test('CNPADC: rate dei minimi e del saldo, anche rateizzato con interessi', () =
   const p = C.yearParams([params(2025)], 2025);
   const d = C.cnpadcDue(10000, 20000, p);
   let s = C.cnpadcSchedule(2025, d, p);
-  // dal 2024 maternità il 20/12/2025 (sabato -> lunedì 22) con le eccedenze del 2024; eccedenze il 20/12/2026 (domenica -> lunedì 21)
-  eq(s.map((r) => [r.code, r.deadline, r.amount]), [['M1', '2025-06-03', 650], ['M2', '2025-10-31', 650], ['MAT', '2025-12-22', 50], ['S', '2026-12-21', 500]]);
+  // contributi 2025 (sul reddito 2024): eccedenze e, dal 2024, maternità il 20/12/2025 (sabato -> lunedì 22)
+  eq(s.map((r) => [r.code, r.deadline, r.amount]), [['M1', '2025-06-03', 650], ['M2', '2025-10-31', 650], ['MAT', '2025-12-22', 50], ['S', '2025-12-22', 500]]);
   eq(C.cnpadcSchedule(2025, d, p, true).find((r) => r.code === 'MAT').deadline, '2026-12-21');   // primo anno: con quella dell'anno dopo
   // fino al 2023 con la 2ª rata dei minimi; il primo anno con quella dell'anno dopo
   eq(C.cnpadcSchedule(2023, d, p).find((r) => r.code === 'MAT').deadline, '2023-10-31');
@@ -48,7 +48,7 @@ test('CNPADC: rate dei minimi e del saldo, anche rateizzato con interessi', () =
   s = C.cnpadcSchedule(2025, C.cnpadcDue(10000, 20000, ps), ps);
   // la maternità non si rateizza
   eq(s.slice(2).map((r) => [r.code, r.deadline, r.amount, r.interest]),
-    [['MAT', '2025-12-22', 50, 0], ['R1', '2026-12-21', 125, 0], ['R2', '2027-03-31', 126.5, 1.5], ['R3', '2027-06-30', 127, 2], ['R4', '2027-09-30', 127.25, 2.25]]);
+    [['MAT', '2025-12-22', 50, 0], ['R1', '2025-12-22', 125, 0], ['R2', '2026-03-31', 126.5, 1.5], ['R3', '2026-06-30', 127, 2], ['R4', '2026-09-30', 127.25, 2.25]]);
 });
 
 test('CNPADC: anni, versamenti per rata, stati e anno regolare', () => {
@@ -57,17 +57,21 @@ test('CNPADC: anni, versamenti per rata, stati e anno regolare', () => {
     { id: 'a', year: 2025, installment: 'M1', paid_date: '2025-05-20', amount: 650 },
     { id: 'b', year: 2025, installment: 'M2', paid_date: '2025-11-05', amount: 650 },   // in ritardo
   ];
-  let ys = C.cnpadcYears(list, [params(2025), params(2026)], pays, '2026-12-01');
-  eq(ys.map((y) => y.year), [2026, 2025]);
-  const y = ys[1];
-  eq(y.installments.map((r) => [r.code, r.status]), [['M1', 'versato'], ['M2', 'versato-ritardo'], ['MAT', 'in-scadenza'], ['S', 'in-scadenza']]);
-  ok(!y.regular, 'saldo da versare');
-  eq(C.cnpadcAlerts(ys).map((a) => [a.year, a.code]), [[2026, 'M1'], [2026, 'M2'], [2026, 'MAT'], [2025, 'MAT'], [2025, 'S']]);
-  ok(ys[0].installments.find((r) => r.code === 'MAT').status === 'in-scadenza', 'maternità 2026: importo fisso, non stimato');
-  // il saldo dell'anno in corso è una stima
-  ok(ys[0].installments.find((r) => r.code === 'S').status === 'in-corso', 'saldo 2026 stimato');
+  let ys = C.cnpadcYears(list, [params(2025), params(2026), params(2027, { coefficient: 67 })], pays, '2026-12-01');
+  // anni di contribuzione fino al prossimo (sul reddito di quest'anno)
+  eq(ys.map((y) => [y.year, y.incomeYear]), [[2027, 2026], [2026, 2025], [2025, 2024]]);
+  // contributi 2026 sul reddito 2025 (coefficiente del 2025, non del 2026 o del 2027), con i minimi del 2026
+  eq([ys[1].bases.income, ys[1].bases.volume, ys[1].params.coefficient, ys[1].due.balance], [10000, 20000, 78, 500]);
+  eq(ys[0].params.coefficient, 78);
+  // 2025 primo anno: nessun reddito prima, solo minimi; maternità all'anno dopo
+  eq(ys[2].installments.map((r) => [r.code, r.deadline, r.status]), [['M1', '2025-06-03', 'versato'], ['M2', '2025-10-31', 'versato-ritardo'], ['MAT', '2026-12-21', 'in-scadenza']]);
+  eq(ys[1].installments.map((r) => [r.code, r.status]), [['M1', 'scaduto'], ['M2', 'scaduto'], ['MAT', 'in-scadenza'], ['S', 'in-scadenza']]);
+  ok(!ys[1].regular, 'saldo da versare');
+  eq(C.cnpadcAlerts(ys).map((a) => [a.year, a.code]), [[2026, 'M1'], [2026, 'M2'], [2026, 'MAT'], [2026, 'S'], [2025, 'MAT']]);
+  // le eccedenze sul reddito di un anno non finito sono una stima; la maternità no
+  eq(ys[0].installments.map((r) => [r.code, r.status]), [['M1', 'da-versare'], ['M2', 'da-versare'], ['MAT', 'da-versare'], ['S', 'in-corso']]);
   // tutto versato in tempo
-  ys = C.cnpadcYears(list, [params(2025)], [pays[0], { ...pays[1], paid_date: '2025-10-30' }, { id: 'c', year: 2025, installment: 'S', paid_date: '2026-12-10', amount: 500 }, { id: 'd', year: 2025, installment: 'MAT', paid_date: '2026-12-10', amount: 50 }], '2026-12-30');
+  ys = C.cnpadcYears(list, [params(2025)], [pays[0], { ...pays[1], paid_date: '2025-10-30' }, { id: 'd', year: 2025, installment: 'MAT', paid_date: '2026-12-10', amount: 50 }], '2026-12-30');
   ok(ys.find((x) => x.year === 2025).regular, 'anno regolare');
 });
 
