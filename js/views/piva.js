@@ -747,11 +747,13 @@ function withdrawalsCard(year) {
     h('span', { class: 'muted' }, list.length ? `${list.length} · ${fmtEuro(total)}` : 'nessuno'));
   body.append(list.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'list piva-list' },
       h('thead', null, h('tr', null, h('th', null, 'Data'), h('th', { class: 'num' }, 'Importo'), h('th', null, 'Note'), h('th', null, ''))),
-      h('tbody', null, list.map((w) => h('tr', { class: w.withdrawal_date > S.today ? 'planned' : null },
+      h('tbody', null, list.map((w) => h('tr', { class: w.planned ? 'planned' : null, title: w.planned ? 'Previsto: da confermare' : null },
         h('td', { class: 'nowrap' }, fmtDate(w.withdrawal_date)),
         h('td', { class: 'num' }, fmtAmount(Number(w.amount))),
         h('td', null, w.note ?? ''),
         h('td', { class: 'act' },
+          w.planned ? h('button', { type: 'button', class: 'icon-btn', title: 'Conferma', 'aria-label': `Conferma il prelievo del ${fmtDate(w.withdrawal_date)}`, onclick: () => confirmWithdrawal(w) }, '✓') : '',
+          h('button', { type: 'button', class: 'icon-btn', title: 'Duplica', 'aria-label': `Duplica il prelievo del ${fmtDate(w.withdrawal_date)}`, onclick: () => openWithdrawal({ ...w, id: undefined }, year) }, '⧉'),
           h('button', { type: 'button', class: 'icon-btn', title: 'Modifica', 'aria-label': `Modifica il prelievo del ${fmtDate(w.withdrawal_date)}`, onclick: () => openWithdrawal(w, year) }, '✎'),
           h('button', { type: 'button', class: 'icon-btn', title: 'Elimina', 'aria-label': `Elimina il prelievo del ${fmtDate(w.withdrawal_date)}`, onclick: () => removeWithdrawal(w) }, '✕'))))),
       h('tfoot', null, h('tr', null, h('td', null, `Totale (${list.length})`), h('td', { class: 'num strong' }, fmtAmount(total)), h('td', { colspan: 2 }, '')))))
@@ -768,11 +770,19 @@ function openWithdrawal(w, year) {
   const date = dateField('cw-date', w?.withdrawal_date ?? (year === thisYear ? S.today : `${year}-01-01`));
   const amount = h('input', { id: 'cw-amount', inputmode: 'decimal', autocomplete: 'off', value: w ? fmtAmount(Number(w.amount)) : '' });
   const note = h('input', { id: 'cw-note', autocomplete: 'off', maxlength: 300, value: w?.note ?? '' });
+  // confermato o previsto (deciso con Mattia): un prelievo nuovo con data futura nasce previsto, finché non si sceglie a mano
+  const confirmed = h('input', { type: 'checkbox', class: 'switch', id: 'cw-confirmed',
+    checked: w ? !w.planned : date.input.value <= S.today });
+  let touched = Boolean(w);
+  confirmed.addEventListener('change', () => { touched = true; });
+  date.input.addEventListener('input', () => { if (!touched) confirmed.checked = date.input.value <= S.today; });
   const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
   const save = h('button', { type: 'submit' }, editing ? 'Salva' : 'Aggiungi');
   const dlg = h('dialog', { class: 'sheet' },
     h('form', { method: 'dialog', novalidate: true },
       h('h2', null, editing ? 'Modifica prelievo' : 'Nuovo prelievo'),
+      h('label', { class: 'piva-issued' }, confirmed, h('span', null, 'Confermato'),
+        h('span', { class: 'hint' }, ' spento = previsto: nel CashFlow in lilla')),
       field('Data', date.el, 'cw-date'), field('Importo', amount, 'cw-amount'), field('Note', note, 'cw-note'),
       error,
       h('div', { class: 'actions' }, save, h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Annulla'))));
@@ -780,7 +790,7 @@ function openWithdrawal(w, year) {
   dlg.querySelector('form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     clearMsg();
-    const { row, errors } = CF.validateWithdrawal({ date: date.input.value, amount: amount.value, note: note.value }, parseAmount);
+    const { row, errors } = CF.validateWithdrawal({ date: date.input.value, amount: amount.value, note: note.value, planned: !confirmed.checked }, parseAmount);
     if (errors.length) { error.textContent = errors.join(' '); error.hidden = false; return; }
     save.disabled = true;
     try {
@@ -798,6 +808,17 @@ function openWithdrawal(w, year) {
   document.body.append(dlg);
   dlg.showModal();
   (editing ? amount : date.input).focus();
+}
+
+// Conferma di un prelievo previsto, subito, senza aprirlo
+async function confirmWithdrawal(w) {
+  try {
+    await rows(sb.from('piva_withdrawals').update({ planned: false }).eq('id', w.id));
+    say(`Prelievo del ${fmtDate(w.withdrawal_date)} confermato.`);
+    await reload();
+  } catch (e) {
+    say('Prelievo non confermato: ' + e.message + '.' + SQL_HINT, true);
+  }
 }
 
 async function removeWithdrawal(w) {

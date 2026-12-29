@@ -12,7 +12,7 @@ test('CashFlow: incassi e versamenti avvenuti o previsti', () => {
     stampPayments: [{ paid_date: '2026-02-27', amount: 4 }],
     taxPayments: [{ paid_date: '2026-01-20', amount: 100 }],
     cnPayments: [],
-    withdrawals: [{ withdrawal_date: '2026-03-01', amount: 200 }, { withdrawal_date: '2026-04-10', amount: 300 }],
+    withdrawals: [{ withdrawal_date: '2026-03-01', amount: 200 }, { withdrawal_date: '2026-04-10', amount: 300, planned: true }, { withdrawal_date: '2026-02-10', amount: 80, planned: true }],
     stampYears: [{ quarters: [{ residual: 2, deadline: '2026-05-31' }] }],
     taxYears: [{ installments: [{ residual: 300, deadline: '2026-06-30' }, { residual: 0, deadline: '2026-11-30' }] }],
     cnYears: [{ installments: [{ residual: 50, deadline: '2026-02-28' }] }],
@@ -25,8 +25,8 @@ test('CashFlow: incassi e versamenti avvenuti o previsti', () => {
   eq(pick('tax'), [['2026-01-20', 100, false], ['2026-06-30', 300, true]]);
   // rata scaduta e non versata: nel mese di oggi
   eq(pick('cnpadc'), [['2026-03-15', 50, true]]);
-  // prelievi alla loro data, quelli futuri previsti
-  eq(pick('withdrawals'), [['2026-03-01', 200, false], ['2026-04-10', 300, true]]);
+  // prelievi alla loro data; i previsti restano tali finché non si confermano (con la data passata: a oggi)
+  eq(pick('withdrawals'), [['2026-03-01', 200, false], ['2026-04-10', 300, true], ['2026-03-15', 80, true]]);
   // le compensazioni dei crediti non sono cassa
   eq(CF.cashFlows({ invoices: [], taxPayments: [{ paid_date: '2026-06-30', amount: 80, credit: true }], today }).length, 0);
 });
@@ -52,7 +52,7 @@ test('CashFlow: saldi per mese, prelievi e saldo iniziale', () => {
   // prelievi: elenco dell'anno per data e controlli
   const ws = [{ withdrawal_date: '2026-05-02', amount: 10 }, { withdrawal_date: '2025-12-01', amount: 5 }, { withdrawal_date: '2026-01-15', amount: 20 }];
   eq(CF.withdrawalsOf(ws, 2026).map((w) => w.withdrawal_date), ['2026-01-15', '2026-05-02']);
-  eq(CF.validateWithdrawal({ date: '2026-02-01', amount: '1.200,50', note: ' bonifico ' }, parseAmount).row, { withdrawal_date: '2026-02-01', amount: 1200.5, note: 'bonifico' });
+  eq(CF.validateWithdrawal({ date: '2026-02-01', amount: '1.200,50', note: ' bonifico ', planned: true }, parseAmount).row, { withdrawal_date: '2026-02-01', amount: 1200.5, note: 'bonifico', planned: true });
   eq(CF.validateWithdrawal({ date: '', amount: '0' }, parseAmount).errors.length, 2);
   eq(CF.cashflowYearList('2026-12-29'), [2026, 2027]);
 });

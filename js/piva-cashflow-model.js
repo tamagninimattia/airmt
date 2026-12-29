@@ -1,7 +1,8 @@
 // P.IVA, CashFlow (deciso con Mattia, dicembre 2026): budget di cassa del conto corrente professionale, dal 2026.
 // Una colonna per mese; righe: Saldo iniziale, entrate (incassi delle fatture), uscite (bollo, imposte, contributi,
 // prelievi) e Saldo finale. Regole pure, senza dati veri.
-// - Prelievi: elenco con data e importo (tabella piva_withdrawals), sommati nel mese; quelli futuri sono previsti.
+// - Prelievi: elenco con data e importo (tabella piva_withdrawals), sommati nel mese; previsti finché Mattia non li
+//   conferma (colonna planned, deciso con Mattia).
 // - Movimenti avvenuti: fatture incassate (data di incasso, totale = imponibile + cassa) e versamenti registrati di
 //   bollo, imposte e contributi (data del versamento; le compensazioni dei crediti non sono cassa).
 // - Movimenti previsti: fatture non ancora incassate (data di incasso indicata, altrimenti la data della fattura) e
@@ -39,7 +40,10 @@ export function cashFlows({ invoices, stampPayments = [], taxPayments = [], cnPa
   paid('stamp', stampPayments);
   paid('tax', taxPayments);
   paid('cnpadc', cnPayments);
-  for (const w of withdrawals) out.push({ kind: 'withdrawals', date: w.withdrawal_date, amount: Number(w.amount), planned: w.withdrawal_date > today });
+  for (const w of withdrawals) {
+    const planned = w.planned === true;
+    out.push({ kind: 'withdrawals', date: planned ? later(w.withdrawal_date, today) : w.withdrawal_date, amount: Number(w.amount), planned });
+  }
   for (const y of stampYears) for (const q of y.quarters) {
     if (q.residual > 0) out.push({ kind: 'stamp', date: later(q.deadline, today), amount: q.residual, planned: true });
   }
@@ -99,7 +103,7 @@ export function validateWithdrawal(input, parse) {
   const text = String(input.amount ?? '').trim();
   const amount = text === '' ? NaN : parse(text);
   if (Number.isNaN(amount) || amount <= 0) errors.push('Scrivi l\'importo del prelievo, maggiore di zero.');
-  return { row: { withdrawal_date: date, amount: round2(amount), note: String(input.note ?? '').trim() || null }, errors };
+  return { row: { withdrawal_date: date, amount: round2(amount), note: String(input.note ?? '').trim() || null, planned: Boolean(input.planned) }, errors };
 }
 
 // Anni del prospetto: dal 2026 all'anno dopo quello di oggi

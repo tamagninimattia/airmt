@@ -1472,6 +1472,8 @@ create table if not exists public.piva_withdrawals (
   note text,
   created_at timestamptz not null default now());
 create index if not exists idx_piva_withdrawals_user on public.piva_withdrawals (user_id, withdrawal_date);
+-- previsto finché Mattia non lo conferma (deciso con Mattia)
+alter table public.piva_withdrawals add column if not exists planned boolean not null default false;
 alter table public.piva_withdrawals enable row level security;
 drop policy if exists "own rows" on public.piva_withdrawals;
 create policy "own rows" on public.piva_withdrawals for all to authenticated
