@@ -345,8 +345,8 @@ function drawInvoices() {
         h('th', null, 'Numero'), h('th', null, 'Data'), h('th', { title: 'Data di emissione della fattura elettronica' }, 'Data FTE'), h('th', null, 'Cliente'),
         h('th', { class: 'num' }, 'Imponibile'), h('th', { class: 'num' }, 'Cassa 4%'), h('th', { class: 'num' }, 'Totale'),
         h('th', { title: 'Imposta di bollo: E elettronico, C cartaceo (2 €, a tuo carico, fuori dal totale)' }, 'Bollo'), h('th', null, 'Incasso'), h('th', null, ''))),
-      h('tbody', null, list.map((i) => h('tr', { class: M.isIssued(i) ? (i.paid_date ? null : 'open') : 'planned' },
-        h('td', { class: 'nowrap' }, i.number ?? '', M.isIssued(i) ? '' : h('span', { class: 'badge prov', title: 'Prevista: non ancora emessa' }, 'prevista')),
+      h('tbody', null, list.map((i) => h('tr', { class: M.isIssued(i) ? (i.paid_date ? null : 'open') : 'planned', title: M.isIssued(i) ? null : 'Prevista: non ancora emessa' },
+        h('td', { class: 'nowrap' }, i.number ?? ''),
         h('td', { class: 'nowrap' }, fmtDate(i.invoice_date)),
         h('td', { class: 'nowrap muted' }, fmtDate(i.fte_date)),
         h('td', null, i.client),
@@ -603,8 +603,8 @@ function preview(out, name, res) {
       h('tbody', null, res.items.map((i) => {
         const box = h('input', { type: 'checkbox', checked: take.has(i.line), 'aria-label': `Carica la riga ${i.line}` });
         box.addEventListener('change', () => { if (box.checked) take.add(i.line); else take.delete(i.line); paintCount(); });
-        return h('tr', { class: i.duplicate ? 'dup' : null },
-          h('td', null, box), h('td', { class: 'muted' }, String(i.line)), h('td', { class: 'nowrap' }, i.row.number ?? '', i.row.issued ? '' : h('span', { class: 'badge prov' }, 'prevista')),
+        return h('tr', { class: i.duplicate ? 'dup' : i.row.issued ? null : 'planned', title: i.row.issued ? null : 'Prevista: non ancora emessa' },
+          h('td', null, box), h('td', { class: 'muted' }, String(i.line)), h('td', { class: 'nowrap' }, i.row.number ?? ''),
           h('td', { class: 'nowrap' }, fmtDate(i.row.invoice_date)), h('td', { class: 'nowrap' }, fmtDate(i.row.fte_date)), h('td', null, i.row.client),
           h('td', { class: 'num' }, fmtAmount(i.row.taxable)), h('td', { class: 'num' }, fmtAmount(i.row.cassa)),
           h('td', { class: 'num' }, fmtAmount(M.invoiceTotal(i.row))), h('td', null, i.row.stamp ?? ''),
