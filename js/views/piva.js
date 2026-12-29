@@ -1,5 +1,5 @@
 // P.IVA (deciso con Mattia, dicembre 2026): la posizione professionale di Mattia (forfettario).
-// Schede (#/piva/<scheda>): Panoramica, Fatture, Imposte, CNPADC, Bollo, Quadro LM, Formazione.
+// Schede (#/piva/<scheda>): Panoramica, Fatture, CashFlow, Imposte, CNPADC, Bollo, Quadro LM, Formazione.
 // Per ora sono fatte le Fatture (con il caricamento dello storico da Excel/CSV), il Bollo e un primo riepilogo per anno;
 // le altre schede aspettano i dettagli di Mattia. Regole pure in js/piva-model.js.
 import { sb, rows, rowsAll } from '../db.js';
@@ -10,12 +10,14 @@ import * as C from '../piva-cnpadc-model.js';
 import * as T from '../piva-tax-model.js';
 import * as L from '../piva-lm-model.js';
 import * as F from '../piva-training-model.js';
+import * as CF from '../piva-cashflow-model.js';
 import { readFile } from '../import-view.js';
 
 const SQL_HINT = ' Se le tabelle di P.IVA non ci sono ancora, esegui su Supabase l\'SQL più recente di contabilita_schema.sql.';
 const TABS = {
   panoramica: { title: 'Panoramica', draw: drawOverview },
   fatture: { title: 'Fatture', draw: drawInvoices },
+  cashflow: { title: 'CashFlow', draw: drawCashflow },
   imposte: { title: 'Imposte', draw: drawTaxes },
   cnpadc: { title: 'CNPADC', draw: drawCnpadc },
   bollo: { title: 'Bollo', draw: drawStamp },
@@ -31,7 +33,7 @@ const fmtDate = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.sl
 
 export async function render(root, { params }) {
   const tab = TABS[params[0]] ? params[0] : 'panoramica';
-  S = { root, tab, today: isoDate(), invoices: [], payments: [], params: [], cnpadcPayments: [] };
+  S = { root, tab, sub: params[1] ?? null, today: isoDate(), invoices: [], payments: [], params: [], cnpadcPayments: [] };
   root.replaceChildren(h('div', { class: 'piva' }, h('h1', null, TABS[tab].title), h('p', { class: 'muted' }, 'Carico…')));
   try {
     await loadTab();
@@ -51,8 +53,13 @@ const loadTaxPayments = () => rowsAll(() => sb.from('piva_tax_payments').select(
 // Dati della scheda: fatture sempre, poi quello che serve alla scheda
 async function loadTab() {
   S.invoices = await load();
-  if (S.tab === 'bollo') S.payments = await loadPayments();
-  const taxes = S.tab === 'imposte' || S.tab === 'lm';
+  const cash = S.tab === 'cashflow';
+  if (S.tab === 'bollo' || cash) S.payments = await loadPayments();
+  const taxes = S.tab === 'imposte' || S.tab === 'lm' || cash;
+  if (cash) {
+    try { S.cashRows = await rowsAll(() => sb.from('piva_cashflow').select('*').order('year').order('month').order('id')); S.cashMissing = false; }
+    catch { S.cashRows = []; S.cashMissing = true; }   // tabella non ancora creata
+  }
   if (S.tab === 'cnpadc' || taxes || S.tab === 'formazione') S.params = await loadParams();
   if (S.tab === 'formazione') {
     try { S.courses = await rowsAll(() => sb.from('piva_training_courses').select('*').order('course_date').order('id')); S.trainingMissing = false; }
@@ -655,6 +662,78 @@ function openLmCodes(y) {
   document.body.append(dlg);
   dlg.showModal();
   activity.focus();
+}
+
+// ── CashFlow: budget di cassa del conto professionale, dal 2026 (deciso con Mattia) ─────────────
+
+const MONTHS = ['Gen', 'Feb', 'Mar', 'Apr', 'Mag', 'Giu', 'Lug', 'Ago', 'Set', 'Ott', 'Nov', 'Dic'];
+
+function drawCashflow() {
+  const years = CF.cashflowYearList(S.today);
+  const thisYear = Number(S.today.slice(0, 4));
+  let year = Number(S.sub || recall('cashflow.anno', String(Math.max(thisYear, CF.FIRST_YEAR))));
+  if (!years.includes(year)) year = years.includes(thisYear) ? thisYear : years[0];
+  remember('cashflow.anno', String(year));
+  const cnYears = C.cnpadcYears(S.invoices, S.params, S.cnpadcPayments, S.today);
+  const taxYears = T.taxYears(S.invoices, S.params, cnYears, S.cnpadcPayments, S.taxPayments, S.today);
+  const flows = CF.cashFlows({ invoices: S.invoices, stampPayments: S.payments, taxPayments: S.taxPayments, cnPayments: S.cnpadcPayments,
+    stampYears: M.stampYears(S.invoices, S.payments, S.today), taxYears, cnYears, today: S.today });
+  const cf = CF.cashflowYear(flows, S.cashRows, S.params, year);
+  const curMonth = year === thisYear ? Number(S.today.slice(5, 7)) - 1 : -1;
+
+  const amount = (v) => (v ? fmtAmount(v) : '');
+  const th = (m) => h('th', { class: 'num' + (m === curMonth ? ' cf-now' : ''), scope: 'col' }, MONTHS[m]);
+  const flowCell = (c, k) => {
+    const part = c.planned[k];
+    return h('td', { class: 'num' + (part ? ' planned' : ''), title: part ? `di cui previsto ${fmtEuro(part)}` : null }, amount(c[k]));
+  };
+  const input = (value, placeholder, label, save) => {
+    const el = h('input', { class: 'cell', inputmode: 'decimal', autocomplete: 'off', 'aria-label': label,
+      value: value === null || value === undefined ? '' : fmtAmount(value), placeholder: placeholder ?? ' ' });
+    el.addEventListener('change', async () => {
+      const text = el.value.trim();
+      const n = text === '' ? null : parseAmount(text);
+      if (Number.isNaN(n) || (n !== null && n < 0)) { say(`${label}: scrivi un importo valido, o lascia vuoto.`, true); return; }
+      el.classList.add('saving');
+      try { await save(n === null ? null : Math.round(n * 100) / 100); await reload(); }
+      catch (e) { el.classList.remove('saving'); say(`${label} non salvato: ${e.message}.` + SQL_HINT, true); }
+    });
+    el.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); el.blur(); } });
+    return el;
+  };
+  const withdrawal = (m) => {
+    const row = S.cashRows.find((r) => Number(r.year) === year && Number(r.month) === m + 1 && r.item === 'withdrawals');
+    return h('td', { class: 'num' }, input(row ? Number(row.amount) : null, ' ', `Prelievi ${MONTHS[m]} ${year}`, async (v) => {
+      if (v === null || v === 0) { if (row) await rows(sb.from('piva_cashflow').delete().eq('id', row.id)); }
+      else await rows(sb.from('piva_cashflow').upsert({ year, month: m + 1, item: 'withdrawals', amount: v }, { onConflict: 'user_id,year,month,item' }).select('id'));
+    }));
+  };
+  const sign = (v) => (v < 0 ? ' bad' : '');
+  const months = cf.months;
+  const carried = year > CF.FIRST_YEAR ? 'riportato dal dicembre prima' : '';
+  const tbody = h('tbody', null,
+    h('tr', { class: 'cf-balance' }, h('th', { scope: 'row' }, 'Saldo iniziale'),
+      h('td', { class: 'num' }, input(cf.manualOpening, cf.manualOpening === null && year > CF.FIRST_YEAR ? fmtAmount(months[0].opening) : ' ',
+        `Saldo iniziale ${year}`, (v) => saveYearRow(year, { cash_opening: v }))),
+      ...months.slice(1).map((c) => h('td', { class: 'num' + sign(c.opening) }, fmtAmount(c.opening))),
+      h('td', { class: 'num' + sign(months[0].opening) }, fmtAmount(months[0].opening))),
+    h('tr', { class: 'cf-section' }, h('th', { scope: 'rowgroup', colspan: 14 }, 'Entrate')),
+    h('tr', null, h('th', { scope: 'row' }, 'Incassi fatture'), ...months.map((c) => flowCell(c, 'in')), h('td', { class: 'num strong' }, amount(cf.totals.in))),
+    h('tr', { class: 'cf-section' }, h('th', { scope: 'rowgroup', colspan: 14 }, 'Uscite')),
+    ...CF.OUT_ROWS.map((r) => h('tr', null, h('th', { scope: 'row' }, r.label),
+      ...months.map((c, m) => (r.manual ? withdrawal(m) : flowCell(c, r.key))),
+      h('td', { class: 'num strong' }, amount(cf.totals[r.key])))),
+    h('tr', { class: 'cf-balance' }, h('th', { scope: 'row' }, 'Saldo finale'),
+      ...months.map((c) => h('td', { class: 'num' + sign(c.closing) }, fmtAmount(c.closing))),
+      h('td', { class: 'num' + sign(months[11].closing) }, fmtAmount(months[11].closing))));
+  page(h('h1', null, 'CashFlow'),
+    S.cashMissing ? h('p', { class: 'hint warn' }, 'Prelievi non disponibili.' + SQL_HINT) : '',
+    h('nav', { class: 'tabs', 'aria-label': 'Anni' },
+      years.map((y) => h('a', { href: `#/piva/cashflow/${y}`, 'aria-current': y === year ? 'page' : null }, String(y)))),
+    h('section', { class: 'card' }, h('div', { class: 'table-wrap' }, h('table', { class: 'list piva-list cf-table' },
+      h('thead', null, h('tr', null, h('th', null, ''), ...MONTHS.map((_, m) => th(m)), h('th', { class: 'num' }, 'Totale'))),
+      tbody))),
+    carried && cf.manualOpening === null ? h('p', { class: 'muted small' }, `Saldo iniziale ${carried}.`) : '');
 }
 
 // ── Formazione professionale continua: CNDCEC e MEF per triennio, con l'elenco dei corsi ─

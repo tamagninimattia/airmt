@@ -403,7 +403,7 @@ button.fav-use:focus-visible, button.fav-menu:focus-visible { outline: 3px solid
 /* Budget a griglia (desktop): intestazione e prima colonna fisse */
 main:has(.budget) { max-width: none; }
 main:has(#view > .tcg) { max-width: none; }   /* TCG: tutta la larghezza (deciso con Mattia) */
-main:has(.piva-fatture), main:has(.piva-bollo), main:has(.piva-cnpadc), main:has(.piva-imposte), main:has(.piva-lm), main:has(.piva-formazione) { max-width: none; }   /* P.IVA, Fatture, Bollo, CNPADC, Imposte, Quadro LM e Formazione: tutta la larghezza (deciso con Mattia) */
+main:has(.piva-fatture), main:has(.piva-bollo), main:has(.piva-cnpadc), main:has(.piva-imposte), main:has(.piva-lm), main:has(.piva-formazione), main:has(.piva-cashflow) { max-width: none; }   /* P.IVA, Fatture, Bollo, CNPADC, Imposte, Quadro LM , Formazione e CashFlow: tutta la larghezza (deciso con Mattia) */
 .budget-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem; }
 .budget-head h1 { margin: 0; }
 .budget-head .tabs { margin: 0; border: 0; }
@@ -1455,7 +1455,7 @@ a.home-balance .hint { margin: 0; }
 /* P.IVA (deciso con Mattia): posizione professionale, fatture emesse */
 .piva { max-width: 84rem; }
 /* Fatture: tutta la larghezza e nessuna colonna a capo (deciso con Mattia) */
-.piva.piva-fatture, .piva.piva-bollo, .piva.piva-cnpadc { max-width: none; }
+.piva.piva-fatture, .piva.piva-bollo, .piva.piva-cnpadc, .piva.piva-cashflow { max-width: none; }
 .piva-fatture .piva-list td { white-space: nowrap; }
 .piva h1 { margin-bottom: .75rem; }
 .piva-tools { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .75rem; }
@@ -1580,3 +1580,13 @@ dialog.sheet.piva-ded { width: min(64rem, calc(100vw - 2rem)); }
 .fpc-targets legend { padding: 0 .3rem; font-weight: 600; }
 .fpc-table button.link { color: var(--accent-text); }
 @media (min-width: 40rem) { .home-form-grid.fpc-subjects { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* P.IVA, CashFlow (deciso con Mattia): una colonna per mese */
+.cf-table th[scope="row"] { text-align: left; font-weight: 400; white-space: nowrap; }
+.cf-table td, .cf-table th { white-space: nowrap; }
+.cf-table tr.cf-balance th, .cf-table tr.cf-balance td { font-weight: 700; }
+.cf-table tr.cf-balance:last-child th, .cf-table tr.cf-balance:last-child td { border-top: 2px solid var(--line); }
+.cf-table tr.cf-section th { text-align: left; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding-top: .9rem; }
+.cf-table th.cf-now { color: var(--accent-text); }
+.cf-table input.cell { width: 4.9rem; }
+.cf-table td, .cf-table thead th { padding-left: .35rem; padding-right: .35rem; }
+.cf-table th[scope="row"] { padding-right: .8rem; }

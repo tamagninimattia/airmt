@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=202612311100">
+<link rel="stylesheet" href="css/app.css?v=202612311400">
 <link rel="manifest" href="manifest.webmanifest?v=5">
 <link rel="icon" href="icons/favicon-32.png?v=3" type="image/png" sizes="32x32">
 <link rel="icon" href="icons/favicon-16.png?v=3" type="image/png" sizes="16x16">
@@ -55,6 +55,7 @@
     <!-- P.IVA (deciso con Mattia): posizione professionale (forfettario) -->
     <a href="#/piva/panoramica" data-route="piva/panoramica" data-app="piva"><svg class="ico" aria-hidden="true"><use href="#i-dashboard"/></svg>Panoramica</a>
     <a href="#/piva/fatture" data-route="piva/fatture" data-app="piva"><svg class="ico" aria-hidden="true"><use href="#i-fattura"/></svg>Fatture</a>
+    <a href="#/piva/cashflow" data-route="piva/cashflow" data-app="piva"><svg class="ico" aria-hidden="true"><use href="#i-cashflow"/></svg>CashFlow</a>
     <a href="#/piva/imposte" data-route="piva/imposte" data-app="piva"><svg class="ico" aria-hidden="true"><use href="#i-imposte"/></svg>Imposte</a>
     <a href="#/piva/cnpadc" data-route="piva/cnpadc" data-app="piva"><svg class="ico" aria-hidden="true"><use href="#i-cnpadc"/></svg>CNPADC</a>
     <a href="#/piva/bollo" data-route="piva/bollo" data-app="piva"><svg class="ico" aria-hidden="true"><use href="#i-bollo"/></svg>Bollo</a>
@@ -114,6 +115,7 @@
   <a href="#/piva/bollo" data-route="piva/bollo" data-app="piva" aria-label="Bollo"><svg class="ico" aria-hidden="true"><use href="#i-bollo"/></svg></a>
   <a href="#/piva/cnpadc" data-route="piva/cnpadc" data-app="piva" aria-label="CNPADC"><svg class="ico" aria-hidden="true"><use href="#i-cnpadc"/></svg></a>
   <a href="#/piva/imposte" data-route="piva/imposte" data-app="piva" aria-label="Imposte"><svg class="ico" aria-hidden="true"><use href="#i-imposte"/></svg></a>
+  <a href="#/piva/cashflow" data-route="piva/cashflow" data-app="piva" aria-label="CashFlow"><svg class="ico" aria-hidden="true"><use href="#i-cashflow"/></svg></a>
   <a href="#/piva/fatture" data-route="piva/fatture" data-app="piva" aria-label="Fatture"><svg class="ico" aria-hidden="true"><use href="#i-fattura"/></svg></a>
   <a href="#/piva/panoramica" data-route="piva/panoramica" data-app="piva" aria-label="Panoramica"><svg class="ico" aria-hidden="true"><use href="#i-dashboard"/></svg></a>
 </nav>
@@ -170,6 +172,7 @@
   <symbol id="i-cnpadc" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
   <symbol id="i-bollo" viewBox="0 0 24 24"><path d="M5 22h14"/><path d="M19.27 13.73A2.5 2.5 0 0 0 17.5 13h-11A2.5 2.5 0 0 0 4 15.5V17a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1.5c0-.66-.26-1.3-.73-1.77Z"/><path d="M14 13V8.5C14 7 15 7 15 5a3 3 0 0 0-3-3c-1.69 0-3 1-3 3 0 2 1 2 1 3.5V13"/></symbol>
   <symbol id="i-lm" viewBox="0 0 24 24"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4M12 16h4M8 11h.01M8 16h.01"/></symbol>
+  <symbol id="i-cashflow" viewBox="0 0 24 24"><path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="m21 8-4-4-4 4"/><path d="M17 4v16"/></symbol>
   <symbol id="i-formazione" viewBox="0 0 24 24"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></symbol>
   <symbol id="i-esci" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
 </svg>
@@ -187,6 +190,6 @@
   };
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script type="module" src="js/app.js?v=202612311100"></script>
+<script type="module" src="js/app.js?v=202612311400"></script>
 </body>
 </html>
