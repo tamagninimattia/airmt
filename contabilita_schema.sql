@@ -1330,3 +1330,20 @@ drop policy if exists "own rows" on public.piva_invoices;
 create policy "own rows" on public.piva_invoices for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 grant select, insert, update, delete on public.piva_invoices to authenticated;
+
+-- P.IVA: versamenti dell'imposta di bollo sulle fatture elettroniche (anno delle fatture, data e importo)
+create table if not exists public.piva_stamp_payments (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  year int not null check (year between 2000 and 2100),
+  paid_date date not null,
+  amount numeric(14,2) not null check (amount > 0),
+  note text,
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_piva_stamp_payments_user on public.piva_stamp_payments (user_id, year);
+alter table public.piva_stamp_payments enable row level security;
+drop policy if exists "own rows" on public.piva_stamp_payments;
+create policy "own rows" on public.piva_stamp_payments for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+grant select, insert, update, delete on public.piva_stamp_payments to authenticated;

@@ -72,3 +72,52 @@ test('P.IVA panoramica: riepilogo per anno, incassato per data di incasso', () =
   ok(M.matchInvoice(list[2], 'da incassare 2026'), 'ricerca per stato e anno');
   ok(!M.matchInvoice(list[0], 'da incassare'), 'incassata');
 });
+
+test('P.IVA bollo: giorni lavorativi e scadenze comode', () => {
+  eq(M.easter(2024), '2024-03-31');
+  eq(M.easter(2026), '2026-04-05');
+  ok(!M.isWorkingDay('2026-04-06'), 'Lunedì dell\'Angelo');
+  eq(M.nextWorkingDay('2025-05-31'), '2025-06-03');   // sabato, poi domenica e 2 giugno
+  eq(M.nextWorkingDay('2026-11-30'), '2026-11-30');   // lunedì
+  // importi piccoli: I e II si pagano con il III, IV a fine febbraio (2024 bisestile -> 2025-02-28, venerdì)
+  const d = M.stampDeadlines(2024, [10, 8, 6, 4]);
+  eq(d.map((x) => x.due), ['2024-12-02', '2024-12-02', '2024-12-02', '2025-02-28']);   // 30/11/2024 è sabato
+  eq(d[0].legal, '2024-05-31');
+  eq(M.stampDeadlines(2027, [0, 0, 0, 0])[3].due, '2028-02-29');   // anno dopo bisestile
+  // sopra la soglia: ogni trimestre alla sua scadenza (o il I con il II)
+  eq(M.stampDeadlines(2026, [6000, 10, 0, 0]).map((x) => x.due).slice(0, 2), ['2026-06-01', '2026-09-30']);
+  eq(M.stampDeadlines(2026, [3000, 3000, 0, 0]).map((x) => x.due).slice(0, 2), ['2026-09-30', '2026-09-30']);
+  eq(M.stampDeadlines(2021, [200, 100, 0, 0]).map((x) => x.due).slice(0, 2), ['2021-09-30', '2021-09-30']);   // soglia 250 nel 2021
+});
+
+test('P.IVA bollo: trimestri dalla data FTE, versamenti in ordine, stati', () => {
+  const list = [
+    inv('1', '2026-01-20', 500, { stamp: 'E' }),
+    inv('2', '2026-03-31', 500, { stamp: 'E', fte_date: '2026-04-02' }),   // conta nel II
+    inv('3', '2026-05-10', 500, { stamp: 'E' }),
+    inv('4', '2026-06-10', 500, { stamp: 'C' }),                          // cartacea: fuori
+    inv('5', '2026-08-10', 50),                                           // senza bollo
+    inv('6', '2026-10-10', 500, { stamp: 'E' }),
+    inv('9', '2025-12-30', 500, { stamp: 'E', fte_date: '2026-01-02' }),   // fattura 2025 emessa nel 2026: I trimestre 2026
+  ];
+  const pays = [{ id: 'a', year: 2026, paid_date: '2026-11-20', amount: 5 }];
+  let [y] = M.stampYears(list, pays, '2026-11-25');
+  eq(y.year, 2026);
+  eq(y.quarters.map((q) => [q.count, q.due, q.paid, q.residual]), [[2, 4, 4, 0], [2, 4, 1, 3], [0, 0, 0, 0], [1, 2, 0, 2]]);
+  eq(y.quarters.map((q) => q.status), ['versato', 'in-scadenza', 'nessuno', 'in-corso']);
+  eq([y.due, y.paid, y.residual], [10, 5, 5]);
+  eq(M.nextStampDue([y]), [{ year: 2026, deadline: '2026-11-30', quarters: ['II'], amount: 3, status: 'in-scadenza' }]);
+  y = M.stampYears(list, pays, '2026-12-05')[0];
+  eq(y.quarters[1].status, 'scaduto');
+  y = M.stampYears(list, [], '2026-07-15')[0];
+  eq(y.quarters.map((q) => q.status), ['da-versare', 'da-versare', 'in-corso', 'in-corso']);
+  // versato più del dovuto: l'eccedenza resta nell'anno
+  y = M.stampYears(list, [{ id: 'b', year: 2026, paid_date: '2026-11-20', amount: 20 }], '2027-01-10')[0];
+  eq([y.residual, y.extra, y.quarters[3].status], [-10, 10, 'versato']);
+});
+
+test('P.IVA bollo: controllo del versamento', () => {
+  eq(M.validateStampPayment({ year: '2026', paid_date: '2026-11-30', amount: '8,00', note: ' F24 ' }),
+    { row: { year: 2026, paid_date: '2026-11-30', amount: 8, note: 'F24' }, errors: [] });
+  eq(M.validateStampPayment({ year: '', paid_date: '2026-02-30', amount: '0' }).errors.length, 3);
+});

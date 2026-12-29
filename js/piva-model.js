@@ -208,3 +208,128 @@ export function matchInvoice(inv, q) {
     .join(' ').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   return words.every((w) => hay.includes(w));
 }
+
+// ── Imposta di bollo sulle fatture elettroniche (deciso con Mattia) ──────────
+// Contano solo le fatture con bollo E (le cartacee si pagano con il contrassegno, prima del 2021 erano tutte
+// cartacee), nel trimestre della data di emissione FTE (la data della fattura se manca). 2 € a fattura.
+// Scadenze «comode»: I trimestre 31/5, II 30/9, III 30/11, IV ultimo giorno di febbraio dell'anno dopo; se il
+// I non supera la soglia si paga con il II, se I + II non la superano con il III (soglia 5.000 € dal 2022,
+// 250 € nel 2021). Una scadenza di sabato, domenica o festivo slitta al primo giorno lavorativo.
+// I versamenti (data e importo) valgono per l'anno indicato e coprono i trimestri in ordine.
+export const STAMP_CODES = ['2521', '2522', '2523', '2524'];   // codici tributo F24 per trimestre
+export const QUARTER_NAMES = ['I', 'II', 'III', 'IV'];
+export const stampThreshold = (year) => (year <= 2021 ? 250 : 5000);
+export const stampDate = (inv) => inv.fte_date || inv.invoice_date;
+
+const pad = (n) => String(n).padStart(2, '0');
+const isoOf = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+const utc = (y, m, d) => new Date(Date.UTC(y, m - 1, d));
+
+// Pasqua (calendario gregoriano, algoritmo di Gauss/Meeus)
+export function easter(y) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4;
+  const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), hh = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - hh - k) % 7, m = Math.floor((a + 11 * hh + 22 * l) / 451);
+  const month = Math.floor((hh + l - 7 * m + 114) / 31), day = ((hh + l - 7 * m + 114) % 31) + 1;
+  return isoOf(utc(y, month, day));
+}
+const FIXED_HOLIDAYS = ['01-01', '01-06', '04-25', '05-01', '06-02', '08-15', '11-01', '12-08', '12-25', '12-26'];
+export function isWorkingDay(iso) {
+  const d = new Date(iso + 'T00:00:00Z');
+  if (d.getUTCDay() === 0 || d.getUTCDay() === 6) return false;
+  if (FIXED_HOLIDAYS.includes(iso.slice(5))) return false;
+  const em = new Date(easter(d.getUTCFullYear()) + 'T00:00:00Z');
+  em.setUTCDate(em.getUTCDate() + 1);   // Lunedì dell'Angelo
+  return isoOf(em) !== iso;
+}
+export function nextWorkingDay(iso) {
+  const d = new Date(iso + 'T00:00:00Z');
+  while (!isWorkingDay(isoOf(d))) d.setUTCDate(d.getUTCDate() + 1);
+  return isoOf(d);
+}
+
+// Scadenze dei quattro trimestri di un anno, dati gli importi dovuti: [{ legal, due }] (due = slittata)
+export function stampDeadlines(year, dues) {
+  const lim = stampThreshold(year);
+  const febEnd = isoOf(utc(year + 1, 3, 0));
+  const q2 = dues[0] + dues[1] <= lim ? `${year}-11-30` : `${year}-09-30`;
+  const q1 = dues[0] <= lim ? q2 : `${year}-05-31`;
+  const legal = [`${year}-05-31`, `${year}-09-30`, `${year}-11-30`, febEnd];
+  return [q1, q2, `${year}-11-30`, febEnd].map((d, i) => ({ legal: legal[i], due: nextWorkingDay(d) }));
+}
+
+const daysBetween = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000);
+const quarterEnd = (year, q) => isoOf(utc(year, q * 3 + 1, 0));
+
+/**
+ * Bollo per anno, dal più recente: { year, quarters: [{ q, name, code, start, end, invoices, count, due,
+ * deadline, legal, paid, residual, status }], due, paid, residual, payments }.
+ * status: 'nessuno' (niente da versare), 'in-corso' (trimestre non finito), 'versato', 'parziale' (versato in
+ * parte, scadenza lontana), 'da-versare', 'in-scadenza' (entro 30 giorni), 'scaduto'.
+ */
+export function stampYears(invoices, payments = [], today) {
+  const years = new Map();
+  const at = (y) => {
+    if (!years.has(y)) years.set(y, { year: y, quarters: [0, 1, 2, 3].map(() => []), payments: [] });
+    return years.get(y);
+  };
+  for (const inv of invoices) {
+    if (inv.stamp !== 'E') continue;
+    const d = stampDate(inv);
+    at(Number(d.slice(0, 4))).quarters[Math.floor((Number(d.slice(5, 7)) - 1) / 3)].push(inv);
+  }
+  for (const p of payments) at(Number(p.year)).payments.push(p);
+  return [...years.values()].sort((a, b) => b.year - a.year).map(({ year, quarters, payments: pays }) => {
+    const dues = quarters.map((l) => l.length * STAMP_AMOUNT);
+    const dl = stampDeadlines(year, dues);
+    let left = round2(pays.reduce((s, p) => s + Number(p.amount), 0));
+    const total = left;
+    const qs = quarters.map((list, i) => {
+      const due = dues[i];
+      const paid = Math.min(due, left);
+      left = round2(left - paid);
+      const residual = round2(due - paid);
+      const end = quarterEnd(year, i + 1);
+      let status;
+      if (!due) status = today <= end ? 'in-corso' : 'nessuno';
+      else if (residual <= 0) status = 'versato';
+      else if (dl[i].due < today) status = 'scaduto';
+      else if (today <= end) status = 'in-corso';
+      else if (daysBetween(today, dl[i].due) <= 30) status = 'in-scadenza';
+      else status = paid > 0 ? 'parziale' : 'da-versare';
+      return { q: i + 1, name: QUARTER_NAMES[i], code: STAMP_CODES[i], start: isoOf(utc(year, i * 3 + 1, 1)), end,
+        invoices: sortInvoices(list, false), count: list.length, due, deadline: dl[i].due, legal: dl[i].legal, paid: round2(paid), residual, status };
+    });
+    const due = round2(dues.reduce((s, v) => s + v, 0));
+    return { year, quarters: qs, due, paid: total, residual: round2(due - total), extra: left,
+      payments: [...pays].sort((a, b) => b.paid_date.localeCompare(a.paid_date)) };
+  });
+}
+
+// Prossima scadenza da versare (la più vicina con un residuo, trimestri finiti): { year, deadline, quarters, amount }
+export function nextStampDue(years) {
+  const groups = [];
+  for (const y of years) {
+    for (const q of y.quarters) {
+      if (q.residual <= 0 || q.status === 'in-corso') continue;
+      let g = groups.find((x) => x.year === y.year && x.deadline === q.deadline);
+      if (!g) groups.push(g = { year: y.year, deadline: q.deadline, quarters: [], amount: 0, status: q.status });
+      g.quarters.push(q.name);
+      g.amount = round2(g.amount + q.residual);
+    }
+  }
+  return groups.sort((a, b) => a.deadline.localeCompare(b.deadline));
+}
+
+// Versamento -> { row, errors }
+export function validateStampPayment(input) {
+  const errors = [];
+  const year = Number(input.year);
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) errors.push('Scegli l\'anno delle fatture a cui si riferisce il versamento.');
+  const paid_date = clean(input.paid_date);
+  if (!validDate(paid_date)) errors.push('Scrivi la data del versamento.');
+  const amount = typeof input.amount === 'number' ? input.amount : parseAmount(clean(input.amount));
+  if (!(amount > 0)) errors.push('Scrivi l\'importo versato, maggiore di zero.');
+  const note = clean(input.note) || null;
+  return { row: { year, paid_date, amount: round2(amount), note }, errors };
+}

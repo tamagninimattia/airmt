@@ -1,6 +1,6 @@
 // P.IVA (deciso con Mattia, dicembre 2026): la posizione professionale di Mattia (forfettario).
 // Schede (#/piva/<scheda>): Panoramica, Fatture, Imposte, CNPADC, Bollo, Quadro LM, Formazione.
-// Per ora sono fatte le Fatture (con il caricamento dello storico da Excel/CSV) e un primo riepilogo per anno;
+// Per ora sono fatte le Fatture (con il caricamento dello storico da Excel/CSV), il Bollo e un primo riepilogo per anno;
 // le altre schede aspettano i dettagli di Mattia. Regole pure in js/piva-model.js.
 import { sb, rows, rowsAll } from '../db.js';
 import { h, say, clearMsg, confirmBox } from '../ui.js';
@@ -8,18 +8,18 @@ import { fmtEuro, fmtAmount, isoDate, parseAmount } from '../format.js';
 import * as M from '../piva-model.js';
 import { readFile } from '../import-view.js';
 
-const SQL_HINT = ' Se la tabella delle fatture non c\'è ancora, esegui su Supabase l\'SQL più recente di contabilita_schema.sql.';
+const SQL_HINT = ' Se le tabelle di P.IVA non ci sono ancora, esegui su Supabase l\'SQL più recente di contabilita_schema.sql.';
 const TABS = {
   panoramica: { title: 'Panoramica', draw: drawOverview },
   fatture: { title: 'Fatture', draw: drawInvoices },
   imposte: { title: 'Imposte', draw: () => drawLater('Imposte') },
   cnpadc: { title: 'CNPADC', draw: () => drawLater('CNPADC') },
-  bollo: { title: 'Bollo', draw: () => drawLater('Bollo') },
+  bollo: { title: 'Bollo', draw: drawStamp },
   lm: { title: 'Quadro LM', draw: () => drawLater('Quadro LM') },
   formazione: { title: 'Formazione', draw: () => drawLater('Formazione') },
 };
 
-let S = null;   // { root, tab, today, invoices }
+let S = null;   // { root, tab, today, invoices, payments }
 
 const recall = (k, d) => { try { return localStorage.getItem('piva.' + k) ?? d; } catch { return d; } };
 const remember = (k, v) => { try { localStorage.setItem('piva.' + k, v); } catch { /* niente */ } };
@@ -27,21 +27,23 @@ const fmtDate = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.sl
 
 export async function render(root, { params }) {
   const tab = TABS[params[0]] ? params[0] : 'panoramica';
-  const needsData = tab === 'panoramica' || tab === 'fatture';
-  S = { root, tab, today: isoDate(), invoices: [] };
+  const needsData = tab === 'panoramica' || tab === 'fatture' || tab === 'bollo';
+  S = { root, tab, today: isoDate(), invoices: [], payments: [] };
   if (!needsData) { draw(); return; }
   root.replaceChildren(h('div', { class: 'piva' }, h('h1', null, TABS[tab].title), h('p', { class: 'muted' }, 'Carico…')));
   try {
     S.invoices = await load();
+    if (tab === 'bollo') S.payments = await loadPayments();
   } catch (e) {
     root.replaceChildren(h('div', { class: 'piva' }, h('h1', null, TABS[tab].title),
-      h('p', { class: 'form-error' }, 'Non riesco a leggere le fatture: ' + e.message + '.' + SQL_HINT)));
+      h('p', { class: 'form-error' }, (tab === 'bollo' ? 'Non riesco a leggere fatture e versamenti: ' : 'Non riesco a leggere le fatture: ') + e.message + '.' + SQL_HINT)));
     return;
   }
   draw();
 }
 
 const load = () => rowsAll(() => sb.from('piva_invoices').select('*').order('invoice_date').order('id'));
+const loadPayments = () => rowsAll(() => sb.from('piva_stamp_payments').select('*').order('paid_date').order('id'));
 
 function draw() {
   if (!S || !S.root.isConnected) return;
@@ -49,6 +51,7 @@ function draw() {
 }
 async function reload() {
   S.invoices = await load();
+  if (S.tab === 'bollo') S.payments = await loadPayments();
   draw();
 }
 function page(...children) {
@@ -102,6 +105,150 @@ function drawOverview() {
         h('td', { class: 'num' + (y.open ? ' warn' : '') }, y.open ? `${fmtAmount(y.open)} (${y.openCount})` : ''),
         h('td', { class: 'num' }, y.stamps ? fmtAmount(y.stamps) : ''))))))
       : h('p', { class: 'muted' }, 'Nessuna fattura: inseriscile o caricale nella scheda ', h('a', { href: '#/piva/fatture' }, 'Fatture'), '.'));
+}
+
+// ── Bollo: imposta di bollo sulle fatture elettroniche ───────────────────────
+
+const STAMP_STATUS = {
+  nessuno: { label: '—', cls: 'muted' },
+  'in-corso': { label: 'in corso', cls: 'muted' },
+  versato: { label: 'versato', cls: 'ok' },
+  parziale: { label: 'versato in parte', cls: 'warn' },
+  'da-versare': { label: 'da versare', cls: '' },
+  'in-scadenza': { label: 'in scadenza', cls: 'warn' },
+  scaduto: { label: 'scaduto', cls: 'bad' },
+};
+const quarterList = (names) => (names.length === 1 ? `trimestre ${names[0]}` : `trimestri ${names.slice(0, -1).join(', ')} e ${names.at(-1)}`);
+const codesOf = (names) => names.map((n) => M.STAMP_CODES[M.QUARTER_NAMES.indexOf(n)]).join(', ');
+
+function drawStamp() {
+  const years = M.stampYears(S.invoices, S.payments, S.today);
+  const next = M.nextStampDue(years);
+  const urgent = next.filter((g) => g.status === 'scaduto' || g.status === 'in-scadenza');
+  const head = h('div', { class: 'tcg-head' }, h('h1', null, 'Bollo'),
+    h('button', { type: 'button', class: 'push', onclick: () => openPayment(null, years) }, 'Registra versamento'));
+  const alerts = urgent.length ? h('div', { class: 'alert-summary', role: 'status' }, urgent.map((g) => h('p', null,
+    g.status === 'scaduto' ? 'Scaduto il ' : 'Da versare entro il ', h('b', null, fmtDate(g.deadline)), ': ',
+    h('b', null, fmtEuro(g.amount)), ` (bollo ${g.year}, ${quarterList(g.quarters)}; codici F24 ${codesOf(g.quarters)}).`))) : '';
+  const nextBox = next.length && !urgent.length ? h('p', { class: 'piva-next' }, 'Prossimo versamento: ',
+    h('b', null, fmtEuro(next[0].amount)), ' entro il ', h('b', null, fmtDate(next[0].deadline)),
+    ` (bollo ${next[0].year}, ${quarterList(next[0].quarters)}; codici F24 ${codesOf(next[0].quarters)}).`) : '';
+  if (!years.length) {
+    page(head, h('p', { class: 'muted' }, 'Nessuna fattura con bollo elettronico (E) e nessun versamento. Il bollo si indica nella scheda ',
+      h('a', { href: '#/piva/fatture' }, 'Fatture'), '.'));
+    return;
+  }
+  page(head, alerts, nextBox, ...years.map(stampYearCard));
+}
+
+function stampYearCard(y) {
+  const tbody = h('tbody');
+  for (const q of y.quarters) {
+    const st = STAMP_STATUS[q.status];
+    const detail = h('tr', { class: 'piva-detail', hidden: true }, h('td', { colspan: 8 },
+      h('ul', null, q.invoices.map((i) => h('li', null, h('b', null, i.number), ` · ${fmtDate(i.invoice_date)}`,
+        i.fte_date && i.fte_date !== i.invoice_date ? ` (FTE ${fmtDate(i.fte_date)})` : '', ` · ${i.client} · ${fmtEuro(M.invoiceTotal(i))}`)))));
+    const toggle = q.count ? h('button', { type: 'button', class: 'link', 'aria-expanded': 'false', title: 'Mostra le fatture',
+      onclick: (ev) => { detail.hidden = !detail.hidden; ev.currentTarget.setAttribute('aria-expanded', String(!detail.hidden)); } }, String(q.count)) : '';
+    const moved = q.deadline !== q.legal;
+    tbody.append(h('tr', null,
+      h('td', { class: 'nowrap' }, h('b', null, q.name), h('span', { class: 'muted' }, ` ${fmtDate(q.start).slice(0, 5)} – ${fmtDate(q.end).slice(0, 5)}`)),
+      h('td', { class: 'num' }, toggle),
+      h('td', { class: 'num' }, q.due ? fmtAmount(q.due) : ''),
+      h('td', { class: 'nowrap', title: moved ? `Scadenza del trimestre: ${fmtDate(q.legal)}; rimandata con le regole delle soglie e dei giorni lavorativi` : null },
+        q.due || q.status === 'in-corso' ? fmtDate(q.deadline) + (moved ? ' *' : '') : ''),
+      h('td', { class: 'muted' }, q.code),
+      h('td', { class: 'num' }, q.paid ? fmtAmount(q.paid) : ''),
+      h('td', { class: 'num' + (q.residual > 0 && q.status === 'scaduto' ? ' bad' : '') }, q.residual > 0 ? fmtAmount(q.residual) : ''),
+      h('td', null, h('span', { class: 'badge ' + st.cls }, st.label))), detail);
+  }
+  const pays = y.payments.length ? h('div', { class: 'piva-pays' }, h('h3', null, 'Versamenti'),
+    h('ul', null, y.payments.map((p) => h('li', null,
+      h('span', { class: 'nowrap' }, fmtDate(p.paid_date)), h('b', { class: 'num' }, fmtEuro(p.amount)),
+      h('span', { class: 'muted' }, p.note ?? ''),
+      h('span', { class: 'act' },
+        h('button', { type: 'button', class: 'icon-btn', title: 'Modifica', 'aria-label': `Modifica il versamento del ${fmtDate(p.paid_date)}`, onclick: () => openPayment(p) }, '✎'),
+        h('button', { type: 'button', class: 'icon-btn', title: 'Elimina', 'aria-label': `Elimina il versamento del ${fmtDate(p.paid_date)}`, onclick: () => removePayment(p) }, '✕')))))) : '';
+  return h('section', { class: 'card piva-year' },
+    h('div', { class: 'piva-year-head' }, h('h2', null, String(y.year)),
+      h('span', { class: 'muted' }, `Dovuto ${fmtEuro(y.due)} · versato ${fmtEuro(y.paid)}`,
+        y.residual > 0 ? ` · da versare ${fmtEuro(y.residual)}` : y.extra > 0 ? ` · versato in più ${fmtEuro(y.extra)}` : '')),
+    h('div', { class: 'table-wrap' }, h('table', { class: 'list piva-list piva-stamp' },
+      h('thead', null, h('tr', null, h('th', null, 'Trimestre'), h('th', { class: 'num' }, 'Fatture'), h('th', { class: 'num' }, 'Dovuto'),
+        h('th', { title: 'Con * la scadenza è rimandata (soglie e giorni lavorativi)' }, 'Scadenza'), h('th', null, 'Codice F24'),
+        h('th', { class: 'num' }, 'Versato'), h('th', { class: 'num' }, 'Da versare'), h('th', null, 'Stato'))),
+      tbody)),
+    pays);
+}
+
+// Finestra del versamento (nuovo o in modifica); l'importo proposto è quello della prossima scadenza dell'anno
+function openPayment(pay, years = M.stampYears(S.invoices, S.payments, S.today)) {
+  const next = M.nextStampDue(years);
+  const thisYear = Number(S.today.slice(0, 4));
+  const choices = [...new Set([...years.map((y) => y.year), thisYear, thisYear - 1])].sort((a, b) => b - a);
+  const firstYear = pay ? Number(pay.year) : (next[0]?.year ?? (S.today.slice(5) <= '03-31' ? thisYear - 1 : thisYear));
+  const year = h('select', { id: 'ps-year' }, choices.map((y) => h('option', { value: String(y) }, String(y))));
+  year.value = String(firstYear);
+  const date = dateField('ps-date', pay?.paid_date ?? S.today);
+  const amount = h('input', { id: 'ps-amount', inputmode: 'decimal', autocomplete: 'off', placeholder: '0,00', value: pay ? fmtAmount(pay.amount) : '' });
+  const note = h('input', { id: 'ps-note', maxlength: 200, autocomplete: 'off', value: pay?.note ?? '' });
+  const hint = h('p', { class: 'hint' });
+  let amountTouched = Boolean(pay);
+  amount.addEventListener('input', () => { amountTouched = amount.value.trim() !== ''; });
+  const propose = () => {
+    const g = next.find((x) => x.year === Number(year.value));
+    hint.textContent = g ? `Da versare entro il ${fmtDate(g.deadline)}: ${fmtEuro(g.amount)} (${quarterList(g.quarters)}; codici F24 ${codesOf(g.quarters)}).`
+      : 'Per questo anno non c\'è nulla da versare.';
+    if (!amountTouched) amount.value = g ? fmtAmount(g.amount) : '';
+  };
+  year.addEventListener('change', propose);
+  const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
+  const save = h('button', { type: 'submit' }, 'Salva');
+  const dlg = h('dialog', { class: 'sheet' },
+    h('form', { method: 'dialog', novalidate: true },
+      h('h2', null, pay ? 'Versamento del bollo' : 'Registra versamento del bollo'),
+      field('Bollo dell\'anno', year, 'ps-year', hint),
+      field('Data del versamento', date.el, 'ps-date'),
+      field('Importo versato', amount, 'ps-amount'),
+      field('Note (facoltative)', note, 'ps-note'),
+      error,
+      h('div', { class: 'actions' }, save, h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Annulla'))));
+  dlg.addEventListener('close', () => dlg.remove());
+  dlg.querySelector('form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    clearMsg();
+    const { row, errors } = M.validateStampPayment({ year: year.value, paid_date: date.input.value, amount: amount.value, note: note.value });
+    if (errors.length) { error.textContent = errors.join(' '); error.hidden = false; return; }
+    save.disabled = true;
+    try {
+      if (pay) await rows(sb.from('piva_stamp_payments').update(row).eq('id', pay.id));
+      else await rows(sb.from('piva_stamp_payments').insert(row));
+      dlg.close();
+      say(`Versamento di ${fmtEuro(row.amount)} del ${fmtDate(row.paid_date)} salvato.`);
+      await reload();
+    } catch (e) {
+      error.textContent = 'Versamento non salvato: ' + e.message + '.' + SQL_HINT;
+      error.hidden = false;
+      save.disabled = false;
+    }
+  });
+  document.body.append(dlg);
+  propose();
+  dlg.showModal();
+  amount.focus();
+}
+
+async function removePayment(p) {
+  const ok = await confirmBox({ title: 'Eliminare il versamento?', ok: 'Elimina', danger: true,
+    lines: [`${fmtDate(p.paid_date)} · ${fmtEuro(p.amount)} · bollo ${p.year}`] });
+  if (!ok) return;
+  try {
+    await rows(sb.from('piva_stamp_payments').delete().eq('id', p.id));
+    say('Versamento eliminato.');
+    await reload();
+  } catch (e) {
+    say('Versamento non eliminato: ' + e.message + '.', true);
+  }
 }
 
 // ── Fatture ──────────────────────────────────────────────────────────────────
