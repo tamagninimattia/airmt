@@ -4,7 +4,8 @@
 //   (di base 78%), oppure il reddito concordato scritto a mano (Concordato Preventivo Biennale, `tax_cpb_income`).
 // - Contributi dedotti = contributi CNPADC versati in N, solo soggettivo e maternità (l'integrativo no; delle
 //   rate conta solo quanto versato in N; gli interessi delle rate no). Nell'anno in corso si aggiungono le rate
-//   ancora da versare che scadono entro l'anno. Si possono scrivere a mano (`tax_deductible`).
+//   ancora da versare che scadono entro l'anno. Si possono scrivere a mano (`tax_deductible`). Compensi e
+//   contributi dedotti arrotondati all'euro.
 // - Reddito imponibile = reddito lordo − contributi dedotti (mai sotto zero); imposta = reddito × aliquota
 //   (di base 5% fino al 2022, poi 15%). Reddito e imposta arrotondati all'euro.
 // - Rate di N: 1° e 2° acconto (50% ciascuno dell'imposta di N−1; nel 2019 il 1° fu il 40%: `ACCONTO_PCT`) entro il 30/06/N e il 30/11/N; saldo = imposta
@@ -69,7 +70,9 @@ export function deductibleContributions(cnYears, cnPayments, year, today) {
       if (r.residual > 0 && r.deadline.slice(0, 4) === String(year)) expected += r.residual * deductibleShare(r, cy.due);
     }
   }
-  return { paid: round2(paid), expected: round2(expected), total: round2(paid + expected) };
+  // arrotondati all'euro (deciso con Mattia)
+  const p = euro(paid), e = euro(expected);
+  return { paid: p, expected: e, total: p + e };
 }
 
 // Imposta dato il reddito lordo e i contributi dedotti
@@ -114,7 +117,7 @@ export function taxYears(invoices, params, cnYears, cnPayments, payments, today)
     const p = taxParams(params, year);
     const open = today <= `${year}-12-31`;
     const b = cnpadcBases(invoices, year);
-    const income = open ? b.plannedIncome : b.income;
+    const income = euro(open ? b.plannedIncome : b.income); // compensi arrotondati all'euro (deciso con Mattia)
     const deducted = deductibleContributions(cnYears, cnPayments, year, today);
     const deductible = p.deductible ?? euro(deducted.total);
     const effective = euro(income * p.coefficient / 100);

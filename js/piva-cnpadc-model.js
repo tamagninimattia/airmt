@@ -44,7 +44,7 @@ export function yearParams(rows, year) {
   return p;
 }
 
-// Basi di N dalle fatture: confermate (emesse) e con le previste (incasso previsto = data di incasso, se manca la
+// Basi di N dalle fatture (compensi incassati arrotondati all'euro, deciso con Mattia): confermate (emesse) e con le previste (incasso previsto = data di incasso, se manca la
 // data della fattura)
 export function cnpadcBases(invoices, year) {
   const b = { income: 0, volume: 0, plannedIncome: 0, plannedVolume: 0, planned: 0 };
@@ -61,8 +61,8 @@ export function cnpadcBases(invoices, year) {
       if (inYear || paidYear === year) b.planned += 1;
     }
   }
-  return { income: round2(b.income), volume: round2(b.volume), planned: b.planned,
-    plannedIncome: round2(b.income + b.plannedIncome), plannedVolume: round2(b.volume + b.plannedVolume) };
+  return { income: euro(b.income), volume: round2(b.volume), planned: b.planned,
+    plannedIncome: euro(b.income + b.plannedIncome), plannedVolume: round2(b.volume + b.plannedVolume) };
 }
 
 // Arrotondamento all'euro (mezzo euro in su)

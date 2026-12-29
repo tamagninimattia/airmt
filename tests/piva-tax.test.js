@@ -63,7 +63,13 @@ test('Imposte: contributi dedotti = soggettivo e maternità versati nell\'anno',
   // anno in corso: più le rate ancora da versare che scadono entro l'anno
   eq(T.deductibleContributions(cnYears, cnPays.slice(0, 3), 2025, '2025-12-01'), { paid: 950, expected: 600, total: 1550 });
   // interessi delle rate esclusi
-  eq(T.deductibleContributions(cnYears, cnPays, 2026, '2027-01-10').paid, 66.67);
+  eq(T.deductibleContributions(cnYears, cnPays, 2026, '2027-01-10').paid, 67);
+});
+
+test('Imposte: compensi arrotondati all\'euro', () => {
+  const l = [inv('1', '2024-03-01', 1000.4, { paid_date: '2024-04-01' }), inv('2', '2024-05-01', 1000.3, { paid_date: '2024-06-01' })];
+  const y = T.taxYears(l, [], [], [], [], '2025-03-01').find((x) => x.year === 2024);
+  eq(y.income, 2001);
 });
 
 test('Imposte: controllo dei parametri', () => {
