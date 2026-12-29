@@ -30,6 +30,10 @@ test('Imposte: anni, acconti dal 50% dell\'anno prima, saldo e credito', () => {
   // 2026: acconti sull'imposta 2025, ancora da scadere: contano per intero; saldo negativo = credito, senza rata
   eq([ys[0].installments.map((r) => [r.code, r.amount]), ys[0].credit, ys[0].saldo], [[['A1', 1755], ['A2', 1755]], 3510, -3510]);
   eq(T.taxAlerts(ys).map((a) => [a.year, a.code]), [[2024, 'S']]);
+  // 2019: 1° acconto al 40%, 2° al 50% dell'imposta 2018
+  const y19 = T.taxYears([inv('1', '2018-03-01', 10000, { paid_date: '2018-04-01' })], [{ year: 2018, tax_rate: 5 }], [], [], [], '2019-01-10')
+    .find((y) => y.year === 2019);
+  eq(y19.installments.map((r) => [r.code, r.amount]), [['A1', 156], ['A2', 195]]);   // imposta 2018: 7.800 × 5% = 390
 });
 
 test('Imposte: concordato, contributi a mano e scadenze prorogate', () => {

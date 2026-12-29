@@ -7,7 +7,7 @@
 //   ancora da versare che scadono entro l'anno. Si possono scrivere a mano (`tax_deductible`).
 // - Reddito imponibile = reddito lordo − contributi dedotti (mai sotto zero); imposta = reddito × aliquota
 //   (di base 5% fino al 2022, poi 15%). Reddito e imposta arrotondati all'euro.
-// - Rate di N: 1° e 2° acconto (50% ciascuno dell'imposta di N−1) entro il 30/06/N e il 30/11/N; saldo = imposta
+// - Rate di N: 1° e 2° acconto (50% ciascuno dell'imposta di N−1; nel 2019 il 1° fu il 40%: `ACCONTO_PCT`) entro il 30/06/N e il 30/11/N; saldo = imposta
 //   di N − acconti versati, entro il 30/06/N+1 (se negativo è un credito). Scadenze slittate al primo giorno
 //   lavorativo e modificabili a mano per le proroghe (`tax_deadlines`).
 // Il reddito concordato non tocca i contributi CNPADC, sempre sul reddito effettivo.
@@ -17,6 +17,9 @@ import { cnpadcBases, DEFAULTS as CN_DEFAULTS } from './piva-cnpadc-model.js';
 
 export const INSTALLMENTS = { A1: '1° acconto', A2: '2° acconto', S: 'Saldo' };
 export const F24_CODES = { A1: '1790', A2: '1791', S: '1792' };
+// Percentuali del 1° e 2° acconto sull'imposta dell'anno prima; nel 2019 il 1° fu il 40% (deciso con Mattia)
+export const ACCONTO_PCT = { 2019: [40, 50] };
+export const accontoPct = (year) => ACCONTO_PCT[year] ?? [50, 50];
 export const defaultRate = (year) => (year <= 2022 ? 5 : 15);
 
 const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
@@ -122,8 +125,10 @@ export function taxYears(invoices, params, cnYears, cnPayments, payments, today)
     const pays = payments.filter((x) => Number(x.year) === year);
     const make = (code, legal, amount) => ({ code, label: INSTALLMENTS[code], f24: F24_CODES[code], legal,
       deadline: p.deadlines[code] ?? nextWorkingDay(legal), extended: Boolean(p.deadlines[code]), amount: round2(amount) });
-    const a1 = round2(prevTax / 2);
-    const acconti = [make('A1', `${year}-06-30`, a1), make('A2', `${year}-11-30`, prevTax - a1)]
+    const [p1, p2] = accontoPct(year);
+    const a1 = round2(prevTax * p1 / 100);
+    const a2 = p1 + p2 === 100 ? round2(prevTax - a1) : round2(prevTax * p2 / 100);
+    const acconti = [make('A1', `${year}-06-30`, a1), make('A2', `${year}-11-30`, a2)]
       .filter((r) => r.amount > 0 || pays.some((x) => x.installment === r.code))
       .map((r) => settle(r, pays, today, false));
     // acconti già scaduti: quanto versato; quelli ancora da scadere: almeno l'importo dovuto

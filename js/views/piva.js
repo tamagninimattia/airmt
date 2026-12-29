@@ -392,7 +392,7 @@ function taxYearCard(y) {
       row('Contributi dedotti' + (p.deductible !== null ? ' (a mano)' : ''), '− ' + fmtAmount(y.deductible), null, dedTitle),
       row('Reddito imponibile', fmtAmount(y.reddito), 'total'),
       row(`Imposta (${pctTxt(p.rate)})`, fmtAmount(y.tax), 'total'),
-      y.accontiCounted ? row('Acconti', '− ' + fmtAmount(y.accontiCounted), null, `1° e 2° acconto: 50% ciascuno dell'imposta ${y.year - 1} (${fmtEuro(y.prevTax)})`) : '',
+      y.accontiCounted ? row('Acconti', '− ' + fmtAmount(y.accontiCounted), null, `1° e 2° acconto: ${T.accontoPct(y.year).map(pctTxt).join(' e ')} dell'imposta ${y.year - 1} (${fmtEuro(y.prevTax)})`) : '',
       row(y.saldo < 0 ? 'Credito' : `Saldo (${fmtDate(`${y.year + 1}-06-30`)})`, fmtAmount(Math.abs(y.saldo)), 'total'))));
   const tbody = h('tbody');
   for (const r of y.installments) {
