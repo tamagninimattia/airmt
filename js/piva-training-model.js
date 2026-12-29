@@ -60,14 +60,14 @@ function yearStatus(complete, exempt, year, thisYear) {
 }
 
 /**
- * Trienni dal primo con dati a quello di oggi: [{ start, end, targets, cndcec: { years, totals, status }, mef: { … } }],
+ * Trienni dal 2017-2019 (o dal primo con dati, se prima) a quello di oggi: [{ start, end, targets, cndcec: { years, totals, status }, mef: { … } }],
  * dove years = [{ year, exempt, …totali, status }] e status del triennio = ok, in-corso o incompleto.
  */
 export function trainingTrienni(courses, params, today) {
   const thisYear = Number(today.slice(0, 4));
   const dataYears = [...courses.map((x) => yearOfDate(x.course_date)),
     ...params.filter((r) => r.fpc_cndcec_exempt || r.fpc_mef_exempt).map((r) => Number(r.year))].filter(Boolean);
-  const first = trienniumOf(Math.min(...dataYears, thisYear));
+  const first = Math.min(FIRST_TRIENNIUM, trienniumOf(Math.min(...dataYears, thisYear)));
   const last = trienniumOf(thisYear);
   const out = [];
   for (let start = first; start <= last; start += 3) {

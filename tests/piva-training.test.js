@@ -12,13 +12,13 @@ test('Formazione: trienni, totali per anno e stati', () => {
     course('2021-05-01', 25, 3), course('2022-05-01', 40, 4),
   ];
   const t = F.trainingTrienni(courses, [], '2022-12-31');
-  eq(t.map((x) => [x.start, x.end]), [[2020, 2022]]);
-  const c = t[0].cndcec;
+  eq(t.map((x) => [x.start, x.end]), [[2017, 2019], [2020, 2022]]);
+  const c = t[1].cndcec;
   eq(c.years.map((y) => [y.year, y.cndcec, y.cndcecMand, y.status]), [[2020, 30, 3, 'ok'], [2021, 25, 3, 'ok'], [2022, 40, 4, 'ok']]);
   // 95 crediti (obbl. 10) nel triennio: ok
   eq([c.totals.cndcec, c.totals.cndcecMand, c.status], [95, 10, 'ok']);
   // MEF: il 2020 non ha i 10 di ESG; 2021 e 2022 senza crediti MEF
-  const m = t[0].mef;
+  const m = t[1].mef;
   eq(m.years.map((y) => [y.mef, y.rev, y.esg, y.status]), [[25, 11, 0, 'incompleto'], [0, 0, 0, 'incompleto'], [0, 0, 0, 'in-corso']]);
   eq(m.status, 'in-corso');
   // l'anno dopo il triennio è finito: incompleto
@@ -36,7 +36,7 @@ test('Formazione: esonero e target per triennio', () => {
   const tp = [{ year: 2020, fpc_targets: { mef: { year: 20, yearRev: 10, yearEsg: 0, tri: 60, triRev: 20, triEsg: 0 } } }];
   eq([F.trienniumTargets(tp, 2023).mef.year, F.trienniumTargets(tp, 2023).own, F.trienniumTargets(tp, 2020).own, F.trienniumTargets(tp, 2017).mef.year, F.trienniumTargets(tp, 2023).cndcec.tri], [20, false, true, 25, 90]);
   // con i target ridotti il 2020 MEF (25, rev 11, ESG 0) è completo
-  eq(F.trainingTrienni([course('2020-03-01', 0, 0, 11, 0, 14, 0)], tp, '2021-01-10')[0].mef.years[0].status, 'ok');
+  eq(F.trainingTrienni([course('2020-03-01', 0, 0, 11, 0, 14, 0)], tp, '2021-01-10')[1].mef.years[0].status, 'ok');
 });
 
 test('Formazione: corsi, filtri e controlli', () => {
