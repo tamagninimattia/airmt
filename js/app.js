@@ -16,10 +16,11 @@ import * as backup from './views/backup.js';
 import * as eureka from './views/eureka.js';
 import * as tcg from './views/tcg.js';
 import * as home from './views/home.js';
+import * as piva from './views/piva.js';
 import * as interest from './views/interest.js';
 
 const routes = { dashboard, giornale: journal, budget, partitario: accounts, patrimonio: position, interessi: interest,
-                 chiusure: closing, apertura: opening, avvio: setup, impostazioni: settings, importa: importView, backup, eureka, tcg, home };
+                 chiusure: closing, apertura: opening, avvio: setup, impostazioni: settings, importa: importView, backup, eureka, tcg, home, piva };
 let session = null;
 
 // Senza piano dei conti si parte dall'Avvio; altrimenti dalla Dashboard, su desktop e telefono
@@ -117,7 +118,8 @@ async function route() {
     // l'Apertura anno non è nel menu, ci si arriva dalle Chiusure, che restano evidenziate
     const navName = name === 'impostazioni' ? 'impostazioni/' + (params[0] || 'patrimoniali')
       : name === 'apertura' ? 'chiusure' : name === 'tcg' ? 'tcg/' + (params[0] || 'raw')
-      : name === 'home' ? 'home/' + (params[0] || 'panoramica') : name;
+      : name === 'home' ? 'home/' + (params[0] || 'panoramica')
+      : name === 'piva' ? 'piva/' + (params[0] || 'panoramica') : name;
     for (const a of document.querySelectorAll('#nav a[data-route], #fab-bar a[data-route], .fab-panel a[data-route]')) {
       if (a.dataset.route === navName) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');
@@ -133,10 +135,11 @@ async function route() {
     // Eureka occupa tutta la pagina (sul desktop senza il menu di AirTM); il selettore AirTM/Eureka segue
     document.body.classList.toggle('in-eureka', name === 'eureka');
     syncLogoVideo();
-    // sezione dell'app: il selettore 2 × 2 la evidenzia; in TCG e in Home il menu mostra le loro schede (CSS: body.in-tcg, body.in-home)
-    const app = ['eureka', 'tcg', 'home'].includes(name) ? name : 'airtm';
+    // sezione dell'app: il selettore la evidenzia; in TCG, Home e P.IVA il menu mostra le loro schede (CSS: body.in-tcg, body.in-home, body.in-piva)
+    const app = ['eureka', 'tcg', 'home', 'piva'].includes(name) ? name : 'airtm';
     document.body.classList.toggle('in-tcg', app === 'tcg');
     document.body.classList.toggle('in-home', app === 'home');
+    document.body.classList.toggle('in-piva', app === 'piva');
     for (const a of document.querySelectorAll('.app-switch a')) {
       if (a.dataset.app === app) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');

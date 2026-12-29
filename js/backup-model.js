@@ -49,7 +49,9 @@ export const BACKUP_TABLES = [
   { name: 'home_expenses',       order: ['id'], label: 'spese di Home' },
   { name: 'home_transfers',      order: ['id'], label: 'versamenti e giroconti di Home' },
   { name: 'home_bills',          order: ['id'], label: 'bollette di Home' },
-  { name: 'home_readings',       order: ['id'], label: 'letture del riscaldamento di Home' }
+  { name: 'home_readings',       order: ['id'], label: 'letture del riscaldamento di Home' },
+  // P.IVA (posizione professionale): id uuid che restano uguali al ripristino
+  { name: 'piva_invoices',       order: ['id'], label: 'fatture di P.IVA' }
 ];
 export const isEureka = (name) => Boolean(BACKUP_TABLES.find((t) => t.name === name)?.eureka);
 

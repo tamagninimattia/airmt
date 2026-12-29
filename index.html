@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=202612281700">
+<link rel="stylesheet" href="css/app.css?v=202612291000">
 <link rel="manifest" href="manifest.webmanifest?v=5">
 <link rel="icon" href="icons/favicon-32.png?v=3" type="image/png" sizes="32x32">
 <link rel="icon" href="icons/favicon-16.png?v=3" type="image/png" sizes="16x16">
@@ -27,9 +27,9 @@
 <aside class="side" id="side" hidden>
   <!-- logo animato: parte solo dove il menu laterale è visibile e senza "riduci movimento" (js/app.js) -->
   <a class="brand" href="#/"><video id="logo-video" class="logo" src="icons/logo-video.mp4?v=3" poster="icons/logo-poster.jpg?v=3" loop muted playsinline preload="none" width="192" height="192" aria-hidden="true"></video> AirTM</a>
-  <!-- selettore delle sezioni, 2 × 2 (deciso con Mattia): AirTM, Eureka (l'app dei titoli, nella cartella eureka/),
-       TCG (la collezione di carte) e Home (le spese della casa) -->
-  <div class="app-switch" role="group" aria-label="Sezioni dell'app"><a href="#/dashboard" data-app="airtm">AirTM</a><a href="#/eureka" data-app="eureka">Eureka</a><a href="#/tcg" data-app="tcg">TCG</a><a href="#/home" data-app="home">Home</a></div>
+  <!-- selettore delle sezioni, 2 colonne (deciso con Mattia): AirTM, Eureka (l'app dei titoli, nella cartella eureka/),
+       TCG (la collezione di carte), Home (le spese della casa), P.IVA (la posizione professionale) e un posto libero per la sesta -->
+  <div class="app-switch" role="group" aria-label="Sezioni dell'app"><a href="#/dashboard" data-app="airtm">AirTM</a><a href="#/eureka" data-app="eureka">Eureka</a><a href="#/tcg" data-app="tcg">TCG</a><a href="#/home" data-app="home">Home</a><a href="#/piva" data-app="piva">P.IVA</a><span class="app-slot" aria-hidden="true"></span></div>
   <nav id="nav" aria-label="Menu">
     <!-- voci di AirTM; in TCG si vedono al loro posto quelle di TCG (data-app, body.in-tcg) -->
     <a href="#/dashboard" data-route="dashboard" data-app="airtm"><svg class="ico" aria-hidden="true"><use href="#i-dashboard"/></svg>Dashboard</a>
@@ -52,6 +52,14 @@
     <a href="#/home/spese" data-route="home/spese" data-app="home"><svg class="ico" aria-hidden="true"><use href="#i-spesa"/></svg>Spese</a>
     <a href="#/home/bollette" data-route="home/bollette" data-app="home"><svg class="ico" aria-hidden="true"><use href="#i-bolletta"/></svg>Bollette</a>
     <a href="#/home/conti" data-route="home/conti" data-app="home"><svg class="ico" aria-hidden="true"><use href="#i-conti"/></svg>Conti</a>
+    <!-- P.IVA (deciso con Mattia): posizione professionale (forfettario) -->
+    <a href="#/piva/panoramica" data-route="piva/panoramica" data-app="piva"><svg class="ico" aria-hidden="true"><use href="#i-dashboard"/></svg>Panoramica</a>
+    <a href="#/piva/fatture" data-route="piva/fatture" data-app="piva"><svg class="ico" aria-hidden="true"><use href="#i-fattura"/></svg>Fatture</a>
+    <a href="#/piva/imposte" data-route="piva/imposte" data-app="piva"><svg class="ico" aria-hidden="true"><use href="#i-imposte"/></svg>Imposte</a>
+    <a href="#/piva/cnpadc" data-route="piva/cnpadc" data-app="piva"><svg class="ico" aria-hidden="true"><use href="#i-cnpadc"/></svg>CNPADC</a>
+    <a href="#/piva/bollo" data-route="piva/bollo" data-app="piva"><svg class="ico" aria-hidden="true"><use href="#i-bollo"/></svg>Bollo</a>
+    <a href="#/piva/lm" data-route="piva/lm" data-app="piva"><svg class="ico" aria-hidden="true"><use href="#i-lm"/></svg>Quadro LM</a>
+    <a href="#/piva/formazione" data-route="piva/formazione" data-app="piva"><svg class="ico" aria-hidden="true"><use href="#i-formazione"/></svg>Formazione</a>
     <button type="button" class="nav-group" id="nav-settings" data-app="airtm" aria-expanded="false" aria-controls="nav-sub"><svg class="ico" aria-hidden="true"><use href="#i-impostazioni"/></svg>Impostazioni<span class="chev" aria-hidden="true">▸</span></button>
     <div class="nav-sub" id="nav-sub" data-app="airtm" role="group" aria-labelledby="nav-settings" hidden>
       <a href="#/chiusure" data-route="chiusure"><svg class="ico" aria-hidden="true"><use href="#i-chiusure"/></svg>Chiusure</a>
@@ -79,6 +87,7 @@
   <a href="#/eureka" data-goto="eureka" aria-label="Eureka"><svg class="ico" aria-hidden="true"><use href="#i-borsa"/></svg></a>
   <a href="#/tcg" data-goto="tcg" aria-label="TCG"><svg class="ico" aria-hidden="true"><use href="#i-carta"/></svg></a>
   <a href="#/home" data-goto="home" aria-label="Home"><svg class="ico" aria-hidden="true"><use href="#i-casa"/></svg></a>
+  <a href="#/piva" data-goto="piva" aria-label="P.IVA"><svg class="ico" aria-hidden="true"><use href="#i-piva"/></svg></a>
   <span class="fab-sep fab-sep-app" aria-hidden="true"></span>
   <!-- AirTM -->
   <button type="button" id="fab-settings" data-app="airtm" aria-label="Impostazioni" aria-expanded="false" aria-controls="fab-panel"><svg class="ico" aria-hidden="true"><use href="#i-impostazioni"/></svg></button>
@@ -99,6 +108,14 @@
   <a href="#/home/bollette" data-route="home/bollette" data-app="home" aria-label="Bollette"><svg class="ico" aria-hidden="true"><use href="#i-bolletta"/></svg></a>
   <a href="#/home/spese" data-route="home/spese" data-app="home" aria-label="Spese"><svg class="ico" aria-hidden="true"><use href="#i-spesa"/></svg></a>
   <a href="#/home/panoramica" data-route="home/panoramica" data-app="home" aria-label="Panoramica"><svg class="ico" aria-hidden="true"><use href="#i-dashboard"/></svg></a>
+  <!-- P.IVA, dalla più lontana alla più vicina al logo (dal logo: l'ordine del menu laterale) -->
+  <a href="#/piva/formazione" data-route="piva/formazione" data-app="piva" aria-label="Formazione"><svg class="ico" aria-hidden="true"><use href="#i-formazione"/></svg></a>
+  <a href="#/piva/lm" data-route="piva/lm" data-app="piva" aria-label="Quadro LM"><svg class="ico" aria-hidden="true"><use href="#i-lm"/></svg></a>
+  <a href="#/piva/bollo" data-route="piva/bollo" data-app="piva" aria-label="Bollo"><svg class="ico" aria-hidden="true"><use href="#i-bollo"/></svg></a>
+  <a href="#/piva/cnpadc" data-route="piva/cnpadc" data-app="piva" aria-label="CNPADC"><svg class="ico" aria-hidden="true"><use href="#i-cnpadc"/></svg></a>
+  <a href="#/piva/imposte" data-route="piva/imposte" data-app="piva" aria-label="Imposte"><svg class="ico" aria-hidden="true"><use href="#i-imposte"/></svg></a>
+  <a href="#/piva/fatture" data-route="piva/fatture" data-app="piva" aria-label="Fatture"><svg class="ico" aria-hidden="true"><use href="#i-fattura"/></svg></a>
+  <a href="#/piva/panoramica" data-route="piva/panoramica" data-app="piva" aria-label="Panoramica"><svg class="ico" aria-hidden="true"><use href="#i-dashboard"/></svg></a>
 </nav>
 <div class="fab-panel" id="fab-panel" data-app="airtm" role="group" aria-label="Impostazioni" hidden>
   <a href="#/chiusure" data-route="chiusure"><svg class="ico" aria-hidden="true"><use href="#i-chiusure"/></svg>Chiusure</a>
@@ -146,6 +163,14 @@
   <symbol id="i-spesa" viewBox="0 0 24 24"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></symbol>
   <symbol id="i-bolletta" viewBox="0 0 24 24"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/></symbol>
   <symbol id="i-conti" viewBox="0 0 24 24"><rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/></symbol>
+  <!-- P.IVA: sezione (Lucide «briefcase»), fatture («file-text»), imposte («scale»), CNPADC («shield-check»), bollo («stamp»), quadro LM («clipboard-list»), formazione («graduation-cap») -->
+  <symbol id="i-piva" viewBox="0 0 24 24"><path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><rect width="20" height="14" x="2" y="6" rx="2"/></symbol>
+  <symbol id="i-fattura" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8M16 13H8M16 17H8"/></symbol>
+  <symbol id="i-imposte" viewBox="0 0 24 24"><path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10M12 3v18M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/></symbol>
+  <symbol id="i-cnpadc" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-bollo" viewBox="0 0 24 24"><path d="M5 22h14"/><path d="M19.27 13.73A2.5 2.5 0 0 0 17.5 13h-11A2.5 2.5 0 0 0 4 15.5V17a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1.5c0-.66-.26-1.3-.73-1.77Z"/><path d="M14 13V8.5C14 7 15 7 15 5a3 3 0 0 0-3-3c-1.69 0-3 1-3 3 0 2 1 2 1 3.5V13"/></symbol>
+  <symbol id="i-lm" viewBox="0 0 24 24"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4M12 16h4M8 11h.01M8 16h.01"/></symbol>
+  <symbol id="i-formazione" viewBox="0 0 24 24"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></symbol>
   <symbol id="i-esci" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
 </svg>
 
@@ -162,6 +187,6 @@
   };
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script type="module" src="js/app.js?v=202612281700"></script>
+<script type="module" src="js/app.js?v=202612291000"></script>
 </body>
 </html>

@@ -1,0 +1,210 @@
+// P.IVA (deciso con Mattia, dicembre 2026): la posizione professionale di Mattia, in regime forfettario.
+// Regole pure delle fatture emesse: totale = imponibile + cassa previdenza (4% dell'imponibile), senza IVA né
+// ritenuta; imposta di bollo di 2 € sempre a carico di Mattia e fuori dal totale, cartacea (C) o elettronica (E).
+import { parseAmount, round2 } from './format.js';
+import { parseDate, parseImportAmount } from './import-model.js';
+
+export const CASSA_RATE = 0.04;
+export const STAMP_AMOUNT = 2;
+export const STAMP_THRESHOLD = 77.47;   // sopra questo importo la fattura senza IVA vuole il bollo
+export const STAMP_TYPES = [
+  { code: 'E', label: 'Elettronico' },
+  { code: 'C', label: 'Cartaceo' },
+];
+export const stampLabel = (code) => STAMP_TYPES.find((t) => t.code === code)?.label ?? '';
+
+const clean = (s) => String(s ?? '').trim();
+const validDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s + 'T00:00:00Z'))
+  && new Date(s + 'T00:00:00Z').toISOString().slice(0, 10) === s;   // niente 30 febbraio
+const norm = (s) => clean(s).toLowerCase().replace(/\s+/g, ' ');
+
+export const cassaOf = (taxable) => round2(Number(taxable) * CASSA_RATE);
+export const invoiceTotal = (inv) => round2(Number(inv.taxable) + Number(inv.cassa));
+export const stampDue = (inv) => (inv.stamp ? STAMP_AMOUNT : 0);
+export const invoiceYear = (inv) => Number(String(inv.invoice_date).slice(0, 4));
+
+// Numero della fattura confrontato senza spazi né maiuscole («12/2026» e «12 / 2026» sono lo stesso)
+const numKey = (n) => clean(n).toLowerCase().replace(/\s+/g, '');
+const sameInvoice = (a, number, year) => numKey(a.number) === numKey(number) && invoiceYear(a) === year;
+
+// Ordine naturale dei numeri («2» prima di «10»)
+const collator = new Intl.Collator('it', { numeric: true, sensitivity: 'base' });
+export function sortInvoices(list, desc = true) {
+  const s = [...list].sort((a, b) => a.invoice_date.localeCompare(b.invoice_date) || collator.compare(a.number, b.number));
+  return desc ? s.reverse() : s;
+}
+
+// Numero proposto per una fattura nuova dell'anno: il più alto dell'anno + 1, con lo stesso suffisso
+// («7/2026» -> «8/2026»; «7» -> «8»); «1» se l'anno non ne ha
+export function nextNumber(invoices, year) {
+  let best = null;
+  for (const inv of invoices) {
+    if (invoiceYear(inv) !== year) continue;
+    const m = /^(\D*)(\d+)(.*)$/.exec(clean(inv.number));
+    if (m && (!best || Number(m[2]) > best.n)) best = { pre: m[1], n: Number(m[2]), post: m[3], width: m[2].length };
+  }
+  if (!best) return '1';
+  return best.pre + String(best.n + 1).padStart(best.width, '0') + best.post;
+}
+
+// Bollo proposto: sopra la soglia quello usato l'ultima volta (di base elettronico), sotto nessuno
+export const proposedStamp = (total, last = 'E') => (Number(total) > STAMP_THRESHOLD ? (last || 'E') : '');
+
+/**
+ * Fattura -> { row, errors }. input con testi (dal modulo) o valori (dal file); others = fatture già salvate
+ * (per il numero doppio nello stesso anno; la fattura in modifica, con lo stesso id, non conta).
+ * cassa vuota = 4% dell'imponibile.
+ */
+export function validateInvoice(input, others = []) {
+  const errors = [];
+  const number = clean(input.number);
+  if (!number) errors.push('Scrivi il numero della fattura.');
+  const date = clean(input.invoice_date);
+  if (!validDate(date)) errors.push('Scrivi la data della fattura.');
+  const fte = clean(input.fte_date) || null;
+  if (fte && !validDate(fte)) errors.push('La data di emissione della fattura elettronica non è valida.');
+  else if (fte && validDate(date) && fte < date) errors.push('La fattura elettronica non può essere emessa prima della data della fattura.');
+  const client = clean(input.client);
+  if (!client) errors.push('Scrivi il cliente.');
+  const taxable = typeof input.taxable === 'number' ? round2(input.taxable) : parseAmount(input.taxable);
+  if (Number.isNaN(taxable) || !(taxable > 0)) errors.push('Scrivi un imponibile maggiore di zero.');
+  const cassaText = typeof input.cassa === 'number' ? input.cassa : clean(input.cassa);
+  let cassa = cassaText === '' || cassaText == null ? (taxable > 0 ? cassaOf(taxable) : NaN)
+    : typeof cassaText === 'number' ? round2(cassaText) : parseAmount(cassaText);
+  if (Number.isNaN(cassa) || cassa < 0) { if (taxable > 0) errors.push('La cassa previdenza non è un importo valido.'); cassa = NaN; }
+  const stamp = clean(input.stamp).toUpperCase() || null;
+  if (stamp && !STAMP_TYPES.some((t) => t.code === stamp)) errors.push('Il bollo è C (cartaceo), E (elettronico) o vuoto.');
+  const paid = clean(input.paid_date) || null;
+  if (paid && !validDate(paid)) errors.push('La data di incasso non è valida.');
+  if (number && validDate(date)) {
+    const year = Number(date.slice(0, 4));
+    if (others.some((o) => (input.id == null || o.id !== input.id) && sameInvoice(o, number, year))) errors.push(`C'è già una fattura n. ${number} del ${year}.`);
+  }
+  const row = { number, invoice_date: date, fte_date: fte, client, taxable, cassa, stamp, paid_date: paid };
+  return { row, errors };
+}
+
+// Avvisi che non bloccano: cassa diversa dal 4%, bollo mancante sopra la soglia o presente sotto
+export function invoiceWarnings(row) {
+  const out = [];
+  if (row.taxable > 0 && Math.abs(row.cassa - cassaOf(row.taxable)) > 0.01) out.push(`la cassa non è il 4% dell'imponibile (${cassaOf(row.taxable).toFixed(2).replace('.', ',')})`);
+  const total = invoiceTotal(row);
+  if (total > STAMP_THRESHOLD && !row.stamp) out.push('sopra 77,47 € serve il bollo');
+  if (total <= STAMP_THRESHOLD && row.stamp) out.push('fino a 77,47 € il bollo non serve');
+  return out;
+}
+
+// ── Caricamento da Excel/CSV ─────────────────────────────────────────────────
+// Colonne riconosciute dall'intestazione (prima riga), in qualsiasi ordine; Cassa e Totale facoltative
+const COLUMNS = {
+  number: ['numero', 'n.', 'n', 'nr', 'numero fattura'],
+  invoice_date: ['data', 'data fattura'],
+  fte_date: ['data fte', 'data emissione fte', 'emissione fte', 'data emissione', 'fte'],
+  client: ['cliente'],
+  taxable: ['imponibile'],
+  cassa: ['cassa', 'cassa previdenza', 'cassa 4%', 'contributo integrativo'],
+  total: ['totale', 'totale fattura'],
+  stamp: ['bollo', 'imposta di bollo'],
+  paid_date: ['data incasso', 'incasso', 'incassata', 'data pagamento'],
+};
+export const TEMPLATE_HEADERS = ['Numero', 'Data', 'Data FTE', 'Cliente', 'Imponibile', 'Cassa', 'Totale', 'Bollo', 'Data incasso'];
+
+// Intestazione -> { campo: indice della colonna }; null se mancano le colonne obbligatorie
+export function headerMap(cells) {
+  const map = {};
+  cells.forEach((c, i) => {
+    const n = norm(c).replace(/[()]/g, '').trim();
+    for (const [field, names] of Object.entries(COLUMNS)) if (map[field] == null && names.includes(n)) map[field] = i;
+  });
+  const missing = ['number', 'invoice_date', 'client', 'taxable'].filter((f) => map[f] == null);
+  return { map, missing: missing.map((f) => ({ number: 'Numero', invoice_date: 'Data', client: 'Cliente', taxable: 'Imponibile' }[f])) };
+}
+
+const cellDate = (v) => (v === '' || v == null ? '' : parseDate(v) ?? '?');
+const cellAmount = (v) => (v === '' || v == null ? '' : parseImportAmount(v));
+
+/**
+ * Righe del file ({ line, cells }, la prima è l'intestazione) -> { items, errors, missing }.
+ * items: { line, row, warnings, duplicate } (duplicate = numero già salvato nello stesso anno, escluso di base);
+ * errors: { line, message } per le righe da correggere nel file.
+ */
+export function parseInvoiceImport(table, existing = []) {
+  if (!table.length) return { items: [], errors: [], missing: ['Numero', 'Data', 'Cliente', 'Imponibile'] };
+  const { map, missing } = headerMap(table[0].cells);
+  if (missing.length) return { items: [], errors: [], missing };
+  const items = [], errors = [];
+  const seen = [];
+  for (const r of table.slice(1)) {
+    const get = (f) => (map[f] == null ? '' : r.cells[map[f]] ?? '');
+    const dates = { invoice_date: cellDate(get('invoice_date')), fte_date: cellDate(get('fte_date')), paid_date: cellDate(get('paid_date')) };
+    const bad = Object.entries(dates).filter(([, v]) => v === '?').map(([k]) => ({ invoice_date: 'Data', fte_date: 'Data FTE', paid_date: 'Data incasso' }[k]));
+    const taxable = cellAmount(get('taxable'));
+    const cassa = cellAmount(get('cassa'));
+    const { row, errors: errs } = validateInvoice({
+      number: typeof get('number') === 'number' ? String(get('number')) : get('number'),
+      invoice_date: dates.invoice_date === '?' ? '' : dates.invoice_date,
+      fte_date: dates.fte_date === '?' ? '' : dates.fte_date,
+      client: get('client'), taxable: taxable === '' ? '' : taxable, cassa,
+      stamp: get('stamp'), paid_date: dates.paid_date === '?' ? '' : dates.paid_date,
+    }, seen);
+    // una data sbagliata si dice una volta sola (senza anche «scrivi la data»)
+    const msgs = [...bad.map((c) => `«${c}» non è una data valida.`), ...errs.filter((e) => !(dates.invoice_date === '?' && /^Scrivi la data/.test(e)))];
+    const total = cellAmount(get('total'));
+    if (!msgs.length && typeof total === 'number' && !Number.isNaN(total) && Math.abs(total - invoiceTotal(row)) > 0.01) {
+      msgs.push(`il totale ${total.toFixed(2).replace('.', ',')} non è imponibile + cassa (${invoiceTotal(row).toFixed(2).replace('.', ',')}).`);
+    }
+    if (msgs.length) { errors.push({ line: r.line, message: msgs.join(' ') }); continue; }
+    seen.push(row);
+    const year = invoiceYear(row);
+    items.push({ line: r.line, row, warnings: invoiceWarnings(row), duplicate: existing.some((e) => sameInvoice(e, row.number, year)) });
+  }
+  return { items, errors, missing: [] };
+}
+
+// ── Riepilogo per anno ───────────────────────────────────────────────────────
+// Per ogni anno: fatture emesse (data della fattura) con imponibile, cassa e totale; incassato nell'anno
+// (data di incasso, come conta il forfettario) e fatture dell'anno ancora da incassare; bolli dovuti.
+export function yearSummary(invoices) {
+  const years = new Map();
+  const at = (y) => {
+    if (!years.has(y)) years.set(y, { year: y, count: 0, taxable: 0, cassa: 0, total: 0, paid: 0, paidTaxable: 0, open: 0, openCount: 0, stamps: 0 });
+    return years.get(y);
+  };
+  for (const inv of invoices) {
+    const y = at(invoiceYear(inv));
+    y.count += 1;
+    y.taxable += Number(inv.taxable);
+    y.cassa += Number(inv.cassa);
+    y.total += invoiceTotal(inv);
+    y.stamps += stampDue(inv);
+    if (inv.paid_date) {
+      const p = at(Number(inv.paid_date.slice(0, 4)));
+      p.paid += invoiceTotal(inv);
+      p.paidTaxable += Number(inv.taxable);
+    } else {
+      y.open += invoiceTotal(inv);
+      y.openCount += 1;
+    }
+  }
+  return [...years.values()].map((y) => Object.fromEntries(Object.entries(y).map(([k, v]) => [k, k === 'year' || k.endsWith('ount') ? v : round2(v)])))
+    .sort((a, b) => b.year - a.year);
+}
+
+// Clienti già usati, dal più frequente (per suggerirli nel campo)
+export function knownClients(invoices) {
+  const n = new Map();
+  for (const inv of invoices) { const c = clean(inv.client); if (c) n.set(c, (n.get(c) ?? 0) + 1); }
+  return [...n.entries()].sort((a, b) => b[1] - a[1] || collator.compare(a[0], b[0])).map(([c]) => c);
+}
+
+// Ricerca: tutte le parole tra numero, cliente, date e importi
+export function matchInvoice(inv, q) {
+  const words = norm(q).normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(' ').filter(Boolean);
+  if (!words.length) return true;
+  const d = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
+  const hay = [inv.number, inv.client, d(inv.invoice_date), d(inv.fte_date), d(inv.paid_date),
+    String(inv.taxable).replace('.', ','), String(invoiceTotal(inv)).replace('.', ','), stampLabel(inv.stamp),
+    inv.paid_date ? 'incassata' : 'da incassare']
+    .join(' ').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return words.every((w) => hay.includes(w));
+}

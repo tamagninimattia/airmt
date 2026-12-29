@@ -1306,3 +1306,27 @@ drop policy if exists "home docs own" on storage.objects;
 create policy "home docs own" on storage.objects for all to authenticated
   using (bucket_id = 'home-docs' and (storage.foldername(name))[1] = (select auth.uid())::text)
   with check (bucket_id = 'home-docs' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+-- P.IVA (deciso con Mattia, dicembre 2026): posizione professionale di Mattia, in regime forfettario.
+-- Fatture emesse: totale = imponibile + cassa previdenza (4% dell'imponibile), senza IVA né ritenuta;
+-- stamp = imposta di bollo di 2 € a carico di Mattia, fuori dal totale: 'C' cartacea, 'E' elettronica, vuota = nessuna;
+-- fte_date = emissione della fattura elettronica; paid_date = incasso (vuota = da incassare).
+-- Il numero è unico nell'anno della fattura (controllo nell'app).
+create table if not exists public.piva_invoices (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  number text not null,
+  invoice_date date not null,
+  fte_date date,
+  client text not null,
+  taxable numeric(14,2) not null check (taxable > 0),
+  cassa numeric(14,2) not null check (cassa >= 0),
+  stamp text check (stamp in ('C', 'E')),
+  paid_date date,
+  created_at timestamptz not null default now());
+create index if not exists idx_piva_invoices_user on public.piva_invoices (user_id, invoice_date);
+alter table public.piva_invoices enable row level security;
+drop policy if exists "own rows" on public.piva_invoices;
+create policy "own rows" on public.piva_invoices for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+grant select, insert, update, delete on public.piva_invoices to authenticated;

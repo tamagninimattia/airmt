@@ -717,8 +717,8 @@ table.rec td:last-child { width: 40%; }
   .fab-sep { width: 2rem; height: 1px; background: var(--line); margin: .2rem 0; }
   body.fab-open .fab-bar a, body.fab-open .fab-bar button { opacity: 1; transform: none; }
   /* altre app (deciso con Mattia): solo le due diverse da quella aperta; in Eureka, schermata unica, nessuna voce */
-  body:not(.in-tcg):not(.in-eureka):not(.in-home) .fab-bar [data-goto="airtm"], body.in-eureka .fab-bar [data-goto="eureka"],
-  body.in-tcg .fab-bar [data-goto="tcg"], body.in-home .fab-bar [data-goto="home"], body.in-eureka .fab-bar [data-app], body.in-eureka .fab-bar .fab-sep-app,
+  body:not(.in-tcg):not(.in-eureka):not(.in-home):not(.in-piva) .fab-bar [data-goto="airtm"], body.in-eureka .fab-bar [data-goto="eureka"],
+  body.in-tcg .fab-bar [data-goto="tcg"], body.in-home .fab-bar [data-goto="home"], body.in-piva .fab-bar [data-goto="piva"], body.in-eureka .fab-bar [data-app], body.in-eureka .fab-bar .fab-sep-app,
   body.in-eureka .fab-panel { display: none !important; }
   /* Eureka sul telefono: a tutta pagina, il logo volante resta sopra */
   body.in-eureka main { padding: 0; }
@@ -901,7 +901,8 @@ table.grid tr.tone-sign td.neg { color: var(--error); }
 /* Sezioni dell'app (deciso con Mattia): selettore 2 × 2 (AirTM, Eureka, TCG, Home); in TCG e in Home il menu laterale
    e la barra del telefono mostrano le loro voci al posto di quelle di AirTM */
 .app-switch .app-slot { border: 1px dashed var(--line); border-radius: 7px; min-height: 1.9rem; }
-body.in-tcg [data-app="airtm"]:not(.app-switch a), body.in-home [data-app="airtm"]:not(.app-switch a),
+body.in-tcg [data-app="airtm"]:not(.app-switch a), body.in-home [data-app="airtm"]:not(.app-switch a), body.in-piva [data-app="airtm"]:not(.app-switch a),
+body:not(.in-piva) [data-app="piva"]:not(.app-switch a),
 body:not(.in-tcg) [data-app="tcg"]:not(.app-switch a),
 body:not(.in-home) [data-app="home"]:not(.app-switch a) { display: none !important; }
 
@@ -1444,3 +1445,25 @@ a.home-balance .hint { margin: 0; }
 .tcg-set-row > input { flex: 1; min-width: 0; }
 .tcg-set-row > .tcg-set-refresh { flex: none; padding-inline: .6rem; font-size: 1rem; line-height: 1; }
 .tcg-set-pick .tcg-set-status { margin: .3rem 0 0; }
+
+/* P.IVA (deciso con Mattia): posizione professionale, fatture emesse */
+.piva { max-width: 84rem; }
+.piva h1 { margin-bottom: .75rem; }
+.piva-tools { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .75rem; }
+.piva-tools select { width: auto; }
+.piva-tools input[type="search"] { flex: 1; min-width: 14rem; }
+.piva .chip.warn { border-left-color: var(--warn); }
+.piva-list th, .piva-list td.nowrap { white-space: nowrap; }
+.piva-list td.num { white-space: nowrap; }
+.piva-list td.strong { font-weight: 600; }
+.piva-list td.warn, .piva .hint.warn { color: var(--warn-ink); }
+.piva-list .badge { margin-left: 0; }
+.piva-list .badge.warn { background: var(--warn-bg); color: var(--warn-ink); }
+.piva-list tr.dup td { color: var(--muted); }
+.piva-total { display: block; padding: .55rem 0; font-size: 1.1rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.piva-import { margin-top: 1rem; }
+.piva-import summary { cursor: pointer; font-weight: 600; }
+.piva-import .drop { margin: .5rem 0; }
+.piva-preview { max-height: 28rem; overflow: auto; margin: .5rem 0; }
+.piva-errors { margin: .5rem 0; color: var(--error); }
+.piva-errors ul { margin: .25rem 0 0; padding-left: 1.2rem; }

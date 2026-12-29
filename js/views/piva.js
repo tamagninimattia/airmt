@@ -1,0 +1,362 @@
+// P.IVA (deciso con Mattia, dicembre 2026): la posizione professionale di Mattia (forfettario).
+// Schede (#/piva/<scheda>): Panoramica, Fatture, Imposte, CNPADC, Bollo, Quadro LM, Formazione.
+// Per ora sono fatte le Fatture (con il caricamento dello storico da Excel/CSV) e un primo riepilogo per anno;
+// le altre schede aspettano i dettagli di Mattia. Regole pure in js/piva-model.js.
+import { sb, rows, rowsAll } from '../db.js';
+import { h, say, clearMsg, confirmBox } from '../ui.js';
+import { fmtEuro, fmtAmount, isoDate, parseAmount } from '../format.js';
+import * as M from '../piva-model.js';
+import { readFile } from '../import-view.js';
+
+const SQL_HINT = ' Se la tabella delle fatture non c\'è ancora, esegui su Supabase l\'SQL più recente di contabilita_schema.sql.';
+const TABS = {
+  panoramica: { title: 'Panoramica', draw: drawOverview },
+  fatture: { title: 'Fatture', draw: drawInvoices },
+  imposte: { title: 'Imposte', draw: () => drawLater('Imposte') },
+  cnpadc: { title: 'CNPADC', draw: () => drawLater('CNPADC') },
+  bollo: { title: 'Bollo', draw: () => drawLater('Bollo') },
+  lm: { title: 'Quadro LM', draw: () => drawLater('Quadro LM') },
+  formazione: { title: 'Formazione', draw: () => drawLater('Formazione') },
+};
+
+let S = null;   // { root, tab, today, invoices }
+
+const recall = (k, d) => { try { return localStorage.getItem('piva.' + k) ?? d; } catch { return d; } };
+const remember = (k, v) => { try { localStorage.setItem('piva.' + k, v); } catch { /* niente */ } };
+const fmtDate = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
+
+export async function render(root, { params }) {
+  const tab = TABS[params[0]] ? params[0] : 'panoramica';
+  const needsData = tab === 'panoramica' || tab === 'fatture';
+  S = { root, tab, today: isoDate(), invoices: [] };
+  if (!needsData) { draw(); return; }
+  root.replaceChildren(h('div', { class: 'piva' }, h('h1', null, TABS[tab].title), h('p', { class: 'muted' }, 'Carico…')));
+  try {
+    S.invoices = await load();
+  } catch (e) {
+    root.replaceChildren(h('div', { class: 'piva' }, h('h1', null, TABS[tab].title),
+      h('p', { class: 'form-error' }, 'Non riesco a leggere le fatture: ' + e.message + '.' + SQL_HINT)));
+    return;
+  }
+  draw();
+}
+
+const load = () => rowsAll(() => sb.from('piva_invoices').select('*').order('invoice_date').order('id'));
+
+function draw() {
+  if (!S || !S.root.isConnected) return;
+  TABS[S.tab].draw();
+}
+async function reload() {
+  S.invoices = await load();
+  draw();
+}
+function page(...children) {
+  S.root.replaceChildren(h('div', { class: 'piva piva-' + S.tab }, ...children));
+}
+const field = (label, control, id, hint) => h('div', { class: 'field' }, h('label', id ? { for: id } : null, label), control, hint ?? '');
+
+function dateField(id, value, label = 'Oggi') {
+  const input = h('input', { id, type: 'date', value: value ?? '' });
+  const today = h('button', { type: 'button', class: 'quiet today', onclick: () => { input.value = S.today; input.dispatchEvent(new Event('input')); } }, label);
+  return { input, el: h('div', { class: 'date-row' }, input, today) };
+}
+
+// Scelta a pulsanti (bollo): { el, get, set }
+function seg(name, options, value, onchange = () => {}) {
+  const el = h('div', { class: 'home-seg', role: 'radiogroup', 'aria-label': name });
+  let current = value;
+  const paint = () => { for (const b of el.children) b.setAttribute('aria-checked', String(b.dataset.v === current)); };
+  for (const o of options) {
+    el.append(h('button', { type: 'button', role: 'radio', 'data-v': o.code, 'aria-checked': 'false',
+      onclick: () => { current = o.code; paint(); onchange(current); } }, o.label));
+  }
+  paint();
+  return { el, get: () => current, set: (v) => { current = v; paint(); } };
+}
+
+// ── Schede ancora da definire ────────────────────────────────────────────────
+
+function drawLater(title) {
+  page(h('h1', null, title), h('p', { class: 'muted' }, 'In preparazione.'));
+}
+
+// ── Panoramica: un primo riepilogo per anno dalle fatture ────────────────────
+
+function drawOverview() {
+  const years = M.yearSummary(S.invoices);
+  page(
+    h('h1', null, 'Panoramica'),
+    years.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'list piva-list' },
+      h('thead', null, h('tr', null,
+        h('th', null, 'Anno'), h('th', { class: 'num' }, 'Fatture'), h('th', { class: 'num' }, 'Imponibile'), h('th', { class: 'num' }, 'Cassa 4%'),
+        h('th', { class: 'num' }, 'Totale fatturato'), h('th', { class: 'num', title: 'Fatture incassate nell\'anno, qualunque sia la loro data' }, 'Incassato'),
+        h('th', { class: 'num', title: 'Fatture dell\'anno non ancora incassate' }, 'Da incassare'), h('th', { class: 'num', title: '2 € per fattura con il bollo, a tuo carico' }, 'Bolli'))),
+      h('tbody', null, years.map((y) => h('tr', null,
+        h('td', null, h('a', { href: '#/piva/fatture', onclick: () => remember('anno', String(y.year)) }, String(y.year))),
+        h('td', { class: 'num' }, y.count ? String(y.count) : ''),
+        h('td', { class: 'num' }, y.count ? fmtAmount(y.taxable) : ''),
+        h('td', { class: 'num' }, y.count ? fmtAmount(y.cassa) : ''),
+        h('td', { class: 'num' }, y.count ? fmtAmount(y.total) : ''),
+        h('td', { class: 'num' }, y.paid ? fmtAmount(y.paid) : ''),
+        h('td', { class: 'num' + (y.open ? ' warn' : '') }, y.open ? `${fmtAmount(y.open)} (${y.openCount})` : ''),
+        h('td', { class: 'num' }, y.stamps ? fmtAmount(y.stamps) : ''))))))
+      : h('p', { class: 'muted' }, 'Nessuna fattura: inseriscile o caricale nella scheda ', h('a', { href: '#/piva/fatture' }, 'Fatture'), '.'));
+}
+
+// ── Fatture ──────────────────────────────────────────────────────────────────
+
+function drawInvoices() {
+  const all = S.invoices;
+  const years = [...new Set(all.map(M.invoiceYear))].sort((a, b) => b - a);
+  const thisYear = Number(S.today.slice(0, 4));
+  let year = recall('anno', '');
+  if (year !== 'tutti' && !years.includes(Number(year))) year = String(years.includes(thisYear) || !years.length ? thisYear : years[0]);
+  const search = h('input', { type: 'search', placeholder: 'Cerca numero, cliente, data, importo…', 'aria-label': 'Cerca tra le fatture', value: recall('cerca', '') });
+  const yearSel = h('select', { 'aria-label': 'Anno' },
+    h('option', { value: 'tutti' }, 'Tutti gli anni'),
+    ...[...new Set([thisYear, ...years])].sort((a, b) => b - a).map((y) => h('option', { value: String(y) }, String(y))));
+  yearSel.value = year;
+  const chips = h('div', { class: 'home-chips' });
+  const body = h('div');
+
+  function paint() {
+    const y = yearSel.value;
+    const list = M.sortInvoices(all.filter((i) => (y === 'tutti' || M.invoiceYear(i) === Number(y)) && M.matchInvoice(i, search.value)));
+    const sum = (f) => list.reduce((s, i) => s + f(i), 0);
+    const open = list.filter((i) => !i.paid_date);
+    chips.replaceChildren(
+      h('span', { class: 'chip' }, 'Fatture ', h('b', null, String(list.length))),
+      h('span', { class: 'chip' }, 'Imponibile ', h('b', null, fmtAmount(sum((i) => Number(i.taxable))))),
+      h('span', { class: 'chip' }, 'Cassa ', h('b', null, fmtAmount(sum((i) => Number(i.cassa))))),
+      h('span', { class: 'chip total' }, 'Totale ', h('b', null, fmtAmount(sum(M.invoiceTotal)))),
+      open.length ? h('span', { class: 'chip warn' }, 'Da incassare ', h('b', null, `${fmtAmount(open.reduce((s, i) => s + M.invoiceTotal(i), 0))} (${open.length})`)) : '');
+    body.replaceChildren(list.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'list piva-list' },
+      h('thead', null, h('tr', null,
+        h('th', null, 'Numero'), h('th', null, 'Data'), h('th', { title: 'Data di emissione della fattura elettronica' }, 'Data FTE'), h('th', null, 'Cliente'),
+        h('th', { class: 'num' }, 'Imponibile'), h('th', { class: 'num' }, 'Cassa 4%'), h('th', { class: 'num' }, 'Totale'),
+        h('th', { title: 'Imposta di bollo: E elettronico, C cartaceo (2 €, a tuo carico, fuori dal totale)' }, 'Bollo'), h('th', null, 'Incasso'), h('th', null, ''))),
+      h('tbody', null, list.map((i) => h('tr', { class: i.paid_date ? null : 'open' },
+        h('td', { class: 'nowrap' }, i.number),
+        h('td', { class: 'nowrap' }, fmtDate(i.invoice_date)),
+        h('td', { class: 'nowrap muted' }, fmtDate(i.fte_date)),
+        h('td', null, i.client),
+        h('td', { class: 'num' }, fmtAmount(i.taxable)),
+        h('td', { class: 'num' }, fmtAmount(i.cassa)),
+        h('td', { class: 'num strong' }, fmtAmount(M.invoiceTotal(i))),
+        h('td', null, i.stamp ? h('span', { class: 'badge', title: M.stampLabel(i.stamp) }, i.stamp) : ''),
+        h('td', { class: 'nowrap' }, i.paid_date ? fmtDate(i.paid_date) : h('span', { class: 'badge warn' }, 'da incassare')),
+        h('td', { class: 'act' },
+          h('button', { type: 'button', class: 'icon-btn', title: 'Modifica', 'aria-label': `Modifica la fattura ${i.number}`, onclick: () => openInvoice(i) }, '✎'),
+          h('button', { type: 'button', class: 'icon-btn', title: 'Elimina', 'aria-label': `Elimina la fattura ${i.number}`, onclick: () => removeInvoice(i) }, '✕')))))))
+      : h('p', { class: 'muted' }, all.length ? 'Nessuna fattura con questi filtri.' : 'Nessuna fattura: aggiungine una o carica lo storico da un file.'));
+  }
+  yearSel.addEventListener('change', () => { remember('anno', yearSel.value); paint(); });
+  search.addEventListener('input', () => { remember('cerca', search.value); paint(); });
+  paint();
+
+  page(
+    h('div', { class: 'tcg-head' }, h('h1', null, 'Fatture'),
+      h('button', { type: 'button', class: 'push', onclick: () => openInvoice(null) }, 'Nuova fattura')),
+    h('div', { class: 'piva-tools' }, yearSel, search),
+    chips, body,
+    importBox());
+}
+
+// Finestra della fattura (nuova o in modifica)
+function openInvoice(inv) {
+  const src = inv ?? {};
+  const year = Number(S.today.slice(0, 4));
+  const number = h('input', { id: 'pi-number', maxlength: 40, autocomplete: 'off', value: src.number ?? M.nextNumber(S.invoices, year) });
+  const date = dateField('pi-date', src.invoice_date ?? S.today);
+  const fte = dateField('pi-fte', src.fte_date ?? (inv ? '' : S.today));
+  const listId = 'pi-clients';
+  const client = h('input', { id: 'pi-client', maxlength: 120, autocomplete: 'off', list: listId, value: src.client ?? '' });
+  const clients = h('datalist', { id: listId }, M.knownClients(S.invoices).map((c) => h('option', { value: c })));
+  const taxable = h('input', { id: 'pi-taxable', inputmode: 'decimal', autocomplete: 'off', placeholder: '0,00', value: src.taxable == null ? '' : fmtAmount(src.taxable) });
+  const cassa = h('input', { id: 'pi-cassa', inputmode: 'decimal', autocomplete: 'off', placeholder: '0,00', value: src.cassa == null ? '' : fmtAmount(src.cassa) });
+  // la cassa segue il 4% dell'imponibile finché non la si cambia a mano
+  let cassaAuto = !inv || Math.abs(Number(src.cassa) - M.cassaOf(src.taxable)) <= 0.01;
+  const total = h('output', { class: 'piva-total', for: 'pi-taxable pi-cassa' });
+  const stamp = seg('Imposta di bollo', [{ code: '', label: 'Nessuno' }, ...M.STAMP_TYPES], src.stamp ?? '', () => { stampTouched = true; sync(); });
+  let stampTouched = Boolean(inv);
+  const paid = dateField('pi-paid', src.paid_date ?? '');
+  const warn = h('p', { class: 'hint warn', hidden: true });
+  const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
+
+  const draft = () => ({ id: src.id, number: number.value, invoice_date: date.input.value, fte_date: fte.input.value, client: client.value,
+    taxable: taxable.value, cassa: cassa.value, stamp: stamp.get(), paid_date: paid.input.value });
+  function sync() {
+    const t = parseAmount(taxable.value);
+    if (cassaAuto) cassa.value = t > 0 ? fmtAmount(M.cassaOf(t)) : '';
+    const c = parseAmount(cassa.value);
+    const tot = t > 0 && c >= 0 ? t + c : null;
+    total.textContent = tot == null ? '—' : fmtEuro(Math.round(tot * 100) / 100);
+    if (!stampTouched && tot != null) stamp.set(M.proposedStamp(tot, recall('bollo', 'E')));
+    const { row, errors } = M.validateInvoice(draft(), S.invoices);
+    const w = errors.length ? [] : M.invoiceWarnings(row);
+    warn.textContent = w.length ? 'Attenzione: ' + w.join('; ') + '.' : '';
+    warn.hidden = !w.length;
+  }
+  taxable.addEventListener('input', sync);
+  cassa.addEventListener('input', () => { cassaAuto = cassa.value.trim() === ''; sync(); });
+  for (const el of [number, date.input, fte.input, paid.input]) el.addEventListener('input', sync);
+  // fattura nuova: il numero proposto segue l'anno della data, finché non lo si scrive a mano
+  let numberTouched = Boolean(inv);
+  number.addEventListener('input', () => { numberTouched = true; });
+  date.input.addEventListener('input', () => {
+    const y = Number(date.input.value.slice(0, 4));
+    if (!numberTouched && y) { number.value = M.nextNumber(S.invoices, y); sync(); }
+  });
+
+  const save = h('button', { type: 'submit' }, 'Salva');
+  const dlg = h('dialog', { class: 'sheet wide' },
+    h('form', { method: 'dialog', novalidate: true },
+      h('h2', null, inv ? `Fattura ${inv.number}` : 'Nuova fattura'),
+      h('div', { class: 'home-form-grid' },
+        field('Numero', number, 'pi-number'),
+        field('Data', date.el, 'pi-date'),
+        field('Data emissione FTE', fte.el, 'pi-fte'),
+        h('div', { class: 'field' }, h('label', { for: 'pi-client' }, 'Cliente'), client, clients),
+        field('Imponibile', taxable, 'pi-taxable'),
+        field('Cassa previdenza 4%', cassa, 'pi-cassa', h('p', { class: 'hint' }, 'Si calcola da sola; cambiala solo se in fattura è diversa.')),
+        h('div', { class: 'field' }, h('span', { class: 'label' }, 'Totale fattura'), total),
+        field('Data incasso', paid.el, 'pi-paid', h('p', { class: 'hint' }, 'Vuota finché non è incassata.')),
+        h('div', { class: 'field wide' }, h('span', { class: 'label' }, 'Imposta di bollo (2 €, a tuo carico)'), stamp.el)),
+      warn, error,
+      h('div', { class: 'actions' }, save,
+        h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Annulla'))));
+  dlg.addEventListener('close', () => dlg.remove());
+  dlg.querySelector('form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    clearMsg();
+    const { row, errors } = M.validateInvoice(draft(), S.invoices);
+    if (errors.length) { error.textContent = errors.join(' '); error.hidden = false; return; }
+    save.disabled = true;
+    error.hidden = true;
+    try {
+      if (inv) await rows(sb.from('piva_invoices').update(row).eq('id', inv.id));
+      else await rows(sb.from('piva_invoices').insert(row));
+      if (row.stamp) remember('bollo', row.stamp);
+      remember('anno', String(M.invoiceYear(row)));
+      dlg.close();
+      say(inv ? `Fattura ${row.number} modificata.` : `Fattura ${row.number} salvata.`);
+      await reload();
+    } catch (e) {
+      error.textContent = 'Fattura non salvata: ' + e.message + '.' + SQL_HINT;
+      error.hidden = false;
+    } finally {
+      save.disabled = false;
+    }
+  });
+  document.body.append(dlg);
+  sync();
+  dlg.showModal();
+  (inv ? taxable : client).focus();
+}
+
+async function removeInvoice(inv) {
+  const ok = await confirmBox({ title: `Eliminare la fattura ${inv.number}?`, ok: 'Elimina', danger: true,
+    lines: [`${fmtDate(inv.invoice_date)} · ${inv.client} · ${fmtEuro(M.invoiceTotal(inv))}`] });
+  if (!ok) return;
+  try {
+    await rows(sb.from('piva_invoices').delete().eq('id', inv.id));
+    say(`Fattura ${inv.number} eliminata.`);
+    await reload();
+  } catch (e) {
+    say('Fattura non eliminata: ' + e.message + '.', true);
+  }
+}
+
+// ── Caricamento dello storico da Excel o CSV ─────────────────────────────────
+
+const TEMPLATE = '\ufeff' + M.TEMPLATE_HEADERS.join(';') + '\n' +
+  '1/2018;15/01/2018;;Studio Rossi;1000,00;40,00;1040,00;C;10/02/2018\n' +
+  '2/2018;28/02/2018;;Bianchi srl;500,00;20,00;520,00;C;\n';
+
+function importBox() {
+  const box = h('details', { class: 'card piva-import' }, h('summary', null, 'Carica le fatture da Excel o CSV'));
+  const picker = h('input', { type: 'file', accept: '.xlsx,.xlsm,.xls,.csv', hidden: true });
+  const drop = h('div', { class: 'drop', tabindex: '0', role: 'button', 'aria-label': 'Trascina qui il file delle fatture, oppure premi per sceglierlo' },
+    h('strong', null, 'Trascina qui il file delle fatture'),
+    h('span', null, 'oppure clicca per sceglierlo (.xlsx o .csv)'));
+  const example = h('button', { type: 'button', class: 'link', onclick: () => {
+    const a = h('a', { href: URL.createObjectURL(new Blob([TEMPLATE], { type: 'text/csv' })), download: 'fatture-esempio.csv' });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  } }, 'Scarica un file di esempio');
+  const out = h('div');
+  const take = async (file) => {
+    picker.value = '';
+    if (!file) return;
+    out.replaceChildren(h('p', { class: 'muted' }, 'Leggo ' + file.name + '…'));
+    try {
+      preview(out, file.name, M.parseInvoiceImport(await readFile(file), S.invoices));
+    } catch (e) {
+      out.replaceChildren(h('p', { class: 'form-error' }, 'File non letto: ' + e.message + '.'));
+    }
+  };
+  drop.addEventListener('click', () => picker.click());
+  drop.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); picker.click(); } });
+  picker.addEventListener('change', () => take(picker.files[0]));
+  drop.addEventListener('dragover', (ev) => { ev.preventDefault(); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', (ev) => { ev.preventDefault(); drop.classList.remove('over'); take(ev.dataTransfer.files[0]); });
+  box.append(
+    h('p', { class: 'hint' }, 'Prima riga con le intestazioni: ', h('b', null, M.TEMPLATE_HEADERS.join(', ')),
+      '. Cassa e Totale sono facoltativi (la cassa vuota è il 4%), Bollo è C, E o vuoto. ', example, '.'),
+    drop, picker, out);
+  return box;
+}
+
+function preview(out, name, res) {
+  if (res.missing.length) {
+    out.replaceChildren(h('p', { class: 'form-error' }, `Nel file ${name} mancano le colonne ${res.missing.join(', ')} nella prima riga.`));
+    return;
+  }
+  const take = new Set(res.items.filter((i) => !i.duplicate).map((i) => i.line));
+  const count = h('strong');
+  const go = h('button', { type: 'button' });
+  const paintCount = () => {
+    count.textContent = String(take.size);
+    go.textContent = `Carica ${take.size} ${take.size === 1 ? 'fattura' : 'fatture'}`;
+    go.disabled = !take.size;
+  };
+  go.addEventListener('click', async () => {
+    const list = res.items.filter((i) => take.has(i.line)).map((i) => i.row);
+    go.disabled = true;
+    try {
+      for (let k = 0; k < list.length; k += 500) await rows(sb.from('piva_invoices').insert(list.slice(k, k + 500)));
+      say(`Caricate ${list.length} fatture da ${name}.`);
+      remember('anno', 'tutti');
+      await reload();
+    } catch (e) {
+      out.prepend(h('p', { class: 'form-error' }, 'Fatture non caricate: ' + e.message + '.' + SQL_HINT));
+      go.disabled = false;
+    }
+  });
+  const dups = res.items.filter((i) => i.duplicate).length;
+  out.replaceChildren(
+    h('p', null, `${name}: ${res.items.length} ${res.items.length === 1 ? 'fattura valida' : 'fatture valide'}`,
+      res.errors.length ? `, ${res.errors.length} ${res.errors.length === 1 ? 'riga' : 'righe'} da correggere` : '',
+      dups ? `, ${dups} ${dups === 1 ? 'già presente (esclusa: spuntala' : 'già presenti (escluse: spuntale'} per caricarle comunque)` : '', '.'),
+    res.errors.length ? h('div', { class: 'piva-errors' }, h('strong', null, 'Righe da correggere nel file (non si caricano):'),
+      h('ul', null, res.errors.map((e) => h('li', null, `riga ${e.line}: ${e.message}`)))) : '',
+    res.items.length ? h('div', { class: 'table-wrap piva-preview' }, h('table', { class: 'list piva-list' },
+      h('thead', null, h('tr', null, h('th', null, ''), h('th', null, 'Riga'), h('th', null, 'Numero'), h('th', null, 'Data'), h('th', null, 'Data FTE'),
+        h('th', null, 'Cliente'), h('th', { class: 'num' }, 'Imponibile'), h('th', { class: 'num' }, 'Cassa'), h('th', { class: 'num' }, 'Totale'),
+        h('th', null, 'Bollo'), h('th', null, 'Incasso'), h('th', null, 'Avvisi'))),
+      h('tbody', null, res.items.map((i) => {
+        const box = h('input', { type: 'checkbox', checked: take.has(i.line), 'aria-label': `Carica la riga ${i.line}` });
+        box.addEventListener('change', () => { if (box.checked) take.add(i.line); else take.delete(i.line); paintCount(); });
+        return h('tr', { class: i.duplicate ? 'dup' : null },
+          h('td', null, box), h('td', { class: 'muted' }, String(i.line)), h('td', null, i.row.number),
+          h('td', { class: 'nowrap' }, fmtDate(i.row.invoice_date)), h('td', { class: 'nowrap' }, fmtDate(i.row.fte_date)), h('td', null, i.row.client),
+          h('td', { class: 'num' }, fmtAmount(i.row.taxable)), h('td', { class: 'num' }, fmtAmount(i.row.cassa)),
+          h('td', { class: 'num' }, fmtAmount(M.invoiceTotal(i.row))), h('td', null, i.row.stamp ?? ''),
+          h('td', { class: 'nowrap' }, fmtDate(i.row.paid_date)),
+          h('td', { class: 'hint warn' }, [i.duplicate ? 'già presente' : '', ...i.warnings].filter(Boolean).join('; ')));
+      })))) : '',
+    h('div', { class: 'actions' }, go, h('span', { class: 'muted' }, 'selezionate: ', count)));
+  paintCount();
+}
