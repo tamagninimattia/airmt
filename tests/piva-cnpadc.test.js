@@ -91,3 +91,22 @@ test('CNPADC: reddito e contributi arrotondati all\'euro prima delle rate', () =
   // mezzo euro in su
   eq(C.cnpadcDue(0, 1012.5, p).intCalc, 41);   // 40,50 -> 41
 });
+
+test('CNPADC: stima delle eccedenze con le fatture previste; reddito per anno della scheda Imposte', () => {
+  const list = [
+    inv('1', '2025-03-01', 10000, { paid_date: '2025-04-01' }),
+    inv('2', '2026-02-01', 10000, { paid_date: '2026-03-01' }),
+    inv(null, '2026-12-20', 5000, { issued: false }),             // prevista, incasso previsto alla data della fattura
+    inv(null, '2025-12-20', 1000, { issued: false }),             // prevista rimasta nel 2025, anno finito
+  ];
+  const ys = C.cnpadcYears(list, [params(2026, { coefficient: 50 }), params(2027)], [], '2026-12-29');
+  const y27 = ys.find((y) => y.year === 2027);
+  // reddito 2026 non finito: con la prevista; coefficiente del 2026
+  eq([y27.bases.income, y27.bases.volume, y27.bases.withPlanned, y27.due.reddito, y27.planned], [15000, 15000, 1, 7500, null]);
+  eq(y27.installments.find((r) => r.code === 'S').status, 'in-corso');
+  // anno del reddito finito: solo le emesse, le previste a parte
+  const y26 = ys.find((y) => y.year === 2026);
+  eq([y26.bases.income, y26.bases.withPlanned, y26.planned !== null], [10000, undefined, true]);
+  eq(C.incomeYears(list, [params(2026, { coefficient: 50 }), params(2027)], '2026-12-29').map((y) => [y.year, y.coefficient, y.income, y.reddito]),
+    [[2026, 50, 10000, 5000], [2025, 78, 10000, 7800]]);
+});

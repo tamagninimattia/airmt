@@ -117,7 +117,7 @@ const daysBetween = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.pa
 
 /**
  * CNPADC per anno di contribuzione N, dal più recente: { year, incomeYear (N−1), params (coefficient = quello di
- * N−1), bases (di N−1), due, planned (dovuto con le previste, se ce ne sono), installments: [{ ...rata, paid,
+ * N−1), bases (di N−1; se N−1 non è finito con le fatture previste, withPlanned = quante), due, planned (dovuto con le previste, se ce ne sono), installments: [{ ...rata, paid,
  * residual, paidOn, status, payments }], total, paid, residual, regular, payments }. Anni: dal primo con fatture
  * all'anno dopo quello di oggi (il cui reddito è quello di quest'anno), più quelli con parametri o versamenti.
  * status: 'versato', 'versato-ritardo', 'in-corso' (eccedenze stimate: l'anno N−1 non è finito), 'parziale',
@@ -133,11 +133,13 @@ export function cnpadcYears(invoices, params, payments, today) {
   return [...ys].sort((a, b) => b - a).map((year) => {
     const incomeYear = year - 1;
     const p = { ...yearParams(params, year), coefficient: yearParams(params, incomeYear).coefficient };
-    const bases = cnpadcBases(invoices, incomeYear);
-    const due = cnpadcDue(bases.income, bases.volume, p);
-    const planned = bases.planned ? cnpadcDue(bases.plannedIncome, bases.plannedVolume, p) : null;
-    const pays = payments.filter((x) => Number(x.year) === year);
     const yearOpen = today <= `${incomeYear}-12-31`;
+    let bases = cnpadcBases(invoices, incomeYear);
+    // stima sul reddito di un anno non finito: con tutte le fatture, previste comprese (deciso con Mattia)
+    if (yearOpen) bases = { ...bases, income: bases.plannedIncome, volume: bases.plannedVolume, withPlanned: bases.planned };
+    const due = cnpadcDue(bases.income, bases.volume, p);
+    const planned = bases.planned && !yearOpen ? cnpadcDue(bases.plannedIncome, bases.plannedVolume, p) : null;
+    const pays = payments.filter((x) => Number(x.year) === year);
     const installments = cnpadcSchedule(year, due, p, year === first).map((r) => {
       const mine = pays.filter((x) => x.installment === r.code).sort((a, b) => a.paid_date.localeCompare(b.paid_date));
       const paid = round2(mine.reduce((s, x) => s + Number(x.amount), 0));
@@ -158,6 +160,21 @@ export function cnpadcYears(invoices, params, payments, today) {
       residual: round2(installments.reduce((s, r) => s + r.residual, 0)),
       regular: installments.length > 0 && installments.every((r) => r.status === 'versato'),
       payments: [...pays].sort((a, b) => b.paid_date.localeCompare(a.paid_date)) };
+  });
+}
+
+// Reddito per anno (scheda Imposte), dal più recente: { year, coefficient, income, reddito } con le sole fatture
+// emesse, dal primo anno con fatture a quello di oggi, più quelli con parametri
+export function incomeYears(invoices, params, today) {
+  const thisYear = Number(today.slice(0, 4));
+  const first = Math.min(...invoices.map(invoiceYear).filter(Boolean), thisYear);
+  const ys = new Set();
+  for (let y = first; y <= thisYear; y++) ys.add(y);
+  for (const r of params) if (Number(r.year) <= thisYear) ys.add(Number(r.year));
+  return [...ys].sort((a, b) => b - a).map((year) => {
+    const coefficient = yearParams(params, year).coefficient;
+    const income = cnpadcBases(invoices, year).income;
+    return { year, coefficient, income, reddito: euro(income * coefficient / 100) };
   });
 }
 

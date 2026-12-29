@@ -349,15 +349,15 @@ function yearSection(year, key, badges, summary) {
 // ── Imposte: per ora il coefficiente di redditività di ogni anno ─────────────
 
 function drawTaxes() {
-  const years = C.cnpadcYears(S.invoices, S.params, [], S.today);
+  const years = C.incomeYears(S.invoices, S.params, S.today);
   const tbody = h('tbody');
   for (const y of years) {
     const input = h('input', { class: 'piva-cell', inputmode: 'decimal', autocomplete: 'off', 'aria-label': `Coefficiente di redditività del ${y.year}`,
-      placeholder: pctTxt(C.DEFAULTS.coefficient), value: S.params.some((r) => Number(r.year) === y.year && r.coefficient != null) ? String(y.params.coefficient).replace('.', ',') : '' });
+      placeholder: pctTxt(C.DEFAULTS.coefficient), value: S.params.some((r) => Number(r.year) === y.year && r.coefficient != null) ? String(y.coefficient).replace('.', ',') : '' });
     const save = async () => {
       const v = C.parseCoefficient(input.value, parseAmount);
       if (Number.isNaN(v)) { say(`Coefficiente del ${y.year}: scrivi una percentuale tra 0 e 100.`, true); input.focus(); return; }
-      if (v === y.params.coefficient && (input.value.trim() !== '') === S.params.some((r) => Number(r.year) === y.year && r.coefficient != null)) return;
+      if (v === y.coefficient && (input.value.trim() !== '') === S.params.some((r) => Number(r.year) === y.year && r.coefficient != null)) return;
       try {
         await saveYearRow(y.year, { coefficient: input.value.trim() ? v : null });
         say(`Coefficiente del ${y.year} salvato: ${pctTxt(v)}.`);
@@ -369,8 +369,8 @@ function drawTaxes() {
     tbody.append(h('tr', null,
       h('td', null, h('b', null, String(y.year))),
       h('td', null, input),
-      h('td', { class: 'num' }, y.bases.income ? fmtAmount(y.bases.income) : ''),
-      h('td', { class: 'num strong' }, y.bases.income ? fmtAmount(y.due.reddito) : '')));
+      h('td', { class: 'num' }, y.income ? fmtAmount(y.income) : ''),
+      h('td', { class: 'num strong' }, y.income ? fmtAmount(y.reddito) : '')));
   }
   page(h('h1', null, 'Imposte'),
     h('div', { class: 'table-wrap piva-narrow' }, h('table', { class: 'list piva-list' },
@@ -427,7 +427,8 @@ function cnpadcYearCard(y) {
       row('Totale dovuto', '', '', '', '', fmtAmount(d.total), 'total'))));
   const basis = h('p', { class: 'hint' }, `Contributi ${y.year} sul reddito e sul volume d'affari del ${y.incomeYear}. `,
     `Reddito ${y.incomeYear}: compensi incassati ${fmtEuro(y.bases.income)} × ${pctTxt(p.coefficient)} = ${fmtEuro(d.reddito)}. `,
-    `Volume d'affari ${y.incomeYear}: ${fmtEuro(y.bases.volume)}.`);
+    `Volume d'affari ${y.incomeYear}: ${fmtEuro(y.bases.volume)}.`,
+    y.bases.withPlanned ? ` Stima con ${y.bases.withPlanned === 1 ? 'la fattura prevista' : `le ${y.bases.withPlanned} fatture previste`}.` : '');
   const planned = y.planned ? h('p', { class: 'piva-planned' }, `Con ${y.bases.planned === 1 ? 'la fattura prevista' : `le ${y.bases.planned} fatture previste`}: `,
     `reddito ${fmtEuro(y.planned.reddito)}, volume d'affari ${fmtEuro(y.bases.plannedVolume)}, dovuto ${fmtEuro(y.planned.total)}, eccedenze ${fmtEuro(y.planned.balance)}.`) : '';
   const warn = p.missing.length ? h('p', { class: 'hint warn' }, `Mancano ${p.missing.join(', ')} del ${y.year}: scrivili nei parametri.`) : '';
