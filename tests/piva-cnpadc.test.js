@@ -46,7 +46,7 @@ test('CNPADC: rate dei minimi e del saldo, anche rateizzato con interessi', () =
   s = C.cnpadcSchedule(2025, C.cnpadcDue(10000, 20000, ps), ps);
   // la maternità non si rateizza
   eq(s.slice(2).map((r) => [r.code, r.deadline, r.amount, r.interest]),
-    [['MAT', '2025-10-31', 50, 0], ['R1', '2026-12-21', 125, 0], ['R2', '2027-04-01', 126.5, 1.5], ['R3', '2027-07-01', 127, 2], ['R4', '2027-09-30', 127.25, 2.25]]);
+    [['MAT', '2025-10-31', 50, 0], ['R1', '2026-12-21', 125, 0], ['R2', '2027-03-31', 126.5, 1.5], ['R3', '2027-06-30', 127, 2], ['R4', '2027-09-30', 127.25, 2.25]]);
 });
 
 test('CNPADC: anni, versamenti per rata, stati e anno regolare', () => {

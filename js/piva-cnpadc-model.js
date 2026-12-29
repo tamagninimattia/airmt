@@ -10,7 +10,7 @@
 // - Maternità di N: non si rateizza e si versa entro il 31/10/N con la 2ª rata dei minimi; il primo anno, senza
 //   versamenti, va al 31/10/N+1 con quella dell'anno dopo (deciso con Mattia).
 // - Minimi: due rate uguali il 31/05/N e il 31/10/N. Eccedenze (soggettivo + integrativo − minimi): 20/12/N+1, oppure
-//   in 4 rate (20/12/N+1, 1/4, 1/7, 30/9/N+2) con gli interessi scritti a mano. Una scadenza di sabato, domenica
+//   in 4 rate (20/12/N+1, 31/3, 30/6, 30/9/N+2) con gli interessi scritti a mano. Una scadenza di sabato, domenica
 //   o festivo slitta al primo giorno lavorativo.
 import { round2 } from './format.js';
 import { invoiceYear, isIssued, nextWorkingDay } from './piva-model.js';
@@ -101,7 +101,7 @@ export function cnpadcSchedule(year, due, p, firstYear = false) {
   if (!p.split) add('S', `${year + 1}-12-20`, due.balance);
   else {
     const q = Math.floor(due.balance / 4 * 100) / 100;
-    const legal = [`${year + 1}-12-20`, `${year + 2}-04-01`, `${year + 2}-07-01`, `${year + 2}-09-30`];
+    const legal = [`${year + 1}-12-20`, `${year + 2}-03-31`, `${year + 2}-06-30`, `${year + 2}-09-30`];
     legal.forEach((d, i) => add(`R${i + 1}`, d, i < 3 ? q : round2(due.balance - 3 * q), p.interest[i]));
   }
   return out;

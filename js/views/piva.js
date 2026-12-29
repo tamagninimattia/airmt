@@ -523,7 +523,7 @@ function openCnpadcParams(y) {
 function openCnpadcPayment(y, r, pay = null) {
   const code = pay?.installment ?? r.code;
   const inst = y.installments.find((x) => x.code === code);
-  const date = dateField('cp-date', pay?.paid_date ?? S.today);
+  const date = dateField('cp-date', pay?.paid_date ?? inst?.deadline ?? S.today);   // proposta la scadenza (deciso con Mattia)
   const amount = h('input', { id: 'cp-amount', inputmode: 'decimal', autocomplete: 'off', value: fmtAmount(pay ? pay.amount : r.residual) });
   const note = h('input', { id: 'cp-note', maxlength: 200, autocomplete: 'off', value: pay?.note ?? '' });
   const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
