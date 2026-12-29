@@ -750,7 +750,7 @@ async function saveExempt(reg, year, value) {
 function openTargets(t) {
   const fields = {
     cndcec: [['year', 'Crediti annui'], ['yearMand', 'di cui obbligatori'], ['tri', 'Crediti nel triennio'], ['triMand', 'di cui obbligatori']],
-    mef: [['year', 'Crediti annui'], ['yearRev', 'di cui revisione (A)'], ['yearEsg', 'di cui ESG (D)'], ['yearNoEsg', 'Crediti annui con esonero ESG'], ['tri', 'Crediti nel triennio'], ['triRev', 'di cui revisione (A)'], ['triEsg', 'di cui ESG (D)']],
+    mef: [['year', 'Crediti annui'], ['yearRev', 'di cui revisione (A)'], ['yearEsg', 'di cui ESG (D)'], ['yearNoEsg', 'Crediti annui con esonero ESG']],
   };
   const inputs = { cndcec: {}, mef: {} };
   const group = (reg, title) => h('fieldset', { class: 'fpc-targets' }, h('legend', null, title),

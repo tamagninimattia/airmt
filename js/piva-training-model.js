@@ -6,8 +6,9 @@
 //   quelli oltre i limiti del programma. I totali di un anno sono le somme dei corsi con la data in quell'anno.
 // - Esonero per anno e regolamento (`piva_years.fpc_cndcec_exempt`, `fpc_mef_exempt`): «Non iscritto» o «Esonero
 //   completo»; l'anno è a posto. Solo per il MEF anche «Esonero ESG» (deciso con Mattia): l'anno non deve avere i
-//   crediti ESG e il minimo annuo è quello con esonero ESG (di base 20, di cui revisione come sempre); nel triennio
-//   il minimo ESG si riduce in proporzione agli anni senza esonero ESG (30 × 2 / 3 = 20).
+//   crediti ESG e il minimo annuo è quello con esonero ESG (di base 20, di cui revisione come sempre).
+// - MEF: il minimo del triennio è la somma dei minimi dei suoi anni, ciascuno con il suo esonero (deciso con
+//   Mattia: 25 + 25 + 20 = 70, ESG 10 + 10 + 0 = 20; un anno esonerato del tutto conta 0); niente target triennali.
 // - Target per triennio (`piva_years.fpc_targets` sulla riga del primo anno; un triennio senza target prende quelli
 //   del triennio prima): CNDCEC crediti annui e di cui obbligatori, triennali e di cui obbligatori; MEF crediti
 //   annui, di cui revisione (A) e di cui ESG (D), e gli stessi triennali.
@@ -25,7 +26,7 @@ export const MEF_SUBJECTS = { a: 'A · Caratterizzanti', b: 'B · Economia azien
 // valori di partenza dal file di Mattia (regolamenti in vigore quando l'ha compilato)
 export const DEFAULT_TARGETS = {
   cndcec: { year: 20, yearMand: 0, tri: 90, triMand: 9 },
-  mef: { year: 25, yearRev: 10, yearEsg: 10, yearNoEsg: 20, tri: 75, triRev: 30, triEsg: 30 },
+  mef: { year: 25, yearRev: 10, yearEsg: 10, yearNoEsg: 20 },
 };
 
 export const trienniumOf = (year) => year - ((((year - FIRST_TRIENNIUM) % 3) + 3) % 3);
@@ -92,11 +93,14 @@ export function trainingTrienni(courses, params, today) {
       for (const [field] of triChecks) totals[field] = round2(years.reduce((s, y) => s + y[field], 0));
       const anyExempt = years.some((y) => y.fullExempt);
       const esgExempt = years.some((y) => y.esgExempt);
-      // minimi del triennio, con quello ESG ridotto in proporzione agli anni con esonero ESG
-      const triTargets = { ...targets[key] };
-      if (esgExempt) triTargets.triEsg = round2(triTargets.triEsg * years.filter((y) => !y.esgExempt).length / 3);
+      // minimi del triennio: CNDCEC scritti nei target; MEF somma dei minimi annui, anno per anno
+      const tg = targets[key];
+      const sum = (f) => round2(years.reduce((s, y) => s + (y.fullExempt ? 0 : f(y)), 0));
+      const triTargets = key === 'mef'
+        ? { tri: sum((y) => (y.esgExempt ? tg.yearNoEsg : tg.year)), triRev: sum(() => tg.yearRev), triEsg: sum((y) => (y.esgExempt ? 0 : tg.yearEsg)) }
+        : { tri: tg.tri, triMand: tg.triMand };
       const yearsOk = years.every((y) => y.status === 'ok' || y.status === 'esonero');
-      const triOk = anyExempt || triChecks.every(([field, target]) => totals[field] >= triTargets[target]);
+      const triOk = (key === 'cndcec' && anyExempt) || triChecks.every(([field, target]) => totals[field] >= triTargets[target]);
       const status = yearsOk && triOk ? 'ok' : end >= thisYear ? 'in-corso' : 'incompleto';
       return { years, totals, anyExempt, esgExempt, triTargets, status };
     };

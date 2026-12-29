@@ -53,11 +53,11 @@ test('Formazione: corsi, filtri e controlli', () => {
 });
 
 test('Formazione: esonero ESG (solo MEF)', () => {
-  // 2026 esonero ESG: bastano 20 crediti con 10 di revisione e 0 ESG; nel triennio ESG 30 × 2 / 3 = 20
+  // 2026 esonero ESG: bastano 20 crediti con 10 di revisione e 0 ESG; triennio = somma dei minimi annui: 70, rev. 30, ESG 20
   const params = [{ year: 2026, fpc_mef_exempt: 'Esonero ESG' }];
   const courses = [course('2026-03-01', 0, 0, 10, 0, 10, 0), course('2027-03-01', 0, 0, 10, 0, 10, 10), course('2028-03-01', 0, 0, 10, 0, 15, 10)];
   const t = F.trainingTrienni(courses, params, '2029-01-10').find((x) => x.start === 2026).mef;
-  eq([t.years.map((y) => y.status), t.anyExempt, t.esgExempt, t.totals.esg, t.triTargets.triEsg, t.status], [['ok', 'ok', 'ok'], false, true, 20, 20, 'ok']);
+  eq([t.years.map((y) => y.status), t.anyExempt, t.esgExempt, t.totals.esg, t.triTargets, t.status], [['ok', 'ok', 'ok'], false, true, 20, { tri: 70, triRev: 30, triEsg: 20 }, 'ok']);
   // con 19 crediti nel 2026 l'anno non basta
   const less = [course('2026-03-01', 0, 0, 10, 0, 9, 0), ...courses.slice(1)];
   eq(F.trainingTrienni(less, params, '2029-01-10').find((x) => x.start === 2026).mef.years[0].status, 'incompleto');
