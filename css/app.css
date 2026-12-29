@@ -401,7 +401,7 @@ button.fav-use:focus-visible, button.fav-menu:focus-visible { outline: 3px solid
 /* Budget a griglia (desktop): intestazione e prima colonna fisse */
 main:has(.budget) { max-width: none; }
 main:has(#view > .tcg) { max-width: none; }   /* TCG: tutta la larghezza (deciso con Mattia) */
-main:has(.piva-fatture) { max-width: none; }   /* P.IVA, Fatture: tutta la larghezza (deciso con Mattia) */
+main:has(.piva-fatture), main:has(.piva-bollo) { max-width: none; }   /* P.IVA, Fatture e Bollo: tutta la larghezza (deciso con Mattia) */
 .budget-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem; }
 .budget-head h1 { margin: 0; }
 .budget-head .tabs { margin: 0; border: 0; }
@@ -1453,7 +1453,7 @@ a.home-balance .hint { margin: 0; }
 /* P.IVA (deciso con Mattia): posizione professionale, fatture emesse */
 .piva { max-width: 84rem; }
 /* Fatture: tutta la larghezza e nessuna colonna a capo (deciso con Mattia) */
-.piva.piva-fatture { max-width: none; }
+.piva.piva-fatture, .piva.piva-bollo { max-width: none; }
 .piva-fatture .piva-list td { white-space: nowrap; }
 .piva h1 { margin-bottom: .75rem; }
 .piva-tools { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .75rem; }
@@ -1496,12 +1496,13 @@ a.home-balance .hint { margin: 0; }
 .piva-pays ul { list-style: none; margin: 0; padding: 0; }
 .piva-pays li { display: grid; grid-template-columns: 6.5rem 6.5rem 1fr auto; align-items: center; gap: .75rem; padding: .3rem 0; border-top: 1px solid var(--line-soft); }
 .piva-pays li .num { text-align: right; font-variant-numeric: tabular-nums; }
-.piva-stamp { table-layout: fixed; min-width: 44rem; }
-.piva-stamp th:nth-child(1) { width: 20%; }
-.piva-stamp th:nth-child(2) { width: 8%; }
-.piva-stamp th:nth-child(3), .piva-stamp th:nth-child(5), .piva-stamp th:nth-child(7) { width: 10%; }
-.piva-stamp th:nth-child(4) { width: 13%; }
-.piva-stamp th:nth-child(6) { width: 16%; }
+.piva-stamp { width: 100%; }
+/* larghezze minime delle colonne che cambiano da un anno all'altro, così gli anni restano allineati */
+.piva-stamp th:nth-child(2) { width: 4.5rem; }
+.piva-stamp th:nth-child(3), .piva-stamp th:nth-child(7) { width: 6rem; }
+.piva-stamp th:nth-child(6) { width: 8.5rem; }
+.piva-stamp th:nth-child(8) { width: 9.5rem; }
+.piva-stamp tr:not(.piva-detail) td, .piva-list .badge { white-space: nowrap; }
 /* P.IVA, fatture previste (non ancora emesse): in lilla come i movimenti provvisori del Giornale */
 .piva-list tr.planned td { color: var(--prov); }
 .piva-list tr.planned td.strong { font-weight: 500; }
