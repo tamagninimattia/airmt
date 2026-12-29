@@ -388,3 +388,7 @@ export function validateStampPayment(input) {
   }
   return { row, errors };
 }
+
+// Anno a posto (deciso con Mattia): tutti i trimestri con bollo versati entro la scadenza e nessun trimestre
+// ancora in corso o da versare; un anno senza bollo non lo è (non c'è nulla da segnalare)
+export const stampYearRegular = (y) => y.due > 0 && y.quarters.every((q) => q.status === 'versato' || q.status === 'nessuno');

@@ -188,6 +188,7 @@ function stampYearCard(y) {
       remember('bollo.chiusi', JSON.stringify([...set]));
     } },
     h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'), h('h2', null, String(y.year)),
+    M.stampYearRegular(y) ? h('span', { class: 'badge ok', title: 'Tutti i trimestri versati entro la scadenza' }, 'Versamenti regolari') : '',
     h('span', { class: 'muted' }, `Dovuto ${fmtEuro(y.due)} · versato ${fmtEuro(y.paid)}`,
       y.residual > 0 ? ` · da versare ${fmtEuro(y.residual)}` : y.extra > 0 ? ` · versato in più ${fmtEuro(y.extra)}` : ''));
   body.append(

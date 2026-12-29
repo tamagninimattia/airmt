@@ -166,3 +166,13 @@ test('P.IVA bollo: versato dopo la scadenza = versato in ritardo', () => {
   eq(M.stampYears(list, [{ id: 'a', year: 2026, paid_date: '2026-11-30', amount: 4 }], '2027-03-10')[0].quarters.map((q) => q.status),
     ['versato', 'nessuno', 'nessuno', 'versato']);   // IV pagato in anticipo
 });
+
+test('P.IVA bollo: anno con versamenti regolari', () => {
+  const list = [inv('1', '2025-02-10', 500, { stamp: 'E' }), inv('2', '2025-10-10', 500, { stamp: 'E' })];
+  const at = (pays, today) => M.stampYearRegular(M.stampYears(list, pays, today)[0]);
+  const ok2 = [{ id: 'a', year: 2025, paid_date: '2025-11-20', amount: 2 }, { id: 'b', year: 2025, paid_date: '2026-02-20', amount: 2 }];
+  ok(at(ok2, '2026-03-10'), 'tutto versato in tempo');
+  ok(!at(ok2.slice(0, 1), '2026-03-10'), 'IV non versato');
+  ok(!at([ok2[0], { id: 'b', year: 2025, paid_date: '2026-03-05', amount: 2 }], '2026-03-10'), 'IV in ritardo');
+  ok(!at(ok2.slice(0, 1), '2025-12-01'), 'IV ancora in corso');
+});

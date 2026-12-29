@@ -1485,7 +1485,8 @@ a.home-balance .hint { margin: 0; }
 .piva-list button.piva-pay { min-height: 0; padding: .15rem .55rem; font-size: .8rem; }
 @media (prefers-reduced-motion: reduce) { .piva-year-head .chev { transition: none; } }
 .piva-year-head h2 { margin: 0; }
-.piva-list .badge.ok { background: var(--good-soft); color: var(--good); }
+.piva-list .badge.ok, .piva-year-head .badge.ok { background: var(--good-soft); color: var(--good); }
+.piva-year-head .badge { margin-left: 0; white-space: nowrap; align-self: center; }
 .piva-list .badge.bad { background: var(--error-soft); color: var(--error); }
 .piva-list .badge.muted { background: transparent; }
 .piva-list td.bad { color: var(--error); font-weight: 600; }
