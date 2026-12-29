@@ -63,16 +63,20 @@ export function cnpadcBases(invoices, year) {
     plannedIncome: round2(b.income + b.plannedIncome), plannedVolume: round2(b.volume + b.plannedVolume) };
 }
 
+// Arrotondamento all'euro (mezzo euro in su)
+const euro = (n) => Math.round(round2(n));
+
 // Contributi dovuti per reddito e volume d'affari dati
 export function cnpadcDue(income, volume, p) {
-  const reddito = round2(income * p.coefficient / 100);
+  // reddito e contributi arrotondati all'euro prima di dividere in rate (deciso con Mattia)
+  const reddito = euro(income * p.coefficient / 100);
   const soggBase = p.cap !== null ? Math.min(reddito, p.cap) : reddito;
-  const soggCalc = round2(soggBase * p.rate / 100);
-  const intCalc = round2(volume * p.intRate / 100);
+  const soggCalc = euro(soggBase * p.rate / 100);
+  const intCalc = euro(volume * p.intRate / 100);
   const minSogg = p.exempt ? 0 : p.minSogg ?? 0;
   const minInt = p.exempt ? 0 : p.minInt ?? 0;
-  const sogg = Math.max(soggCalc, minSogg);
-  const integ = Math.max(intCalc, minInt);
+  const sogg = euro(Math.max(soggCalc, minSogg));
+  const integ = euro(Math.max(intCalc, minInt));
   const maternity = p.maternity ?? 0;
   const minimi = round2(minSogg + minInt);
   const total = round2(sogg + integ + maternity);

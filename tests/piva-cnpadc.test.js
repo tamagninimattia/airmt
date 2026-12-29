@@ -75,3 +75,13 @@ test('CNPADC: controllo dei parametri e del coefficiente', () => {
   eq([r.row.cnpadc_rate, r.row.cnpadc_int_rate, r.row.cnpadc_min_sogg, r.row.cnpadc_min_int, r.row.cnpadc_interest], [15, 4, 1000, null, [0, 1.5, 0, 0]]);
   eq([C.parseCoefficient('', parseAmount), C.parseCoefficient('67%', parseAmount), Number.isNaN(C.parseCoefficient('0', parseAmount))], [78, 67, true]);
 });
+
+test('CNPADC: reddito e contributi arrotondati all\'euro prima delle rate', () => {
+  const p = C.yearParams([params(2019, { cnpadc_exempt: true, cnpadc_split: true })], 2019);
+  // 3.333,33 × 78% = 2.599,9974 -> 2.600; 12% = 312; 4% di 4.567,89 = 182,7156 -> 183
+  const d = C.cnpadcDue(3333.33, 4567.89, p);
+  eq([d.reddito, d.soggCalc, d.intCalc, d.sogg, d.integ, d.balance], [2600, 312, 183, 312, 183, 495]);
+  eq(C.cnpadcSchedule(2019, d, p).filter((r) => r.code.startsWith('R')).map((r) => r.amount), [123.75, 123.75, 123.75, 123.75]);
+  // mezzo euro in su
+  eq(C.cnpadcDue(0, 1012.5, p).intCalc, 41);   // 40,50 -> 41
+});
