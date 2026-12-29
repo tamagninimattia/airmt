@@ -56,3 +56,40 @@ test('CashFlow: saldi per mese, prelievi e saldo iniziale', () => {
   eq(CF.validateWithdrawal({ date: '', amount: '0' }, parseAmount).errors.length, 2);
   eq(CF.cashflowYearList('2026-12-29'), [2026, 2027]);
 });
+
+const exp = (date, category, amount, method = 'conto', more = {}) => ({ expense_date: date, category, amount, method, planned: true, ...more });
+
+test('CashFlow: altre spese dal conto, con carta e anticipate da MT', () => {
+  const today = '2026-03-10';
+  const expenses = [
+    exp('2026-02-05', 'pranzi', 50, 'carta'), exp('2026-02-20', 'benzina', 40, 'carta'),   // 90 > 77,47: bollo 2 €
+    exp('2026-03-02', 'parcheggi', 10, 'carta'),                                            // 10: niente bollo
+    exp('2026-01-31', 'altre_mt', 30, 'mt', { planned: false, charged_on: '2026-02-01' }),
+    exp('2026-03-05', 'pec', 6, 'conto', { planned: false }), exp('2026-04-20', 'spid', 12, 'conto'),
+  ];
+  // addebiti accorpati: mese dopo, carta il 15, MT il 1°
+  const card = CF.debits(expenses, 'carta');
+  eq(card.map((d) => [d.month, d.spent, d.stamp, d.amount, d.planned, d.date, d.expenses.length]),
+    [['2026-04', 10, 0, 10, true, '2026-04-15', 1], ['2026-03', 90, 2, 92, true, '2026-03-15', 2]]);
+  eq(CF.debits(expenses, 'mt').map((d) => [d.month, d.amount, d.planned, d.date]), [['2026-02', 30, false, '2026-02-01']]);
+  const flows = CF.cashFlows({ invoices: [], expenses, today }).map((f) => [f.kind, f.date, f.amount, f.planned]);
+  eq(flows, [
+    ['exp_pranzi', '2026-03-15', 50, true], ['exp_benzina', '2026-03-15', 40, true], ['exp_parcheggi', '2026-04-15', 10, true],
+    ['exp_altre_mt', '2026-02-01', 30, false], ['exp_pec', '2026-03-05', 6, false], ['exp_spid', '2026-04-20', 12, true],
+    ['exp_bollo_carta', '2026-03-15', 2, true],
+  ]);
+  // nel prospetto ogni categoria ha la sua riga tra le uscite
+  const y = CF.cashflowYear(CF.cashFlows({ invoices: [], expenses, today }), [{ year: 2026, cash_opening: 1000 }], 2026);
+  eq([y.months[2].exp_pranzi, y.months[2].exp_bollo_carta, y.months[2].out, y.months[2].closing, y.totals.out], [50, 2, 98, 872, 150]);
+  eq([CF.nextMonth('2026-12-10'), CF.debitDate('2027-02', 'carta'), CF.debitDate('2027-02', 'mt')], ['2027-01', '2027-02-15', '2027-02-01']);
+});
+
+test('CashFlow: controlli delle spese', () => {
+  eq(CF.validateExpense({ date: '2026-02-01', category: 'altro', description: '', amount: '5', method: 'conto' }, parseAmount).errors.length, 1);
+  eq(CF.validateExpense({ date: '2026-02-01', category: 'bollo_carta', amount: '2' }, parseAmount).errors.length, 1);   // calcolata, non si sceglie
+  // con carta o MT nuova: prevista finché non si conferma l'addebito
+  eq(CF.validateExpense({ date: '2026-02-01', category: 'pranzi', amount: '12,50', method: 'carta' }, parseAmount).row,
+    { expense_date: '2026-02-01', category: 'pranzi', description: null, amount: 12.5, method: 'carta', planned: true, charged_on: null });
+  eq(CF.validateExpense({ date: '2026-02-01', category: 'pec', amount: '6', method: 'conto', planned: false }, parseAmount).row.planned, false);
+  eq(CF.expensesOf([exp('2026-05-01', 'pec', 1), exp('2025-05-01', 'pec', 1), exp('2026-01-01', 'spid', 1)], 2026).map((e) => e.expense_date), ['2026-01-01', '2026-05-01']);
+});

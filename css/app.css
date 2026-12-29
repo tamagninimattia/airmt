@@ -1597,3 +1597,6 @@ dialog.sheet.piva-ded { width: min(64rem, calc(100vw - 2rem)); }
 .cf-withdrawals-head { display: flex; align-items: center; gap: 1rem; }
 .cf-withdrawals-head .piva-year-head { flex: 1; width: auto; }
 .cf-withdrawals-body { margin-top: .8rem; }
+.cf-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem 1.5rem; }
+.cf-head h1 { margin-right: .5rem; }
+.cf-withdrawals.cf-spese, .cf-withdrawals.cf-carta, .cf-withdrawals.cf-mt { max-width: 64rem; }

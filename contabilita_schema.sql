@@ -1479,3 +1479,23 @@ drop policy if exists "own rows" on public.piva_withdrawals;
 create policy "own rows" on public.piva_withdrawals for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 grant select, insert, update, delete on public.piva_withdrawals to authenticated;
+
+-- P.IVA, CashFlow: altre spese (deciso con Mattia). Pagamento dal conto, con carta di credito (addebito il 15 del mese
+-- dopo) o anticipata da MT (addebito il 1° del mese dopo); carta e MT confermate con l'addebito (charged_on)
+create table if not exists public.piva_expenses (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  expense_date date not null,
+  category text not null,
+  description text,
+  amount numeric(14,2) not null check (amount > 0),
+  method text not null default 'conto' check (method in ('conto', 'carta', 'mt')),
+  planned boolean not null default false,
+  charged_on date,
+  created_at timestamptz not null default now());
+create index if not exists idx_piva_expenses_user on public.piva_expenses (user_id, expense_date);
+alter table public.piva_expenses enable row level security;
+drop policy if exists "own rows" on public.piva_expenses;
+create policy "own rows" on public.piva_expenses for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+grant select, insert, update, delete on public.piva_expenses to authenticated;

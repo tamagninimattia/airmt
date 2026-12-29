@@ -59,6 +59,8 @@ async function loadTab() {
   if (cash) {
     try { S.withdrawals = await rowsAll(() => sb.from('piva_withdrawals').select('*').order('withdrawal_date').order('id')); S.cashMissing = false; }
     catch { S.withdrawals = []; S.cashMissing = true; }   // tabella non ancora creata
+    try { S.expenses = await rowsAll(() => sb.from('piva_expenses').select('*').order('expense_date').order('id')); S.expensesMissing = false; }
+    catch { S.expenses = []; S.expensesMissing = true; }   // tabella non ancora creata
   }
   if (S.tab === 'cnpadc' || taxes || S.tab === 'formazione') S.params = await loadParams();
   if (S.tab === 'formazione') {
@@ -677,7 +679,7 @@ function drawCashflow() {
   const cnYears = C.cnpadcYears(S.invoices, S.params, S.cnpadcPayments, S.today);
   const taxYears = T.taxYears(S.invoices, S.params, cnYears, S.cnpadcPayments, S.taxPayments, S.today);
   const flows = CF.cashFlows({ invoices: S.invoices, stampPayments: S.payments, taxPayments: S.taxPayments, cnPayments: S.cnpadcPayments,
-    withdrawals: S.withdrawals, stampYears: M.stampYears(S.invoices, S.payments, S.today), taxYears, cnYears, today: S.today });
+    withdrawals: S.withdrawals, expenses: S.expenses, stampYears: M.stampYears(S.invoices, S.payments, S.today), taxYears, cnYears, today: S.today });
   const cf = CF.cashflowYear(flows, S.params, year);
   const curMonth = year === thisYear ? Number(S.today.slice(5, 7)) - 1 : -1;
 
@@ -703,6 +705,11 @@ function drawCashflow() {
   };
   const sign = (v) => (v < 0 ? ' bad' : '');
   const months = cf.months;
+  // righe delle categorie di spesa: solo quelle con importi nell'anno, salvo «Mostra anche le righe a zero» (deciso con Mattia)
+  const showZero = recall('cashflow.zero', '') === '1';
+  const zeroBox = h('input', { type: 'checkbox', class: 'switch', checked: showZero,
+    onchange: (ev) => { remember('cashflow.zero', ev.target.checked ? '1' : ''); draw(); } });
+  const outRows = CF.OUT_ROWS.filter((r) => !r.expense || showZero || months.some((c) => c[r.key]));
   const carried = year > CF.FIRST_YEAR ? 'riportato dal dicembre prima' : '';
   const tbody = h('tbody', null,
     h('tr', { class: 'cf-balance' }, h('th', { scope: 'row' }, 'Saldo iniziale'),
@@ -713,39 +720,46 @@ function drawCashflow() {
     h('tr', { class: 'cf-section' }, h('th', { scope: 'rowgroup', colspan: 14 }, 'Entrate')),
     h('tr', null, h('th', { scope: 'row' }, 'Incassi fatture'), ...months.map((c) => flowCell(c, 'in')), h('td', { class: 'num strong' }, amount(cf.totals.in))),
     h('tr', { class: 'cf-section' }, h('th', { scope: 'rowgroup', colspan: 14 }, 'Uscite')),
-    ...CF.OUT_ROWS.map((r) => h('tr', null, h('th', { scope: 'row' }, r.label),
+    ...outRows.map((r) => h('tr', null, h('th', { scope: 'row' }, r.label),
       ...months.map((c) => flowCell(c, r.key)),
       h('td', { class: 'num strong' }, amount(cf.totals[r.key])))),
     h('tr', { class: 'cf-balance' }, h('th', { scope: 'row' }, 'Saldo finale'),
       ...months.map((c) => h('td', { class: 'num' + sign(c.closing) }, fmtAmount(c.closing))),
       h('td', { class: 'num' + sign(months[11].closing) }, fmtAmount(months[11].closing))));
-  page(h('h1', null, 'CashFlow'),
+  page(h('div', { class: 'cf-head' }, h('h1', null, 'CashFlow'),
+      h('label', { class: 'check' }, zeroBox, ' Mostra anche le righe a zero')),
     S.cashMissing ? h('p', { class: 'hint warn' }, 'Prelievi non disponibili.' + SQL_HINT) : '',
+    S.expensesMissing ? h('p', { class: 'hint warn' }, 'Spese non disponibili.' + SQL_HINT) : '',
     h('nav', { class: 'tabs', 'aria-label': 'Anni' },
       years.map((y) => h('a', { href: `#/piva/cashflow/${y}`, 'aria-current': y === year ? 'page' : null }, String(y)))),
     h('section', { class: 'card' }, h('div', { class: 'table-wrap' }, h('table', { class: 'list piva-list cf-table' },
       h('thead', null, h('tr', null, h('th', null, ''), ...MONTHS.map((_, m) => th(m)), h('th', { class: 'num' }, 'Totale'))),
       tbody))),
     carried && cf.manualOpening === null ? h('p', { class: 'muted small' }, `Saldo iniziale ${carried}.`) : '',
-    withdrawalsCard(year));
+    withdrawalsCard(year), expensesCard(year), debitsCard(year, 'carta'), debitsCard(year, 'mt'));
+}
+
+// Riquadro comprimibile sotto il CashFlow (deciso con Mattia): aperto o chiuso si ricorda nel browser
+function foldCard(key, title, summary, action, content) {
+  const closed = recall(`cashflow.${key}.chiuso`, '') === '1';
+  const body = h('div', { class: 'cf-withdrawals-body', hidden: closed }, content);
+  const head = h('button', { type: 'button', class: 'piva-year-head', 'aria-expanded': String(!closed),
+    onclick: () => {
+      body.hidden = !body.hidden;
+      head.setAttribute('aria-expanded', String(!body.hidden));
+      remember(`cashflow.${key}.chiuso`, body.hidden ? '1' : '');
+    } },
+    h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'), h('h2', null, title), h('span', { class: 'muted' }, summary));
+  return h('section', { class: 'card cf-withdrawals cf-' + key }, h('div', { class: 'cf-withdrawals-head' }, head, action ?? ''), body);
 }
 
 // Elenco dei prelievi dell'anno, ciascuno con la sua data (deciso con Mattia): nel CashFlow si sommano nel mese
 function withdrawalsCard(year) {
   const list = CF.withdrawalsOf(S.withdrawals, year);
   const total = list.reduce((s, w) => s + Number(w.amount), 0);
-  // comprimibile (deciso con Mattia): aperto o chiuso si ricorda nel browser
-  const closed = recall('cashflow.prelievi.chiuso', '') === '1';
-  const body = h('div', { class: 'cf-withdrawals-body', hidden: closed });
-  const head = h('button', { type: 'button', class: 'piva-year-head', 'aria-expanded': String(!closed),
-    onclick: () => {
-      body.hidden = !body.hidden;
-      head.setAttribute('aria-expanded', String(!body.hidden));
-      remember('cashflow.prelievi.chiuso', body.hidden ? '1' : '');
-    } },
-    h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'), h('h2', null, `Prelievi ${year}`),
-    h('span', { class: 'muted' }, list.length ? `${list.length} · ${fmtEuro(total)}` : 'nessuno'));
-  body.append(list.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'list piva-list' },
+  return foldCard('prelievi', `Prelievi ${year}`, list.length ? `${list.length} · ${fmtEuro(total)}` : 'nessuno',
+    h('button', { type: 'button', onclick: () => openWithdrawal(null, year) }, 'Aggiungi prelievo'),
+    list.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'list piva-list' },
       h('thead', null, h('tr', null, h('th', null, 'Data'), h('th', { class: 'num' }, 'Importo'), h('th', null, 'Note'), h('th', null, ''))),
       h('tbody', null, list.map((w) => h('tr', { class: w.planned ? 'planned' : null, title: w.planned ? 'Previsto: da confermare' : null },
         h('td', { class: 'nowrap' }, fmtDate(w.withdrawal_date)),
@@ -758,10 +772,199 @@ function withdrawalsCard(year) {
           h('button', { type: 'button', class: 'icon-btn', title: 'Elimina', 'aria-label': `Elimina il prelievo del ${fmtDate(w.withdrawal_date)}`, onclick: () => removeWithdrawal(w) }, '✕'))))),
       h('tfoot', null, h('tr', null, h('td', null, `Totale (${list.length})`), h('td', { class: 'num strong' }, fmtAmount(total)), h('td', { colspan: 2 }, '')))))
       : h('p', { class: 'muted' }, 'Nessun prelievo nel ' + year + '.'));
-  return h('section', { class: 'card cf-withdrawals' },
-    h('div', { class: 'cf-withdrawals-head' }, head,
-      h('button', { type: 'button', onclick: () => openWithdrawal(null, year) }, 'Aggiungi prelievo')),
-    body);
+}
+
+// Altre spese dell'anno (deciso con Mattia): categoria, descrizione, importo e pagamento (conto, carta, MT)
+function expensesCard(year) {
+  const list = CF.expensesOf(S.expenses, year);
+  const total = list.reduce((s, e) => s + Number(e.amount), 0);
+  const label = (e) => `${CF.categoryLabel(e.category)} del ${fmtDate(e.expense_date)}`;
+  return foldCard('spese', `Spese ${year}`, list.length ? `${list.length} · ${fmtEuro(total)}` : 'nessuna',
+    h('button', { type: 'button', onclick: () => openExpense(null, year) }, 'Aggiungi spesa'),
+    list.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'list piva-list' },
+      h('thead', null, h('tr', null, h('th', null, 'Data'), h('th', null, 'Categoria'), h('th', null, 'Descrizione'), h('th', null, 'Pagamento'),
+        h('th', { class: 'num' }, 'Importo'), h('th', null, ''))),
+      h('tbody', null, list.map((e) => {
+        const card = e.method === 'carta' || e.method === 'mt';
+        const debit = card ? `addebito ${CF.methodLabel(e.method).toLowerCase()} ${fmtMonth(CF.nextMonth(e.expense_date))}` : '';
+        return h('tr', { class: e.planned !== false ? 'planned' : null,
+          title: e.planned !== false ? (card ? `Prevista: si conferma con l'${debit}` : 'Prevista: da confermare') : null },
+          h('td', { class: 'nowrap' }, fmtDate(e.expense_date)),
+          h('td', null, CF.categoryLabel(e.category)),
+          h('td', null, e.description ?? ''),
+          h('td', { class: 'nowrap' }, CF.methodLabel(e.method ?? 'conto')),
+          h('td', { class: 'num' }, fmtAmount(Number(e.amount))),
+          h('td', { class: 'act' },
+            e.planned !== false && !card ? h('button', { type: 'button', class: 'quiet piva-pay', title: 'Conferma la spesa, con la sua data', 'aria-label': `Conferma ${label(e)}`, onclick: () => confirmExpense(e) }, 'Conferma') : '',
+            h('button', { type: 'button', class: 'icon-btn', title: 'Duplica', 'aria-label': `Duplica ${label(e)}`, onclick: () => openExpense({ ...e, id: undefined, planned: true, charged_on: null }, year) }, '⧉'),
+            h('button', { type: 'button', class: 'icon-btn', title: 'Modifica', 'aria-label': `Modifica ${label(e)}`, onclick: () => openExpense(e, year) }, '✎'),
+            h('button', { type: 'button', class: 'icon-btn', title: 'Elimina', 'aria-label': `Elimina ${label(e)}`, onclick: () => removeExpense(e) }, '✕')));
+      })),
+      h('tfoot', null, h('tr', null, h('td', { colspan: 4 }, `Totale (${list.length})`), h('td', { class: 'num strong' }, fmtAmount(total)), h('td', null, '')))))
+      : h('p', { class: 'muted' }, 'Nessuna spesa nel ' + year + '.'));
+}
+
+const fmtMonth = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1].toLowerCase()} ${ym.slice(0, 4)}`;
+
+// Addebiti accorpati di carta o MT dell'anno (mese dell'addebito): confermandone uno si confermano le sue spese
+function debitsCard(year, method) {
+  const list = CF.debits(S.expenses, method).filter((d) => Number(d.month.slice(0, 4)) === year);
+  const card = method === 'carta';
+  const total = list.reduce((s, d) => s + d.amount, 0);
+  return foldCard(method, card ? `Addebiti carta di credito ${year}` : `Addebiti MT ${year}`,
+    list.length ? `${list.length} · ${fmtEuro(total)}` : 'nessuno', null,
+    list.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'list piva-list' },
+      h('thead', null, h('tr', null, h('th', null, 'Mese'), h('th', null, 'Data addebito'), h('th', { class: 'num' }, 'Spese'),
+        h('th', { class: 'num' }, 'Importo spese'), card ? h('th', { class: 'num', title: `2 € quando le spese del mese superano ${fmtEuro(CF.CARD_STAMP_THRESHOLD)}` }, 'Bollo') : '',
+        h('th', { class: 'num' }, 'Addebito'), h('th', null, ''))),
+      h('tbody', null, list.map((d) => h('tr', { class: d.planned ? 'planned' : null,
+        title: d.expenses.map((e) => `${fmtDate(e.expense_date)} ${CF.categoryLabel(e.category)}${e.description ? ' · ' + e.description : ''}: ${fmtEuro(Number(e.amount))}`).join('\n') },
+        h('td', { class: 'nowrap' }, fmtMonth(d.month)),
+        h('td', { class: 'nowrap' }, fmtDate(d.date)),
+        h('td', { class: 'num' }, String(d.expenses.length)),
+        h('td', { class: 'num' }, fmtAmount(d.spent)),
+        card ? h('td', { class: 'num' }, d.stamp ? fmtAmount(d.stamp) : '') : '',
+        h('td', { class: 'num strong' }, fmtAmount(d.amount)),
+        h('td', { class: 'act' }, d.planned
+          ? h('button', { type: 'button', class: 'quiet piva-pay', 'aria-label': `Conferma l'addebito di ${fmtMonth(d.month)}`, onclick: () => confirmDebit(d) }, 'Conferma')
+          : h('span', { class: 'badge ok' }, 'confermato'))))),
+      h('tfoot', null, h('tr', null, h('td', { colspan: card ? 5 : 4 }, `Totale (${list.length})`), h('td', { class: 'num strong' }, fmtAmount(total)), h('td', null, '')))))
+      : h('p', { class: 'muted' }, 'Nessun addebito nel ' + year + '.'));
+}
+
+// Finestra di conferma con la sola data: { title, lines, date, onSave(date) }
+function confirmDateDialog({ title, lines, date: proposed, label, onSave }) {
+  const date = dateField('cd-date', proposed);
+  const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
+  const save = h('button', { type: 'submit' }, 'Conferma');
+  const dlg = h('dialog', { class: 'sheet' },
+    h('form', { method: 'dialog', novalidate: true },
+      h('h2', null, title), ...lines.map((l) => h('p', null, l)),
+      field(label, date.el, 'cd-date'),
+      error,
+      h('div', { class: 'actions' }, save, h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Annulla'))));
+  dlg.addEventListener('close', () => dlg.remove());
+  dlg.querySelector('form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    clearMsg();
+    const d = date.input.value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) { error.textContent = 'Scrivi la data.'; error.hidden = false; return; }
+    save.disabled = true;
+    try {
+      await onSave(d);
+      dlg.close();
+      await reload();
+    } catch (e) {
+      error.textContent = 'Conferma non riuscita: ' + e.message + '.' + SQL_HINT;
+      error.hidden = false;
+      save.disabled = false;
+    }
+  });
+  document.body.append(dlg);
+  dlg.showModal();
+  date.input.focus();
+}
+
+function confirmDebit(d) {
+  const ids = d.expenses.map((e) => e.id);
+  confirmDateDialog({ title: `Conferma l'addebito ${d.method === 'carta' ? 'della carta' : 'MT'} di ${fmtMonth(d.month)}`,
+    lines: [h('span', null, 'Addebito: ', h('b', null, fmtEuro(d.amount)), ` · ${d.expenses.length} ${d.expenses.length === 1 ? 'spesa' : 'spese'}`, d.stamp ? ` più ${fmtEuro(d.stamp)} di bollo` : ''),
+      'Si confermano anche tutte le spese che lo compongono.'],
+    date: d.date, label: 'Data dell\'addebito',
+    onSave: async (date) => {
+      await rows(sb.from('piva_expenses').update({ planned: false, charged_on: date }).in('id', ids));
+      say(`Addebito di ${fmtMonth(d.month)} (${fmtEuro(d.amount)}) confermato con data ${fmtDate(date)}.`);
+    } });
+}
+
+function confirmExpense(e) {
+  confirmDateDialog({ title: 'Conferma la spesa',
+    lines: [h('span', null, CF.categoryLabel(e.category), ': ', h('b', null, fmtEuro(Number(e.amount))), e.description ? ` · ${e.description}` : '')],
+    date: e.expense_date, label: 'Data della spesa',
+    onSave: async (date) => {
+      await rows(sb.from('piva_expenses').update({ planned: false, expense_date: date }).eq('id', e.id));
+      say(`Spesa di ${fmtEuro(Number(e.amount))} confermata con data ${fmtDate(date)}.`);
+    } });
+}
+
+function openExpense(e, year) {
+  const editing = Boolean(e?.id);
+  const thisYear = Number(S.today.slice(0, 4));
+  const last = recall('cashflow.spesa', '{}');
+  let lastUsed = {};
+  try { lastUsed = JSON.parse(last) || {}; } catch { /* niente */ }
+  const date = dateField('ce-date', e?.expense_date ?? (year === thisYear ? S.today : `${year}-01-01`));
+  const category = h('select', { id: 'ce-cat' }, h('option', { value: '' }, 'Scegli…'),
+    ...CF.EXPENSE_CATEGORIES.filter((c) => !c.auto).map((c) => h('option', { value: c.key }, c.label)));
+  category.value = e?.category ?? lastUsed.category ?? '';
+  const description = h('input', { id: 'ce-desc', autocomplete: 'off', maxlength: 300, value: e?.description ?? '' });
+  const amount = h('input', { id: 'ce-amount', inputmode: 'decimal', autocomplete: 'off', value: e?.amount ? fmtAmount(Number(e.amount)) : '' });
+  const confirmed = h('input', { type: 'checkbox', class: 'switch', id: 'ce-confirmed',
+    checked: e ? e.planned === false : date.input.value <= S.today });
+  let touched = Boolean(e);
+  confirmed.addEventListener('change', () => { touched = true; });
+  date.input.addEventListener('input', () => { if (!touched) confirmed.checked = date.input.value <= S.today; });
+  const confirmRow = h('label', { class: 'piva-issued' }, confirmed, h('span', null, 'Confermata'),
+    h('span', { class: 'hint' }, ' spenta = prevista: nel CashFlow in lilla'));
+  const cardHint = h('p', { class: 'hint' });
+  const paint = (m) => {
+    confirmRow.hidden = m !== 'conto';
+    cardHint.hidden = m === 'conto';
+    cardHint.textContent = m === 'carta' ? 'Addebitata sul conto il 15 del mese dopo, con le altre spese con carta: resta prevista finché non confermi l\'addebito.'
+      : m === 'mt' ? 'Addebitata sul conto il 1° del mese dopo, con le altre spese anticipate da MT: resta prevista finché non confermi l\'addebito.' : '';
+  };
+  const method = seg('Pagamento', CF.METHODS.map((m) => ({ code: m.key, label: m.label })), e?.method ?? lastUsed.method ?? 'conto', paint);
+  paint(method.get());
+  const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
+  const save = h('button', { type: 'submit' }, editing ? 'Salva' : 'Aggiungi');
+  const dlg = h('dialog', { class: 'sheet' },
+    h('form', { method: 'dialog', novalidate: true },
+      h('h2', null, editing ? 'Modifica spesa' : 'Nuova spesa'),
+      field('Data', date.el, 'ce-date'), field('Categoria', category, 'ce-cat'),
+      field('Descrizione', description, 'ce-desc', h('p', { class: 'hint' }, 'Obbligatoria per «Altro».')),
+      field('Importo', amount, 'ce-amount'),
+      h('div', { class: 'field' }, h('span', { class: 'label' }, 'Pagamento'), method.el, cardHint),
+      confirmRow,
+      error,
+      h('div', { class: 'actions' }, save, h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Annulla'))));
+  dlg.addEventListener('close', () => dlg.remove());
+  dlg.querySelector('form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    clearMsg();
+    const m = method.get();
+    // carta e MT: una spesa già confermata con il suo addebito resta confermata; una nuova è prevista
+    const keep = editing && e.method === m && m !== 'conto' && e.planned === false;
+    const { row, errors } = CF.validateExpense({ date: date.input.value, category: category.value, description: description.value,
+      amount: amount.value, method: m, planned: m === 'conto' ? !confirmed.checked : !keep, charged_on: keep ? e.charged_on : null }, parseAmount);
+    if (errors.length) { error.textContent = errors.join(' '); error.hidden = false; return; }
+    save.disabled = true;
+    try {
+      if (editing) await rows(sb.from('piva_expenses').update(row).eq('id', e.id));
+      else await rows(sb.from('piva_expenses').insert(row));
+      remember('cashflow.spesa', JSON.stringify({ category: row.category, method: row.method }));
+      dlg.close();
+      say(`Spesa «${CF.categoryLabel(row.category)}» del ${fmtDate(row.expense_date)} ${editing ? 'modificata' : 'aggiunta'}.`);
+      await reload();
+    } catch (err) {
+      error.textContent = 'Spesa non salvata: ' + err.message + '.' + SQL_HINT;
+      error.hidden = false;
+      save.disabled = false;
+    }
+  });
+  document.body.append(dlg);
+  dlg.showModal();
+  (editing ? amount : date.input).focus();
+}
+
+async function removeExpense(e) {
+  if (!await confirmBox({ title: 'Eliminare la spesa?', lines: [`${CF.categoryLabel(e.category)}: ${fmtEuro(Number(e.amount))} del ${fmtDate(e.expense_date)}`], ok: 'Elimina', danger: true })) return;
+  try {
+    await rows(sb.from('piva_expenses').delete().eq('id', e.id));
+    say('Spesa eliminata.');
+    await reload();
+  } catch (err) {
+    say('Spesa non eliminata: ' + err.message + '.', true);
+  }
 }
 
 function openWithdrawal(w, year) {

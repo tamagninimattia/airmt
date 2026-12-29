@@ -9,25 +9,110 @@
 //   quanto resta da versare di ogni rata alla sua scadenza; quelli con la data passata vanno nel mese di oggi.
 // - Saldo iniziale di gennaio scritto a mano (`piva_years.cash_opening`), altrimenti il saldo finale di dicembre
 //   dell'anno prima (0 nel primo anno); ogni mese parte dal saldo finale del mese prima.
+// - Altre spese (deciso con Mattia; tabella piva_expenses): data, categoria (una riga per categoria tra le uscite),
+//   descrizione, importo e pagamento: dal conto (alla sua data, prevista finché non si conferma), con carta di credito
+//   o anticipata da MT. Carta e MT si addebitano sul conto il mese dopo, tutte insieme (carta il 15, MT il 1°): la
+//   spesa resta prevista finché non si conferma l'addebito accorpato del suo mese, che conferma tutte le sue spese
+//   (charged_on = data dell'addebito). Sulla carta, se le spese del mese superano 77,47 €, l'addebito comprende
+//   l'imposta di bollo di 2 € (riga «Imposta di bollo carta di credito», calcolata).
 import { round2 } from './format.js';
 import { isIssued, invoiceTotal } from './piva-model.js';
 
 export const FIRST_YEAR = 2026;
+export const EXPENSE_CATEGORIES = [
+  { key: 'benzina', label: 'Benzina' },
+  { key: 'auto_assicurazione', label: 'Assicurazione auto' },
+  { key: 'auto_bollo', label: 'Bollo auto' },
+  { key: 'auto_manutenzione', label: 'Manutenzione auto' },
+  { key: 'ungdcec', label: 'Convegni UNGDCEC' },
+  { key: 'ungdcec_trasferte', label: 'Vitto, alloggio e trasporti Convegni UNGDCEC' },
+  { key: 'cellulare', label: 'Cellulare' },
+  { key: 'parcheggi', label: 'Parcheggi' },
+  { key: 'pranzi', label: 'Pranzi' },
+  { key: 'assicurazione_sanitaria', label: 'Assicurazione sanitaria' },
+  { key: 'bollo_carta', label: 'Imposta di bollo carta di credito', auto: true },
+  { key: 'altre_mt', label: 'Altre spese MT' },
+  { key: 'firma_digitale', label: 'Firma digitale' },
+  { key: 'quota_odcec', label: 'Quota ODCEC' },
+  { key: 'quota_ugdcec', label: 'Quota UGDCEC' },
+  { key: 'quota_revisori', label: 'Quota Reg. Revisori' },
+  { key: 'quota_esg', label: 'Quota Reg. ESG' },
+  { key: 'assicurazione_professionale', label: 'Assicurazione professionale' },
+  { key: 'pec', label: 'PEC' },
+  { key: 'tenuta_conto', label: 'Spese tenuta conto' },
+  { key: 'quota_csc', label: 'Quota CSC' },
+  { key: 'spid', label: 'SPID' },
+  { key: 'nordvpn', label: 'NordVPN' },
+  { key: 'lavanderia', label: 'Lavanderia' },
+  { key: 'altro', label: 'Altro', describe: true },
+];
+export const categoryLabel = (key) => EXPENSE_CATEGORIES.find((c) => c.key === key)?.label ?? key;
+export const METHODS = [
+  { key: 'conto', label: 'Conto' },
+  { key: 'carta', label: 'Carta di credito', day: 15 },
+  { key: 'mt', label: 'Anticipata da MT', day: 1 },
+];
+export const methodLabel = (key) => METHODS.find((m) => m.key === key)?.label ?? key;
+export const CARD_STAMP = 2;
+export const CARD_STAMP_THRESHOLD = 77.47;
 export const OUT_ROWS = [
   { key: 'stamp', label: 'Versamento imposta di bollo' },
   { key: 'tax', label: 'Versamento imposte' },
   { key: 'cnpadc', label: 'Versamento contributi' },
+  ...EXPENSE_CATEGORIES.map((c) => ({ key: 'exp_' + c.key, label: c.label, expense: true })),
   { key: 'withdrawals', label: 'Prelievi' },
 ];
 export const KINDS = ['in', ...OUT_ROWS.map((r) => r.key)];
 
 const later = (date, today) => (date < today ? today : date);
+const pad = (n) => String(n).padStart(2, '0');
+// mese dopo quello della data: 'YYYY-MM'
+export function nextMonth(iso) {
+  const y = Number(iso.slice(0, 4)), m = Number(iso.slice(5, 7));
+  return m === 12 ? `${y + 1}-01` : `${y}-${pad(m + 1)}`;
+}
+// data dell'addebito nel mese 'YYYY-MM' al giorno fisso del mezzo (al massimo l'ultimo del mese)
+export function debitDate(month, method) {
+  const day = METHODS.find((m) => m.key === method)?.day ?? 1;
+  const [y, m] = month.split('-').map(Number);
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return `${month}-${pad(Math.min(day, last))}`;
+}
 
 /**
- * Movimenti di cassa: [{ kind: 'in' | 'stamp' | 'tax' | 'cnpadc', date, amount, planned }].
+ * Addebiti accorpati di carta o MT, dal più recente: [{ method, month ('YYYY-MM' dell'addebito), expenses, spent,
+ * stamp (bollo della carta), amount, planned (qualche spesa ancora prevista), date (addebito confermato o proposto) }].
+ */
+export function debits(expenses, method) {
+  const groups = new Map();
+  for (const e of expenses) {
+    if (e.method !== method) continue;
+    const month = nextMonth(e.expense_date);
+    if (!groups.has(month)) groups.set(month, []);
+    groups.get(month).push(e);
+  }
+  return [...groups.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([month, list]) => {
+    const spent = round2(list.reduce((s, e) => s + Number(e.amount), 0));
+    const stamp = method === 'carta' && spent > CARD_STAMP_THRESHOLD ? CARD_STAMP : 0;
+    const planned = list.some((e) => e.planned !== false);
+    const charged = list.find((e) => e.planned === false && e.charged_on)?.charged_on ?? null;
+    return { method, month, expenses: [...list].sort((a, b) => a.expense_date.localeCompare(b.expense_date)), spent, stamp,
+      amount: round2(spent + stamp), planned, date: charged ?? debitDate(month, method) };
+  });
+}
+
+// Data di cassa di una spesa: dal conto la sua data; carta e MT l'addebito (confermato o al giorno fisso del mese dopo)
+function expenseFlow(e, today) {
+  const planned = e.planned !== false;
+  const date = e.method === 'conto' || !e.method ? e.expense_date : (!planned && e.charged_on) || debitDate(nextMonth(e.expense_date), e.method);
+  return { kind: 'exp_' + e.category, date: planned ? later(date, today) : date, amount: Number(e.amount), planned };
+}
+
+/**
+ * Movimenti di cassa: [{ kind: 'in' | 'stamp' | 'tax' | 'cnpadc' | 'withdrawals' | 'exp_<categoria>', date, amount, planned }].
  * stampYears, taxYears, cnYears: dai rispettivi modelli (per i residui da versare); payments: tabelle dei versamenti.
  */
-export function cashFlows({ invoices, stampPayments = [], taxPayments = [], cnPayments = [], withdrawals = [], stampYears = [], taxYears = [], cnYears = [], today }) {
+export function cashFlows({ invoices, stampPayments = [], taxPayments = [], cnPayments = [], withdrawals = [], expenses = [], stampYears = [], taxYears = [], cnYears = [], today }) {
   const out = [];
   for (const inv of invoices) {
     const amount = invoiceTotal(inv);
@@ -43,6 +128,11 @@ export function cashFlows({ invoices, stampPayments = [], taxPayments = [], cnPa
   for (const w of withdrawals) {
     const planned = w.planned === true;
     out.push({ kind: 'withdrawals', date: planned ? later(w.withdrawal_date, today) : w.withdrawal_date, amount: Number(w.amount), planned });
+  }
+  for (const e of expenses) out.push(expenseFlow(e, today));
+  // bollo della carta: con l'addebito accorpato, previsto finché l'addebito non è confermato
+  for (const d of debits(expenses, 'carta')) {
+    if (d.stamp) out.push({ kind: 'exp_bollo_carta', date: d.planned ? later(d.date, today) : d.date, amount: d.stamp, planned: d.planned });
   }
   for (const y of stampYears) for (const q of y.quarters) {
     if (q.residual > 0) out.push({ kind: 'stamp', date: later(q.deadline, today), amount: q.residual, planned: true });
@@ -104,6 +194,28 @@ export function validateWithdrawal(input, parse) {
   const amount = text === '' ? NaN : parse(text);
   if (Number.isNaN(amount) || amount <= 0) errors.push('Scrivi l\'importo del prelievo, maggiore di zero.');
   return { row: { withdrawal_date: date, amount: round2(amount), note: String(input.note ?? '').trim() || null, planned: Boolean(input.planned) }, errors };
+}
+
+// Spese di un anno (data della spesa), per data
+export const expensesOf = (list, year) => list.filter((e) => Number(String(e.expense_date).slice(0, 4)) === year)
+  .sort((a, b) => String(a.expense_date).localeCompare(String(b.expense_date)) || String(a.category).localeCompare(String(b.category)));
+
+// Controllo di una spesa: { row, errors }. Carta e MT restano previste finché non si conferma l'addebito.
+export function validateExpense(input, parse) {
+  const errors = [];
+  const date = String(input.date ?? '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) errors.push('Scrivi la data della spesa.');
+  const cat = EXPENSE_CATEGORIES.find((c) => c.key === input.category && !c.auto);
+  if (!cat) errors.push('Scegli la categoria.');
+  const description = String(input.description ?? '').trim();
+  if (cat?.describe && !description) errors.push('Per «Altro» scrivi la descrizione.');
+  const text = String(input.amount ?? '').trim();
+  const amount = text === '' ? NaN : parse(text);
+  if (Number.isNaN(amount) || amount <= 0) errors.push('Scrivi l\'importo della spesa, maggiore di zero.');
+  const method = METHODS.some((m) => m.key === input.method) ? input.method : 'conto';
+  const planned = method === 'conto' ? Boolean(input.planned) : input.planned !== false;
+  return { row: { expense_date: date, category: input.category, description: description || null, amount: round2(amount), method,
+    planned, charged_on: method === 'conto' || planned ? null : input.charged_on ?? null }, errors };
 }
 
 // Anni del prospetto: dal 2026 all'anno dopo quello di oggi
