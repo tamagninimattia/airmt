@@ -22,6 +22,9 @@ export const cassaOf = (taxable) => round2(Number(taxable) * CASSA_RATE);
 export const invoiceTotal = (inv) => round2(Number(inv.taxable) + Number(inv.cassa));
 export const stampDue = (inv) => (inv.stamp ? STAMP_AMOUNT : 0);
 export const invoiceYear = (inv) => Number(String(inv.invoice_date).slice(0, 4));
+// Emessa o prevista (deciso con Mattia): a inizio anno le fatture si scrivono come previste e si segnano
+// emesse quando si emettono; le righe vecchie senza il campo sono emesse
+export const isIssued = (inv) => inv.issued !== false;
 
 // Numero della fattura confrontato senza spazi né maiuscole («12/2026» e «12 / 2026» sono lo stesso)
 const numKey = (n) => clean(n).toLowerCase().replace(/\s+/g, '');
@@ -30,16 +33,16 @@ const sameInvoice = (a, number, year) => numKey(a.number) === numKey(number) && 
 // Ordine naturale dei numeri («2» prima di «10»)
 const collator = new Intl.Collator('it', { numeric: true, sensitivity: 'base' });
 export function sortInvoices(list, desc = true) {
-  const s = [...list].sort((a, b) => a.invoice_date.localeCompare(b.invoice_date) || collator.compare(a.number, b.number));
+  const s = [...list].sort((a, b) => a.invoice_date.localeCompare(b.invoice_date) || collator.compare(a.number ?? '', b.number ?? ''));
   return desc ? s.reverse() : s;
 }
 
 // Numero proposto per una fattura nuova dell'anno: il più alto dell'anno + 1, con lo stesso suffisso
-// («7/2026» -> «8/2026»; «7» -> «8»); «1» se l'anno non ne ha
+// («7/2026» -> «8/2026»; «7» -> «8»); «1» se l'anno non ne ha. Contano solo le emesse.
 export function nextNumber(invoices, year) {
   let best = null;
   for (const inv of invoices) {
-    if (invoiceYear(inv) !== year) continue;
+    if (invoiceYear(inv) !== year || !isIssued(inv)) continue;
     const m = /^(\D*)(\d+)(.*)$/.exec(clean(inv.number));
     if (m && (!best || Number(m[2]) > best.n)) best = { pre: m[1], n: Number(m[2]), post: m[3], width: m[2].length };
   }
@@ -53,12 +56,13 @@ export const proposedStamp = (total, last = 'E') => (Number(total) > STAMP_THRES
 /**
  * Fattura -> { row, errors }. input con testi (dal modulo) o valori (dal file); others = fatture già salvate
  * (per il numero doppio nello stesso anno; la fattura in modifica, con lo stesso id, non conta).
- * cassa vuota = 4% dell'imponibile.
+ * cassa vuota = 4% dell'imponibile. issued: emessa (di base) o prevista; una prevista può non avere il numero.
  */
 export function validateInvoice(input, others = []) {
   const errors = [];
+  const issued = input.issued === undefined ? true : Boolean(input.issued);
   const number = clean(input.number);
-  if (!number) errors.push('Scrivi il numero della fattura.');
+  if (!number && issued) errors.push('Scrivi il numero della fattura.');
   const date = clean(input.invoice_date);
   if (!validDate(date)) errors.push('Scrivi la data della fattura.');
   const fte = clean(input.fte_date) || null;
@@ -76,11 +80,11 @@ export function validateInvoice(input, others = []) {
   if (stamp && !STAMP_TYPES.some((t) => t.code === stamp)) errors.push('Il bollo è C (cartaceo), E (elettronico) o vuoto.');
   const paid = clean(input.paid_date) || null;
   if (paid && !validDate(paid)) errors.push('La data di incasso non è valida.');
-  if (number && validDate(date)) {
+  if (number && issued && validDate(date)) {
     const year = Number(date.slice(0, 4));
-    if (others.some((o) => (input.id == null || o.id !== input.id) && sameInvoice(o, number, year))) errors.push(`C'è già una fattura n. ${number} del ${year}.`);
+    if (others.some((o) => (input.id == null || o.id !== input.id) && isIssued(o) && sameInvoice(o, number, year))) errors.push(`C'è già una fattura n. ${number} del ${year}.`);
   }
-  const row = { number, invoice_date: date, fte_date: fte, client, taxable, cassa, stamp, paid_date: paid };
+  const row = { number: number || null, invoice_date: date, fte_date: fte, client, taxable, cassa, stamp, paid_date: paid, issued };
   return { row, errors };
 }
 
@@ -106,8 +110,18 @@ const COLUMNS = {
   total: ['totale', 'totale fattura'],
   stamp: ['bollo', 'imposta di bollo'],
   paid_date: ['data incasso', 'incasso', 'incassata', 'data pagamento'],
+  issued: ['emessa', 'emesse'],
 };
-export const TEMPLATE_HEADERS = ['Numero', 'Data', 'Data FTE', 'Cliente', 'Imponibile', 'Cassa', 'Totale', 'Bollo', 'Data incasso'];
+export const TEMPLATE_HEADERS = ['Numero', 'Data', 'Data FTE', 'Cliente', 'Imponibile', 'Cassa', 'Totale', 'Bollo', 'Data incasso', 'Emessa'];
+// Colonna «Emessa» (facoltativa, vuota = sì): sì/no, x, 1/0, vero/falso; null se non si capisce
+export function parseIssued(v) {
+  if (v === '' || v == null || v === true || v === 1) return true;
+  if (v === false || v === 0) return false;
+  const s = norm(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (['si', 's', 'x', '1', 'vero', 'true', 'emessa'].includes(s)) return true;
+  if (['no', 'n', '0', 'falso', 'false', 'prevista'].includes(s)) return false;
+  return null;
+}
 
 // Intestazione -> { campo: indice della colonna }; null se mancano le colonne obbligatorie
 export function headerMap(cells) {
@@ -138,6 +152,7 @@ export function parseInvoiceImport(table, existing = []) {
     const get = (f) => (map[f] == null ? '' : r.cells[map[f]] ?? '');
     const dates = { invoice_date: cellDate(get('invoice_date')), fte_date: cellDate(get('fte_date')), paid_date: cellDate(get('paid_date')) };
     const bad = Object.entries(dates).filter(([, v]) => v === '?').map(([k]) => ({ invoice_date: 'Data', fte_date: 'Data FTE', paid_date: 'Data incasso' }[k]));
+    const issued = parseIssued(get('issued'));
     const taxable = cellAmount(get('taxable'));
     const cassa = cellAmount(get('cassa'));
     const { row, errors: errs } = validateInvoice({
@@ -145,10 +160,10 @@ export function parseInvoiceImport(table, existing = []) {
       invoice_date: dates.invoice_date === '?' ? '' : dates.invoice_date,
       fte_date: dates.fte_date === '?' ? '' : dates.fte_date,
       client: get('client'), taxable: taxable === '' ? '' : taxable, cassa,
-      stamp: get('stamp'), paid_date: dates.paid_date === '?' ? '' : dates.paid_date,
+      stamp: get('stamp'), paid_date: dates.paid_date === '?' ? '' : dates.paid_date, issued: issued ?? true,
     }, seen);
     // una data sbagliata si dice una volta sola (senza anche «scrivi la data»)
-    const msgs = [...bad.map((c) => `«${c}» non è una data valida.`), ...errs.filter((e) => !(dates.invoice_date === '?' && /^Scrivi la data/.test(e)))];
+    const msgs = [...bad.map((c) => `«${c}» non è una data valida.`), ...(issued === null ? ['«Emessa» è sì o no.'] : []), ...errs.filter((e) => !(dates.invoice_date === '?' && /^Scrivi la data/.test(e)))];
     const total = cellAmount(get('total'));
     if (!msgs.length && typeof total === 'number' && !Number.isNaN(total) && Math.abs(total - invoiceTotal(row)) > 0.01) {
       msgs.push(`il totale ${total.toFixed(2).replace('.', ',')} non è imponibile + cassa (${invoiceTotal(row).toFixed(2).replace('.', ',')}).`);
@@ -156,7 +171,7 @@ export function parseInvoiceImport(table, existing = []) {
     if (msgs.length) { errors.push({ line: r.line, message: msgs.join(' ') }); continue; }
     seen.push(row);
     const year = invoiceYear(row);
-    items.push({ line: r.line, row, warnings: invoiceWarnings(row), duplicate: existing.some((e) => sameInvoice(e, row.number, year)) });
+    items.push({ line: r.line, row, warnings: invoiceWarnings(row), duplicate: Boolean(row.number) && row.issued && existing.some((e) => isIssued(e) && sameInvoice(e, row.number, year)) });
   }
   return { items, errors, missing: [] };
 }
@@ -167,11 +182,18 @@ export function parseInvoiceImport(table, existing = []) {
 export function yearSummary(invoices) {
   const years = new Map();
   const at = (y) => {
-    if (!years.has(y)) years.set(y, { year: y, count: 0, taxable: 0, cassa: 0, total: 0, paid: 0, paidTaxable: 0, open: 0, openCount: 0, stamps: 0 });
+    if (!years.has(y)) years.set(y, { year: y, count: 0, taxable: 0, cassa: 0, total: 0, paid: 0, paidTaxable: 0, open: 0, openCount: 0, stamps: 0,
+      plannedCount: 0, plannedTaxable: 0, plannedTotal: 0 });
     return years.get(y);
   };
   for (const inv of invoices) {
     const y = at(invoiceYear(inv));
+    if (!isIssued(inv)) {   // prevista: a parte, fuori da fatturato, incassi e bolli
+      y.plannedCount += 1;
+      y.plannedTaxable += Number(inv.taxable);
+      y.plannedTotal += invoiceTotal(inv);
+      continue;
+    }
     y.count += 1;
     y.taxable += Number(inv.taxable);
     y.cassa += Number(inv.cassa);
@@ -204,7 +226,7 @@ export function matchInvoice(inv, q) {
   const d = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
   const hay = [inv.number, inv.client, d(inv.invoice_date), d(inv.fte_date), d(inv.paid_date),
     String(inv.taxable).replace('.', ','), String(invoiceTotal(inv)).replace('.', ','), stampLabel(inv.stamp),
-    inv.paid_date ? 'incassata' : 'da incassare']
+    isIssued(inv) ? (inv.paid_date ? 'incassata emessa' : 'da incassare emessa') : 'prevista']
     .join(' ').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   return words.every((w) => hay.includes(w));
 }
@@ -275,7 +297,7 @@ export function stampYears(invoices, payments = [], today) {
     return years.get(y);
   };
   for (const inv of invoices) {
-    if (inv.stamp !== 'E') continue;
+    if (inv.stamp !== 'E' || !isIssued(inv)) continue;
     const d = stampDate(inv);
     at(Number(d.slice(0, 4))).quarters[Math.floor((Number(d.slice(5, 7)) - 1) / 3)].push(inv);
   }
@@ -284,35 +306,49 @@ export function stampYears(invoices, payments = [], today) {
     const dues = quarters.map((l) => l.length * STAMP_AMOUNT);
     const dl = stampDeadlines(year, dues);
     // prima i versamenti di un trimestre (pulsante nella casella «Versato»), il resto copre i trimestri in ordine
+    // I versamenti si seguono uno per uno in ordine di data, per sapere quando ogni trimestre è stato coperto
+    // del tutto (lastDate): dopo la scadenza = versato in ritardo (deciso con Mattia)
     const total = round2(pays.reduce((s, p) => s + Number(p.amount), 0));
+    const byDate = [...pays].sort((a, b) => a.paid_date.localeCompare(b.paid_date));
     const byQ = [0, 0, 0, 0];
-    let left = 0;
-    for (const p of pays) {
+    const lastDate = [null, null, null, null];
+    const pool = [];   // { amount, date }: versamenti senza trimestre ed eccedenze, in ordine di data
+    for (const p of byDate) {
       const i = Number(p.quarter) - 1;
       if (p.quarter != null && i >= 0 && i < 4) {
         const take = Math.min(round2(dues[i] - byQ[i]), Number(p.amount));
-        byQ[i] = round2(byQ[i] + take);
-        left = round2(left + Number(p.amount) - take);
-      } else left = round2(left + Number(p.amount));
+        if (take > 0) { byQ[i] = round2(byQ[i] + take); lastDate[i] = p.paid_date; }
+        const rest = round2(Number(p.amount) - take);
+        if (rest > 0) pool.push({ amount: rest, date: p.paid_date });
+      } else pool.push({ amount: Number(p.amount), date: p.paid_date });
     }
+    pool.sort((a, b) => a.date.localeCompare(b.date));
     const qs = quarters.map((list, i) => {
       const due = dues[i];
-      const more = Math.min(round2(due - byQ[i]), left);
-      left = round2(left - more);
-      const paid = round2(byQ[i] + more);
+      while (round2(due - byQ[i]) > 0 && pool.length) {
+        const chunk = pool[0];
+        const take = Math.min(round2(due - byQ[i]), chunk.amount);
+        byQ[i] = round2(byQ[i] + take);
+        if (!lastDate[i] || chunk.date > lastDate[i]) lastDate[i] = chunk.date;
+        chunk.amount = round2(chunk.amount - take);
+        if (chunk.amount <= 0) pool.shift();
+      }
+      const paid = byQ[i];
       const residual = round2(due - paid);
       const end = quarterEnd(year, i + 1);
       let status;
       if (!due) status = today <= end ? 'in-corso' : 'nessuno';
-      else if (residual <= 0) status = 'versato';
+      else if (residual <= 0) status = lastDate[i] && lastDate[i] > dl[i].due ? 'versato-ritardo' : 'versato';
       else if (dl[i].due < today) status = 'scaduto';
       else if (today <= end) status = 'in-corso';
       else if (daysBetween(today, dl[i].due) <= 30) status = 'in-scadenza';
       else status = paid > 0 ? 'parziale' : 'da-versare';
       return { q: i + 1, name: QUARTER_NAMES[i], code: STAMP_CODES[i], start: isoOf(utc(year, i * 3 + 1, 1)), end,
-        invoices: sortInvoices(list, false), count: list.length, due, deadline: dl[i].due, legal: dl[i].legal, paid: round2(paid), residual, status };
+        invoices: sortInvoices(list, false), count: list.length, due, deadline: dl[i].due, legal: dl[i].legal, paid: round2(paid), residual, status,
+        paidOn: residual <= 0 && due ? lastDate[i] : null };
     });
     const due = round2(dues.reduce((s, v) => s + v, 0));
+    const left = round2(pool.reduce((s, c) => s + c.amount, 0));
     return { year, quarters: qs, due, paid: total, residual: round2(due - total), extra: left,
       payments: [...pays].sort((a, b) => b.paid_date.localeCompare(a.paid_date)) };
   });

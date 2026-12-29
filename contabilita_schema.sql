@@ -1325,6 +1325,9 @@ create table if not exists public.piva_invoices (
   paid_date date,
   created_at timestamptz not null default now());
 create index if not exists idx_piva_invoices_user on public.piva_invoices (user_id, invoice_date);
+-- emessa o prevista (deciso con Mattia): le previste possono non avere il numero
+alter table public.piva_invoices add column if not exists issued boolean not null default true;
+alter table public.piva_invoices alter column number drop not null;
 alter table public.piva_invoices enable row level security;
 drop policy if exists "own rows" on public.piva_invoices;
 create policy "own rows" on public.piva_invoices for all to authenticated

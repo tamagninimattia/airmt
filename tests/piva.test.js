@@ -9,7 +9,7 @@ test('P.IVA fatture: controlli, cassa al 4%, totale senza bollo', () => {
   const r = M.validateInvoice({ number: ' 3/2026 ', invoice_date: '2026-03-10', fte_date: '2026-03-11', client: 'Studio Prova',
     taxable: '1.250,00', cassa: '', stamp: 'e', paid_date: '' });
   eq(r.errors, []);
-  eq(r.row, { number: '3/2026', invoice_date: '2026-03-10', fte_date: '2026-03-11', client: 'Studio Prova', taxable: 1250, cassa: 50, stamp: 'E', paid_date: null });
+  eq(r.row, { number: '3/2026', invoice_date: '2026-03-10', fte_date: '2026-03-11', client: 'Studio Prova', taxable: 1250, cassa: 50, stamp: 'E', paid_date: null, issued: true });
   eq(M.invoiceTotal(r.row), 1300);   // il bollo resta fuori
   eq(M.stampDue(r.row), 2);
   eq(M.cassaOf(33.33), 1.33);
@@ -133,4 +133,36 @@ test('P.IVA bollo: versamento di un trimestre preciso', () => {
   eq(M.validateStampPayment({ year: 2026, paid_date: '2026-11-30', amount: 2, quarter: 3 }).row.quarter, 3);
   ok(!('quarter' in M.validateStampPayment({ year: 2026, paid_date: '2026-11-30', amount: 2 }).row), 'senza trimestre la modifica non lo tocca');
   eq(M.validateStampPayment({ year: 2026, paid_date: '2026-11-30', amount: 2, quarter: 5 }).errors.length, 1);
+});
+
+test('P.IVA fatture previste: senza numero, fuori da numerazione, fatturato e bollo', () => {
+  const list = [inv('1/2026', '2026-01-10', 1000, { stamp: 'E' }), inv('2/2026', '2026-06-10', 1000, { stamp: 'E', issued: false })];
+  // prevista senza numero: va bene; emessa senza numero no
+  eq(M.validateInvoice({ number: '', invoice_date: '2026-09-01', client: 'X', taxable: '500', issued: false }, list).errors, []);
+  eq(M.validateInvoice({ number: '', invoice_date: '2026-09-01', client: 'X', taxable: '500', issued: false }, list).row.number, null);
+  ok(M.validateInvoice({ number: '', invoice_date: '2026-09-01', client: 'X', taxable: '500', issued: true }, list).errors.length === 1, 'emessa senza numero');
+  // il numero di una prevista non blocca e non conta per il successivo
+  eq(M.validateInvoice({ number: '2/2026', invoice_date: '2026-07-01', client: 'X', taxable: '10' }, list).errors, []);
+  eq(M.nextNumber(list, 2026), '2/2026');
+  const [y] = M.yearSummary(list);
+  eq([y.count, y.total, y.open, y.stamps, y.plannedCount, y.plannedTotal], [1, 1040, 1040, 2, 1, 1040]);
+  eq(M.stampYears(list, [], '2026-12-10')[0].quarters.map((q) => q.count), [1, 0, 0, 0]);
+  ok(M.matchInvoice(list[1], 'prevista'), 'ricerca delle previste');
+  eq([M.parseIssued(''), M.parseIssued('Sì'), M.parseIssued('no'), M.parseIssued('x'), M.parseIssued('forse')], [true, true, false, true, null]);
+  const imp = M.parseInvoiceImport(sheetRows([['Numero', 'Data', 'Cliente', 'Imponibile', 'Emessa'], ['', '01/02/2027', 'A', '10', 'no'], ['1', '01/03/2027', 'B', '20', 'boh']]), []);
+  eq([imp.items.map((i) => [i.row.number, i.row.issued]), imp.errors.map((e) => e.line)], [[[null, false]], [3]]);
+});
+
+test('P.IVA bollo: versato dopo la scadenza = versato in ritardo', () => {
+  const list = [inv('1', '2026-02-10', 500, { stamp: 'E' }), inv('2', '2026-10-10', 500, { stamp: 'E' })];
+  // I trimestre: scadenza 30/11/2026; pagato in due volte, la seconda dopo la scadenza
+  const pays = [
+    { id: 'a', year: 2026, paid_date: '2026-11-10', amount: 1 },
+    { id: 'b', year: 2026, paid_date: '2026-12-15', amount: 1 },
+    { id: 'c', year: 2026, quarter: 4, paid_date: '2027-02-20', amount: 2 },
+  ];
+  const [y] = M.stampYears(list, pays, '2027-03-10');
+  eq(y.quarters.map((q) => [q.status, q.paidOn]), [['versato-ritardo', '2026-12-15'], ['nessuno', null], ['nessuno', null], ['versato', '2027-02-20']]);
+  eq(M.stampYears(list, [{ id: 'a', year: 2026, paid_date: '2026-11-30', amount: 4 }], '2027-03-10')[0].quarters.map((q) => q.status),
+    ['versato', 'nessuno', 'nessuno', 'versato']);   // IV pagato in anticipo
 });

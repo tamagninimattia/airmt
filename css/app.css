@@ -31,6 +31,8 @@
   --var-row: #20201f;
   --saving: rgb(240 180 41 / .16);
   --prov: #b4bdfa;                    /* movimenti provvisori (lilla) */
+  --late: #f0883e;                    /* in ritardo (arancio): bollo versato dopo la scadenza */
+  --late-soft: rgb(240 136 62 / .16);
   --prov-bg: rgb(180 189 250 / .08);
   /* Home: colori delle categorie di spesa, primi quattro toni della palette categorica per fondo scuro (come Eureka) */
   --cat-spesa: #338ced;
@@ -1476,7 +1478,7 @@ a.home-balance .hint { margin: 0; }
 .piva-year-head[aria-expanded="true"] .chev { transform: rotate(90deg); }
 .piva-year-body { margin-top: .6rem; }
 .piva-paid { display: inline-flex; align-items: center; justify-content: flex-end; gap: .45rem; }
-.piva-stamp button.piva-pay { min-height: 0; padding: .15rem .55rem; font-size: .8rem; }
+.piva-list button.piva-pay { min-height: 0; padding: .15rem .55rem; font-size: .8rem; }
 @media (prefers-reduced-motion: reduce) { .piva-year-head .chev { transition: none; } }
 .piva-year-head h2 { margin: 0; }
 .piva-list .badge.ok { background: var(--good-soft); color: var(--good); }
@@ -1496,3 +1498,13 @@ a.home-balance .hint { margin: 0; }
 .piva-stamp th:nth-child(3), .piva-stamp th:nth-child(5), .piva-stamp th:nth-child(7) { width: 10%; }
 .piva-stamp th:nth-child(4) { width: 13%; }
 .piva-stamp th:nth-child(6) { width: 16%; }
+/* P.IVA, fatture previste (non ancora emesse): in lilla come i movimenti provvisori del Giornale */
+.piva-list tr.planned td { color: var(--prov); }
+.piva-list tr.planned td.strong { font-weight: 500; }
+.piva-list td.planned { color: var(--prov); }
+.piva .chip.planned { border-left-color: var(--prov); }
+.piva-list .badge.prov { margin-left: .4rem; }
+.piva-issued { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0 0 .75rem; font-weight: 600; }
+.piva-issued .hint { font-weight: 400; margin: 0; }
+.piva-list td.act { white-space: nowrap; }
+.piva-list .badge.late { background: var(--late-soft); color: var(--late); }
