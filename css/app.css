@@ -1593,4 +1593,7 @@ dialog.sheet.piva-ded { width: min(64rem, calc(100vw - 2rem)); }
 .cf-table input.cell { width: 100%; box-sizing: border-box; }
 .cf-table td, .cf-table thead th { padding-left: .4rem; padding-right: .4rem; }
 .cf-table th[scope="row"] { padding-right: .6rem; }
-.cf-withdrawals { max-width: 44rem; }
+.cf-withdrawals { max-width: 44rem; margin-top: 1.75rem; }   /* staccato dal prospetto (deciso con Mattia) */
+.cf-withdrawals-head { display: flex; align-items: center; gap: 1rem; }
+.cf-withdrawals-head .piva-year-head { flex: 1; width: auto; }
+.cf-withdrawals-body { margin-top: .8rem; }

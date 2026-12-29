@@ -734,10 +734,18 @@ function drawCashflow() {
 function withdrawalsCard(year) {
   const list = CF.withdrawalsOf(S.withdrawals, year);
   const total = list.reduce((s, w) => s + Number(w.amount), 0);
-  return h('section', { class: 'card cf-withdrawals' },
-    h('div', { class: 'tcg-head' }, h('h2', null, `Prelievi ${year}`),
-      h('button', { type: 'button', class: 'push', onclick: () => openWithdrawal(null, year) }, 'Aggiungi prelievo')),
-    list.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'list piva-list' },
+  // comprimibile (deciso con Mattia): aperto o chiuso si ricorda nel browser
+  const closed = recall('cashflow.prelievi.chiuso', '') === '1';
+  const body = h('div', { class: 'cf-withdrawals-body', hidden: closed });
+  const head = h('button', { type: 'button', class: 'piva-year-head', 'aria-expanded': String(!closed),
+    onclick: () => {
+      body.hidden = !body.hidden;
+      head.setAttribute('aria-expanded', String(!body.hidden));
+      remember('cashflow.prelievi.chiuso', body.hidden ? '1' : '');
+    } },
+    h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'), h('h2', null, `Prelievi ${year}`),
+    h('span', { class: 'muted' }, list.length ? `${list.length} · ${fmtEuro(total)}` : 'nessuno'));
+  body.append(list.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'list piva-list' },
       h('thead', null, h('tr', null, h('th', null, 'Data'), h('th', { class: 'num' }, 'Importo'), h('th', null, 'Note'), h('th', null, ''))),
       h('tbody', null, list.map((w) => h('tr', { class: w.withdrawal_date > S.today ? 'planned' : null },
         h('td', { class: 'nowrap' }, fmtDate(w.withdrawal_date)),
@@ -748,6 +756,10 @@ function withdrawalsCard(year) {
           h('button', { type: 'button', class: 'icon-btn', title: 'Elimina', 'aria-label': `Elimina il prelievo del ${fmtDate(w.withdrawal_date)}`, onclick: () => removeWithdrawal(w) }, '✕'))))),
       h('tfoot', null, h('tr', null, h('td', null, `Totale (${list.length})`), h('td', { class: 'num strong' }, fmtAmount(total)), h('td', { colspan: 2 }, '')))))
       : h('p', { class: 'muted' }, 'Nessun prelievo nel ' + year + '.'));
+  return h('section', { class: 'card cf-withdrawals' },
+    h('div', { class: 'cf-withdrawals-head' }, head,
+      h('button', { type: 'button', onclick: () => openWithdrawal(null, year) }, 'Aggiungi prelievo')),
+    body);
 }
 
 function openWithdrawal(w, year) {
