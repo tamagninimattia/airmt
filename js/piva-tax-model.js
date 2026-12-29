@@ -9,7 +9,9 @@
 //   contributi dedotti arrotondati all'euro.
 // - Reddito imponibile = reddito lordo − contributi dedotti (mai sotto zero); imposta = reddito × aliquota
 //   (di base 5% fino al 2022, poi 15%). Reddito e imposta arrotondati all'euro.
-// - Con il concordato l'imposta sul reddito incrementale si versa a sé entro il 2° acconto di N (codice 4072).
+// - Con il concordato (deciso con Mattia): entro il 2° acconto di N la maggiorazione dell'acconto pari all'imposta
+//   incrementale (codice 4072), che si scomputa come acconto dall'imposta ordinaria; l'imposta incrementale si versa
+//   a sé con il saldo, il 30/06/N+1 (codice 4073).
 // - Rate di N: 1° e 2° acconto (50% ciascuno dell'imposta di N−1; nel 2019 il 1° fu il 40%: `ACCONTO_PCT`) entro il 30/06/N e il 30/11/N; saldo = imposta
 //   di N − acconti versati, entro il 30/06/N+1 (se negativo è un credito). Scadenze slittate al primo giorno
 //   lavorativo e modificabili a mano per le proroghe (`tax_deadlines`).
@@ -18,9 +20,10 @@ import { round2 } from './format.js';
 import { nextWorkingDay, invoiceYear } from './piva-model.js';
 import { cnpadcBases, DEFAULTS as CN_DEFAULTS } from './piva-cnpadc-model.js';
 
-// I = imposta sul reddito incrementale del concordato, entro il 2° acconto dello stesso anno (deciso con Mattia)
-export const INSTALLMENTS = { A1: '1° acconto', A2: '2° acconto', I: 'Imposta incrementale (CPB)', S: 'Saldo' };
-export const F24_CODES = { A1: '1790', A2: '1791', I: '4072', S: '1792' };
+// Concordato (deciso con Mattia): I = maggiorazione dell'acconto entro il 2° acconto (vale come acconto
+// dell'imposta ordinaria), IS = imposta sostitutiva sul reddito incrementale, con il saldo
+export const INSTALLMENTS = { A1: '1° acconto', A2: '2° acconto', I: 'Maggiorazione acconto (CPB)', S: 'Saldo', IS: 'Imposta incrementale (CPB)' };
+export const F24_CODES = { A1: '1790', A2: '1791', I: '4072', S: '1792', IS: '4073' };
 // Percentuali del 1° e 2° acconto sull'imposta dell'anno prima; nel 2019 il 1° fu il 40% (deciso con Mattia)
 export const ACCONTO_PCT = { 2019: [40, 50] };
 export const accontoPct = (year) => ACCONTO_PCT[year] ?? [50, 50];
@@ -192,22 +195,22 @@ export function taxYears(invoices, params, cnYears, cnPayments, payments, today)
       if (onA1 > 0) pays.push({ id: `credit-${year}-A1`, year, installment: 'A1', paid_date: cr.date, amount: onA1, note, credit: true });
       if (cr.amount - onA1 > 0) pays.push({ id: `credit-${year}-A2`, year, installment: 'A2', paid_date: cr.date, amount: round2(cr.amount - onA1), note, credit: true });
     }
-    const acconti = [make('A1', `${year}-06-30`, a1), make('A2', `${year}-11-30`, a2)]
+    const incremental = cpb ? cpb.incrementalTax : 0;
+    const acconti = [make('A1', `${year}-06-30`, a1), make('A2', `${year}-11-30`, a2), make('I', `${year}-11-30`, incremental)]
       .filter((r) => r.amount > 0 || pays.some((x) => x.installment === r.code))
       .map((r) => settle(r, pays, today, false));
     // acconti già scaduti: quanto versato; quelli ancora da scadere: almeno l'importo dovuto
     const accontiCounted = round2(acconti.reduce((s, r) => s + (r.deadline < today ? r.paid : Math.max(r.paid, r.amount)), 0));
-    // concordato: l'imposta sul reddito incrementale, nota in anticipo, si versa a sé entro il 2° acconto dello
-    // stesso anno (codice 4072) e il saldo resta sulla sola imposta ordinaria
-    const incremental = cpb ? cpb.incrementalTax : 0;
+    // concordato: la maggiorazione (I) conta tra gli acconti; il saldo è sulla sola imposta ordinaria e
+    // l'incrementale si versa a sé con il saldo (IS)
     // anno non ancora finito e ancora senza fatture né compensi: solo gli acconti, il saldo si vedrà con le fatture
     const pending = open && income === 0 && b.planned === 0 && !invYears.includes(year);
     const saldo = pending ? 0 : round2(tax - incremental - accontiCounted);
     const installments = [...acconti];
-    if (incremental > 0 || pays.some((x) => x.installment === 'I')) installments.push(settle(make('I', `${year}-11-30`, incremental), pays, today, false));
     const saldoRow = make('S', `${year + 1}-06-30`, Math.max(0, saldo));
     if (saldo < 0 && !open) creditOf[year] = { amount: -saldo, date: saldoRow.deadline };
     if (saldoRow.amount > 0 || pays.some((x) => x.installment === 'S')) installments.push(settle(saldoRow, pays, today, open));
+    if (incremental > 0 || pays.some((x) => x.installment === 'IS')) installments.push(settle(make('IS', `${year + 1}-06-30`, incremental), pays, today, open));
     out.push({ year, params: p, open, income, withPlanned: open ? b.planned : 0, effective, deducted, deductible, gross, reddito, cpb, tax,
       prevTax, accontiCounted, pending, saldo, credit: saldo < 0 ? -saldo : 0, creditDate: saldo < 0 ? saldoRow.deadline : null, installments,
       total: round2(installments.reduce((s, r) => s + r.amount, 0)),

@@ -51,3 +51,16 @@ test('Quadro LM: codici dall\'anno prima e controllo', () => {
   eq(L.validateLmCodes({ activity: '', ateco: '' }).row, { lm_codes: null });
   eq(L.validateLmCodes({ activity: 'abc', ateco: '' }).errors.length, 1);
 });
+
+test('Quadro LM: maggiorazione del concordato scomputata come acconto', () => {
+  const ps = [...params, { year: 2024, tax_cpb_income: 40000 }];
+  const pp = [{ id: 'a', year: 2024, installment: 'A1', paid_date: '2024-07-01', amount: 780 },
+    { id: 'b', year: 2024, installment: 'A2', paid_date: '2024-12-02', amount: 3500 },
+    { id: 'i', year: 2024, installment: 'I', paid_date: '2024-12-02', amount: 880 }];
+  const ty = T.taxYears(invoices, ps, [], [], pp, '2026-03-01');
+  const t24 = ty.find((y) => y.year === 2024);
+  // ordinaria 4.680 − acconti 5.160 (maggiorazione compresa) = credito 480; l'incrementale 880 resta da versare col saldo
+  eq([t24.accontiCounted, t24.credit, t24.installments.find((r) => r.code === 'IS').residual], [5160, 480, 880]);
+  const r = L.lmYears(ty, ps).find((y) => y.year === 2024).rows;
+  eq([r.LM39, r.LM42, r.LM45[2], r.LM46, r.LM47], [{ 1: 880, 2: 4680 }, 4680, 5160, 0, 480]);
+});

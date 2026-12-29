@@ -395,8 +395,9 @@ function taxYearCard(y) {
         row('Contributi dedotti' + (p.deductible !== null ? ' (a mano)' : ''), '− ' + fmtAmount(y.deductible), null, dedTitle),
         row('Reddito imponibile', fmtAmount(y.reddito), 'total'),
         row(`Imposta (${pctTxt(p.rate)})`, fmtAmount(y.tax), 'total')]),
-      y.cpb?.incrementalTax ? row('Imposta incrementale (versata a parte)', '− ' + fmtAmount(y.cpb.incrementalTax), null, 'Entro il 2° acconto dello stesso anno, codice F24 4072') : '',
-      y.accontiCounted ? row('Acconti', '− ' + fmtAmount(y.accontiCounted), null, `1° e 2° acconto: ${T.accontoPct(y.year).map(pctTxt).join(' e ')} dell'imposta ${y.year - 1} (${fmtEuro(y.prevTax)})`) : '',
+      y.cpb?.incrementalTax ? row('Imposta incrementale (con il saldo, a parte)', '− ' + fmtAmount(y.cpb.incrementalTax), null, `Si versa entro il ${fmtDate(`${y.year + 1}-06-30`)} con il codice F24 4073`) : '',
+      y.accontiCounted ? row('Acconti', '− ' + fmtAmount(y.accontiCounted), null, `1° e 2° acconto: ${T.accontoPct(y.year).map(pctTxt).join(' e ')} dell'imposta ${y.year - 1} (${fmtEuro(y.prevTax)})`
+        + (y.cpb?.incrementalTax ? '; più la maggiorazione del concordato (4072), che vale come acconto' : '')) : '',
       row(y.saldo < 0 ? `Credito (compensato il ${fmtDate(y.creditDate)})` : `Saldo (${fmtDate(`${y.year + 1}-06-30`)})`, fmtAmount(Math.abs(y.saldo)), 'total'))));
   const tbody = h('tbody');
   for (const r of y.installments) {
@@ -453,10 +454,10 @@ function openTaxParams(y) {
   const cpbBase = inp('tx-cpbb', val(own.tax_cpb_base), y.cpb && !y.cpb.manualBase ? fmtAmount(y.cpb.base) : 'calcolato');
   const ded = inp('tx-ded', val(own.tax_deductible), fmtAmount(y.deducted.total));
   const dl = {};
-  const dlCodes = ['A1', 'A2', ...(y.cpb || p.deadlines.I ? ['I'] : []), 'S'];
+  const dlCodes = ['A1', 'A2', ...(y.cpb || p.deadlines.I ? ['I'] : []), 'S', ...(y.cpb || p.deadlines.IS ? ['IS'] : [])];
   for (const r of dlCodes) {
     const inst = y.installments.find((x) => x.code === r);
-    const legal = r === 'S' ? `${y.year + 1}-06-30` : `${y.year}-${r === 'A1' ? '06-30' : '11-30'}`;
+    const legal = r === 'S' || r === 'IS' ? `${y.year + 1}-06-30` : `${y.year}-${r === 'A1' ? '06-30' : '11-30'}`;
     dl[r] = { input: h('input', { id: 'tx-dl-' + r, type: 'date', value: p.deadlines[r] ?? '' }), proposed: inst && !inst.extended ? inst.deadline : M.nextWorkingDay(legal) };
   }
   const error = h('p', { class: 'form-error', role: 'alert', hidden: true });

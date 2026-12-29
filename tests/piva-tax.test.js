@@ -44,9 +44,12 @@ test('Imposte: concordato, contributi a mano e scadenze prorogate', () => {
   // concordato 10.000: 7.800 (reddito 2023) al 15% = 1.170, incrementale 2.200 al 10% = 220
   eq([y24.effective, y24.gross, y24.reddito, y24.tax], [15600, 10000, 7800, 1390]);
   eq([y24.cpb.refYear, y24.cpb.ordinaryTax, y24.cpb.incremental, y24.cpb.incrementalTax], [2023, 1170, 2200, 220]);
-  // l'incrementale si versa a sé entro il 2° acconto 2024 (4072); il saldo resta sulla sola imposta ordinaria
+  // maggiorazione dell'acconto entro il 2° acconto 2024 (4072); il saldo resta sulla sola imposta ordinaria
   const inc = y24.installments.find((r) => r.code === 'I');
-  eq([inc.amount, inc.f24, inc.deadline, y24.saldo], [220, '4072', '2024-12-02', 1170]);
+  eq([inc.label, inc.amount, inc.f24, inc.deadline, y24.saldo], ['Maggiorazione acconto (CPB)', 220, '4072', '2024-12-02', 1170]);
+  // l'imposta incrementale si versa a sé con il saldo (4073)
+  const is = y24.installments.find((r) => r.code === 'IS');
+  eq([is.amount, is.f24, is.deadline], [220, '4073', '2025-06-30']);
   eq([y25.deductible, y25.reddito, y25.tax, y25.cpb], [400, 23000, 3450, null]);
   // acconti 2025 sulla sola imposta ordinaria del 2024 (1.170), senza l'incrementale
   // acconti 2025 sull'imposta concordata del 2024; nessun versamento: contano zero, saldo pieno
