@@ -57,8 +57,8 @@ async function loadTab() {
   if (S.tab === 'bollo' || cash) S.payments = await loadPayments();
   const taxes = S.tab === 'imposte' || S.tab === 'lm' || cash;
   if (cash) {
-    try { S.cashRows = await rowsAll(() => sb.from('piva_cashflow').select('*').order('year').order('month').order('id')); S.cashMissing = false; }
-    catch { S.cashRows = []; S.cashMissing = true; }   // tabella non ancora creata
+    try { S.withdrawals = await rowsAll(() => sb.from('piva_withdrawals').select('*').order('withdrawal_date').order('id')); S.cashMissing = false; }
+    catch { S.withdrawals = []; S.cashMissing = true; }   // tabella non ancora creata
   }
   if (S.tab === 'cnpadc' || taxes || S.tab === 'formazione') S.params = await loadParams();
   if (S.tab === 'formazione') {
@@ -677,8 +677,8 @@ function drawCashflow() {
   const cnYears = C.cnpadcYears(S.invoices, S.params, S.cnpadcPayments, S.today);
   const taxYears = T.taxYears(S.invoices, S.params, cnYears, S.cnpadcPayments, S.taxPayments, S.today);
   const flows = CF.cashFlows({ invoices: S.invoices, stampPayments: S.payments, taxPayments: S.taxPayments, cnPayments: S.cnpadcPayments,
-    stampYears: M.stampYears(S.invoices, S.payments, S.today), taxYears, cnYears, today: S.today });
-  const cf = CF.cashflowYear(flows, S.cashRows, S.params, year);
+    withdrawals: S.withdrawals, stampYears: M.stampYears(S.invoices, S.payments, S.today), taxYears, cnYears, today: S.today });
+  const cf = CF.cashflowYear(flows, S.params, year);
   const curMonth = year === thisYear ? Number(S.today.slice(5, 7)) - 1 : -1;
 
   const amount = (v) => (v ? fmtAmount(v) : '');
@@ -701,13 +701,6 @@ function drawCashflow() {
     el.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); el.blur(); } });
     return el;
   };
-  const withdrawal = (m) => {
-    const row = S.cashRows.find((r) => Number(r.year) === year && Number(r.month) === m + 1 && r.item === 'withdrawals');
-    return h('td', { class: 'num' }, input(row ? Number(row.amount) : null, ' ', `Prelievi ${MONTHS[m]} ${year}`, async (v) => {
-      if (v === null || v === 0) { if (row) await rows(sb.from('piva_cashflow').delete().eq('id', row.id)); }
-      else await rows(sb.from('piva_cashflow').upsert({ year, month: m + 1, item: 'withdrawals', amount: v }, { onConflict: 'user_id,year,month,item' }).select('id'));
-    }));
-  };
   const sign = (v) => (v < 0 ? ' bad' : '');
   const months = cf.months;
   const carried = year > CF.FIRST_YEAR ? 'riportato dal dicembre prima' : '';
@@ -721,7 +714,7 @@ function drawCashflow() {
     h('tr', null, h('th', { scope: 'row' }, 'Incassi fatture'), ...months.map((c) => flowCell(c, 'in')), h('td', { class: 'num strong' }, amount(cf.totals.in))),
     h('tr', { class: 'cf-section' }, h('th', { scope: 'rowgroup', colspan: 14 }, 'Uscite')),
     ...CF.OUT_ROWS.map((r) => h('tr', null, h('th', { scope: 'row' }, r.label),
-      ...months.map((c, m) => (r.manual ? withdrawal(m) : flowCell(c, r.key))),
+      ...months.map((c) => flowCell(c, r.key)),
       h('td', { class: 'num strong' }, amount(cf.totals[r.key])))),
     h('tr', { class: 'cf-balance' }, h('th', { scope: 'row' }, 'Saldo finale'),
       ...months.map((c) => h('td', { class: 'num' + sign(c.closing) }, fmtAmount(c.closing))),
@@ -733,7 +726,77 @@ function drawCashflow() {
     h('section', { class: 'card' }, h('div', { class: 'table-wrap' }, h('table', { class: 'list piva-list cf-table' },
       h('thead', null, h('tr', null, h('th', null, ''), ...MONTHS.map((_, m) => th(m)), h('th', { class: 'num' }, 'Totale'))),
       tbody))),
-    carried && cf.manualOpening === null ? h('p', { class: 'muted small' }, `Saldo iniziale ${carried}.`) : '');
+    carried && cf.manualOpening === null ? h('p', { class: 'muted small' }, `Saldo iniziale ${carried}.`) : '',
+    withdrawalsCard(year));
+}
+
+// Elenco dei prelievi dell'anno, ciascuno con la sua data (deciso con Mattia): nel CashFlow si sommano nel mese
+function withdrawalsCard(year) {
+  const list = CF.withdrawalsOf(S.withdrawals, year);
+  const total = list.reduce((s, w) => s + Number(w.amount), 0);
+  return h('section', { class: 'card cf-withdrawals' },
+    h('div', { class: 'tcg-head' }, h('h2', null, `Prelievi ${year}`),
+      h('button', { type: 'button', class: 'push', onclick: () => openWithdrawal(null, year) }, 'Aggiungi prelievo')),
+    list.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'list piva-list' },
+      h('thead', null, h('tr', null, h('th', null, 'Data'), h('th', { class: 'num' }, 'Importo'), h('th', null, 'Note'), h('th', null, ''))),
+      h('tbody', null, list.map((w) => h('tr', { class: w.withdrawal_date > S.today ? 'planned' : null },
+        h('td', { class: 'nowrap' }, fmtDate(w.withdrawal_date)),
+        h('td', { class: 'num' }, fmtAmount(Number(w.amount))),
+        h('td', null, w.note ?? ''),
+        h('td', { class: 'act' },
+          h('button', { type: 'button', class: 'icon-btn', title: 'Modifica', 'aria-label': `Modifica il prelievo del ${fmtDate(w.withdrawal_date)}`, onclick: () => openWithdrawal(w, year) }, '✎'),
+          h('button', { type: 'button', class: 'icon-btn', title: 'Elimina', 'aria-label': `Elimina il prelievo del ${fmtDate(w.withdrawal_date)}`, onclick: () => removeWithdrawal(w) }, '✕'))))),
+      h('tfoot', null, h('tr', null, h('td', null, `Totale (${list.length})`), h('td', { class: 'num strong' }, fmtAmount(total)), h('td', { colspan: 2 }, '')))))
+      : h('p', { class: 'muted' }, 'Nessun prelievo nel ' + year + '.'));
+}
+
+function openWithdrawal(w, year) {
+  const editing = Boolean(w?.id);
+  const thisYear = Number(S.today.slice(0, 4));
+  const date = dateField('cw-date', w?.withdrawal_date ?? (year === thisYear ? S.today : `${year}-01-01`));
+  const amount = h('input', { id: 'cw-amount', inputmode: 'decimal', autocomplete: 'off', value: w ? fmtAmount(Number(w.amount)) : '' });
+  const note = h('input', { id: 'cw-note', autocomplete: 'off', maxlength: 300, value: w?.note ?? '' });
+  const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
+  const save = h('button', { type: 'submit' }, editing ? 'Salva' : 'Aggiungi');
+  const dlg = h('dialog', { class: 'sheet' },
+    h('form', { method: 'dialog', novalidate: true },
+      h('h2', null, editing ? 'Modifica prelievo' : 'Nuovo prelievo'),
+      field('Data', date.el, 'cw-date'), field('Importo', amount, 'cw-amount'), field('Note', note, 'cw-note'),
+      error,
+      h('div', { class: 'actions' }, save, h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Annulla'))));
+  dlg.addEventListener('close', () => dlg.remove());
+  dlg.querySelector('form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    clearMsg();
+    const { row, errors } = CF.validateWithdrawal({ date: date.input.value, amount: amount.value, note: note.value }, parseAmount);
+    if (errors.length) { error.textContent = errors.join(' '); error.hidden = false; return; }
+    save.disabled = true;
+    try {
+      if (editing) await rows(sb.from('piva_withdrawals').update(row).eq('id', w.id));
+      else await rows(sb.from('piva_withdrawals').insert(row));
+      dlg.close();
+      say(`Prelievo del ${fmtDate(row.withdrawal_date)} ${editing ? 'modificato' : 'aggiunto'}.`);
+      await reload();
+    } catch (e) {
+      error.textContent = 'Prelievo non salvato: ' + e.message + '.' + SQL_HINT;
+      error.hidden = false;
+      save.disabled = false;
+    }
+  });
+  document.body.append(dlg);
+  dlg.showModal();
+  (editing ? amount : date.input).focus();
+}
+
+async function removeWithdrawal(w) {
+  if (!await confirmBox({ title: 'Eliminare il prelievo?', lines: [`${fmtEuro(Number(w.amount))} del ${fmtDate(w.withdrawal_date)}`], ok: 'Elimina', danger: true })) return;
+  try {
+    await rows(sb.from('piva_withdrawals').delete().eq('id', w.id));
+    say(`Prelievo del ${fmtDate(w.withdrawal_date)} eliminato.`);
+    await reload();
+  } catch (e) {
+    say('Prelievo non eliminato: ' + e.message + '.', true);
+  }
 }
 
 // ── Formazione professionale continua: CNDCEC e MEF per triennio, con l'elenco dei corsi ─

@@ -1581,12 +1581,16 @@ dialog.sheet.piva-ded { width: min(64rem, calc(100vw - 2rem)); }
 .fpc-table button.link { color: var(--accent-text); }
 @media (min-width: 40rem) { .home-form-grid.fpc-subjects { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 /* P.IVA, CashFlow (deciso con Mattia): una colonna per mese */
-.cf-table th[scope="row"] { text-align: left; font-weight: 400; white-space: nowrap; }
-.cf-table td, .cf-table th { white-space: nowrap; }
+/* colonna delle voci stretta, mesi larghi e uguali (deciso con Mattia) */
+.cf-table { table-layout: fixed; width: 100%; min-width: 66rem; }
+.cf-table thead th:first-child { width: 11.5rem; }
+.cf-table th[scope="row"] { text-align: left; font-weight: 400; white-space: normal; line-height: 1.25; }
+.cf-table td { white-space: nowrap; }
 .cf-table tr.cf-balance th, .cf-table tr.cf-balance td { font-weight: 700; }
 .cf-table tr.cf-balance:last-child th, .cf-table tr.cf-balance:last-child td { border-top: 2px solid var(--line); }
 .cf-table tr.cf-section th { text-align: left; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding-top: .9rem; }
 .cf-table th.cf-now { color: var(--accent-text); }
-.cf-table input.cell { width: 4.9rem; }
-.cf-table td, .cf-table thead th { padding-left: .35rem; padding-right: .35rem; }
-.cf-table th[scope="row"] { padding-right: .8rem; }
+.cf-table input.cell { width: 100%; box-sizing: border-box; }
+.cf-table td, .cf-table thead th { padding-left: .4rem; padding-right: .4rem; }
+.cf-table th[scope="row"] { padding-right: .6rem; }
+.cf-withdrawals { max-width: 44rem; }

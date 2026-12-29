@@ -1461,19 +1461,19 @@ create policy "own rows" on public.piva_training_courses for all to authenticate
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 grant select, insert, update, delete on public.piva_training_courses to authenticated;
 
--- P.IVA, CashFlow (deciso con Mattia): saldo iniziale di gennaio scritto a mano e righe scritte a mano per mese
+-- P.IVA, CashFlow (deciso con Mattia): saldo iniziale di gennaio scritto a mano e prelievi, ciascuno con la sua data
 alter table public.piva_years add column if not exists cash_opening numeric(14,2);
-create table if not exists public.piva_cashflow (
+drop table if exists public.piva_cashflow;   -- prima versione, prelievi per mese: sostituita da piva_withdrawals
+create table if not exists public.piva_withdrawals (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
-  year int not null,
-  month int not null check (month between 1 and 12),
-  item text not null,
-  amount numeric(14,2) not null,
-  created_at timestamptz not null default now(),
-  unique (user_id, year, month, item));
-alter table public.piva_cashflow enable row level security;
-drop policy if exists "own rows" on public.piva_cashflow;
-create policy "own rows" on public.piva_cashflow for all to authenticated
+  withdrawal_date date not null,
+  amount numeric(14,2) not null check (amount > 0),
+  note text,
+  created_at timestamptz not null default now());
+create index if not exists idx_piva_withdrawals_user on public.piva_withdrawals (user_id, withdrawal_date);
+alter table public.piva_withdrawals enable row level security;
+drop policy if exists "own rows" on public.piva_withdrawals;
+create policy "own rows" on public.piva_withdrawals for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
-grant select, insert, update, delete on public.piva_cashflow to authenticated;
+grant select, insert, update, delete on public.piva_withdrawals to authenticated;
