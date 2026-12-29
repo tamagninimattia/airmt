@@ -163,21 +163,6 @@ export function cnpadcYears(invoices, params, payments, today) {
   });
 }
 
-// Reddito per anno (scheda Imposte), dal più recente: { year, coefficient, income, reddito } con le sole fatture
-// emesse, dal primo anno con fatture a quello di oggi, più quelli con parametri
-export function incomeYears(invoices, params, today) {
-  const thisYear = Number(today.slice(0, 4));
-  const first = Math.min(...invoices.map(invoiceYear).filter(Boolean), thisYear);
-  const ys = new Set();
-  for (let y = first; y <= thisYear; y++) ys.add(y);
-  for (const r of params) if (Number(r.year) <= thisYear) ys.add(Number(r.year));
-  return [...ys].sort((a, b) => b - a).map((year) => {
-    const coefficient = yearParams(params, year).coefficient;
-    const income = cnpadcBases(invoices, year).income;
-    return { year, coefficient, income, reddito: euro(income * coefficient / 100) };
-  });
-}
-
 // Rate da versare scadute o entro 30 giorni, dalla più vicina
 export function cnpadcAlerts(years) {
   const out = [];
