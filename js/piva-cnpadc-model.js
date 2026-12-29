@@ -7,9 +7,9 @@
 //   fino al massimale se indicato.
 // - Dovuto: il maggiore tra calcolato e minimo, salvo l'esonero dai minimi (primi anni di iscrizione): allora il
 //   calcolato e niente rate dei minimi.
-// - Maternità di N: non si rateizza. Fino al 2022 si versa entro il 31/10/N con la 2ª rata dei minimi (il primo
-//   anno, senza versamenti, al 31/10/N+1 con quella dell'anno dopo); dal 2023 il 20/12/N+1 con le eccedenze
-//   (deciso con Mattia: `MAT_WITH_BALANCE_FROM`).
+// - Maternità di N: non si rateizza. Fino al 2023 si versa entro il 31/10/N con la 2ª rata dei minimi, dal 2024
+//   il 20/12/N con le eccedenze di N−1; il primo anno, senza versamenti, va all'anno dopo con quella dell'anno
+//   dopo (deciso con Mattia: `MAT_WITH_BALANCE_FROM`).
 // - Minimi: due rate uguali il 31/05/N e il 31/10/N. Eccedenze (soggettivo + integrativo − minimi): 20/12/N+1, oppure
 //   in 4 rate (20/12/N+1, 31/3, 30/6, 30/9/N+2) con gli interessi scritti a mano. Una scadenza di sabato, domenica
 //   o festivo slitta al primo giorno lavorativo.
@@ -86,10 +86,10 @@ export function cnpadcDue(income, volume, p) {
 }
 
 // Rate di N: [{ code, label, legal, deadline, amount, interest }]
-// Dal 2023 (competenza) la maternità scade con le eccedenze, il 20/12/N+1 (deciso con Mattia)
-export const MAT_WITH_BALANCE_FROM = 2023;
+// Dal 2024 (competenza) la maternità scade con le eccedenze dell'anno prima, il 20/12/N (deciso con Mattia)
+export const MAT_WITH_BALANCE_FROM = 2024;
 
-// firstYear: il primo anno, la cui maternità (fino al 2022) va al 31/10 dell'anno dopo
+// firstYear: il primo anno, la cui maternità va all'anno dopo
 export function cnpadcSchedule(year, due, p, firstYear = false) {
   const out = [];
   const add = (code, legal, amount, interest = 0) => {
@@ -101,7 +101,8 @@ export function cnpadcSchedule(year, due, p, firstYear = false) {
     add('M1', `${year}-05-31`, first);
     add('M2', `${year}-10-31`, round2(due.minimi - first));
   }
-  add('MAT', year >= MAT_WITH_BALANCE_FROM ? `${year + 1}-12-20` : `${firstYear ? year + 1 : year}-10-31`, due.maternity);
+  const matYear = firstYear ? year + 1 : year;
+  add('MAT', `${matYear}-${year >= MAT_WITH_BALANCE_FROM ? '12-20' : '10-31'}`, due.maternity);
   if (!p.split) add('S', `${year + 1}-12-20`, due.balance);
   else {
     const q = Math.floor(due.balance / 4 * 100) / 100;
