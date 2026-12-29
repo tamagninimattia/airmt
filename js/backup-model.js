@@ -52,7 +52,9 @@ export const BACKUP_TABLES = [
   { name: 'home_readings',       order: ['id'], label: 'letture del riscaldamento di Home' },
   // P.IVA (posizione professionale): id uuid che restano uguali al ripristino
   { name: 'piva_invoices',       order: ['id'], label: 'fatture di P.IVA' },
-  { name: 'piva_stamp_payments', order: ['id'], label: 'versamenti del bollo di P.IVA' }
+  { name: 'piva_stamp_payments', order: ['id'], label: 'versamenti del bollo di P.IVA' },
+  { name: 'piva_years',          order: ['id'], label: 'parametri per anno di P.IVA' },
+  { name: 'piva_cnpadc_payments', order: ['id'], label: 'versamenti CNPADC di P.IVA' }
 ];
 export const isEureka = (name) => Boolean(BACKUP_TABLES.find((t) => t.name === name)?.eureka);
 

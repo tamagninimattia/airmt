@@ -6,20 +6,21 @@ import { sb, rows, rowsAll } from '../db.js';
 import { h, say, clearMsg, confirmBox } from '../ui.js';
 import { fmtEuro, fmtAmount, isoDate, parseAmount } from '../format.js';
 import * as M from '../piva-model.js';
+import * as C from '../piva-cnpadc-model.js';
 import { readFile } from '../import-view.js';
 
 const SQL_HINT = ' Se le tabelle di P.IVA non ci sono ancora, esegui su Supabase l\'SQL più recente di contabilita_schema.sql.';
 const TABS = {
   panoramica: { title: 'Panoramica', draw: drawOverview },
   fatture: { title: 'Fatture', draw: drawInvoices },
-  imposte: { title: 'Imposte', draw: () => drawLater('Imposte') },
-  cnpadc: { title: 'CNPADC', draw: () => drawLater('CNPADC') },
+  imposte: { title: 'Imposte', draw: drawTaxes },
+  cnpadc: { title: 'CNPADC', draw: drawCnpadc },
   bollo: { title: 'Bollo', draw: drawStamp },
   lm: { title: 'Quadro LM', draw: () => drawLater('Quadro LM') },
   formazione: { title: 'Formazione', draw: () => drawLater('Formazione') },
 };
 
-let S = null;   // { root, tab, today, invoices, payments }
+let S = null;   // { root, tab, today, invoices, payments, params, cnpadcPayments }
 
 const recall = (k, d) => { try { return localStorage.getItem('piva.' + k) ?? d; } catch { return d; } };
 const remember = (k, v) => { try { localStorage.setItem('piva.' + k, v); } catch { /* niente */ } };
@@ -27,16 +28,15 @@ const fmtDate = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.sl
 
 export async function render(root, { params }) {
   const tab = TABS[params[0]] ? params[0] : 'panoramica';
-  const needsData = tab === 'panoramica' || tab === 'fatture' || tab === 'bollo';
-  S = { root, tab, today: isoDate(), invoices: [], payments: [] };
+  const needsData = tab !== 'lm' && tab !== 'formazione';
+  S = { root, tab, today: isoDate(), invoices: [], payments: [], params: [], cnpadcPayments: [] };
   if (!needsData) { draw(); return; }
   root.replaceChildren(h('div', { class: 'piva' }, h('h1', null, TABS[tab].title), h('p', { class: 'muted' }, 'Carico…')));
   try {
-    S.invoices = await load();
-    if (tab === 'bollo') S.payments = await loadPayments();
+    await loadTab();
   } catch (e) {
     root.replaceChildren(h('div', { class: 'piva' }, h('h1', null, TABS[tab].title),
-      h('p', { class: 'form-error' }, (tab === 'bollo' ? 'Non riesco a leggere fatture e versamenti: ' : 'Non riesco a leggere le fatture: ') + e.message + '.' + SQL_HINT)));
+      h('p', { class: 'form-error' }, (tab === 'fatture' || tab === 'panoramica' ? 'Non riesco a leggere le fatture: ' : 'Non riesco a leggere i dati: ') + e.message + '.' + SQL_HINT)));
     return;
   }
   draw();
@@ -44,14 +44,22 @@ export async function render(root, { params }) {
 
 const load = () => rowsAll(() => sb.from('piva_invoices').select('*').order('invoice_date').order('id'));
 const loadPayments = () => rowsAll(() => sb.from('piva_stamp_payments').select('*').order('paid_date').order('id'));
+const loadParams = () => rowsAll(() => sb.from('piva_years').select('*').order('year'));
+const loadCnpadcPayments = () => rowsAll(() => sb.from('piva_cnpadc_payments').select('*').order('paid_date').order('id'));
+// Dati della scheda: fatture sempre, poi quello che serve alla scheda
+async function loadTab() {
+  S.invoices = await load();
+  if (S.tab === 'bollo') S.payments = await loadPayments();
+  if (S.tab === 'cnpadc' || S.tab === 'imposte') S.params = await loadParams();
+  if (S.tab === 'cnpadc') S.cnpadcPayments = await loadCnpadcPayments();
+}
 
 function draw() {
   if (!S || !S.root.isConnected) return;
   TABS[S.tab].draw();
 }
 async function reload() {
-  S.invoices = await load();
-  if (S.tab === 'bollo') S.payments = await loadPayments();
+  await loadTab();
   draw();
 }
 function page(...children) {
@@ -303,6 +311,261 @@ async function removePayment(p) {
   if (!ok) return;
   try {
     await rows(sb.from('piva_stamp_payments').delete().eq('id', p.id));
+    say('Versamento eliminato.');
+    await reload();
+  } catch (e) {
+    say('Versamento non eliminato: ' + e.message + '.', true);
+  }
+}
+
+// ── Parametri per anno (tabella piva_years: coefficiente, parametri CNPADC) ──
+
+const pctTxt = (n) => String(n).replace('.', ',') + '%';
+const closedOf = (key) => { try { return JSON.parse(recall(key, '[]')).map(Number); } catch { return []; } };
+
+// Salva alcune colonne della riga dell'anno: la aggiorna se c'è, altrimenti la crea
+async function saveYearRow(year, fields) {
+  const row = S.params.find((r) => Number(r.year) === year);
+  if (row) await rows(sb.from('piva_years').update(fields).eq('id', row.id));
+  else await rows(sb.from('piva_years').insert({ year, ...fields }));
+}
+
+// Intestazione comprimibile di un anno (Bollo e CNPADC): { head, body, card }
+function yearSection(year, key, badges, summary) {
+  const closed = closedOf(key).includes(year);
+  const body = h('div', { class: 'piva-year-body', hidden: closed });
+  const head = h('button', { type: 'button', class: 'piva-year-head', 'aria-expanded': String(!closed),
+    onclick: () => {
+      body.hidden = !body.hidden;
+      head.setAttribute('aria-expanded', String(!body.hidden));
+      const set = new Set(closedOf(key));
+      if (body.hidden) set.add(year); else set.delete(year);
+      remember(key, JSON.stringify([...set]));
+    } },
+    h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'), h('h2', null, String(year)), ...badges, h('span', { class: 'muted' }, summary));
+  return { body, card: h('section', { class: 'card piva-year' }, head, body) };
+}
+
+// ── Imposte: per ora il coefficiente di redditività di ogni anno ─────────────
+
+function drawTaxes() {
+  const years = C.cnpadcYears(S.invoices, S.params, [], S.today);
+  const tbody = h('tbody');
+  for (const y of years) {
+    const input = h('input', { class: 'piva-cell', inputmode: 'decimal', autocomplete: 'off', 'aria-label': `Coefficiente di redditività del ${y.year}`,
+      placeholder: pctTxt(C.DEFAULTS.coefficient), value: S.params.some((r) => Number(r.year) === y.year && r.coefficient != null) ? String(y.params.coefficient).replace('.', ',') : '' });
+    const save = async () => {
+      const v = C.parseCoefficient(input.value, parseAmount);
+      if (Number.isNaN(v)) { say(`Coefficiente del ${y.year}: scrivi una percentuale tra 0 e 100.`, true); input.focus(); return; }
+      if (v === y.params.coefficient && (input.value.trim() !== '') === S.params.some((r) => Number(r.year) === y.year && r.coefficient != null)) return;
+      try {
+        await saveYearRow(y.year, { coefficient: input.value.trim() ? v : null });
+        say(`Coefficiente del ${y.year} salvato: ${pctTxt(v)}.`);
+        await reload();
+      } catch (e) { say('Coefficiente non salvato: ' + e.message + '.' + SQL_HINT, true); }
+    };
+    input.addEventListener('change', save);
+    input.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); input.blur(); } });
+    tbody.append(h('tr', null,
+      h('td', null, h('b', null, String(y.year))),
+      h('td', null, input),
+      h('td', { class: 'num' }, y.bases.income ? fmtAmount(y.bases.income) : ''),
+      h('td', { class: 'num strong' }, y.bases.income ? fmtAmount(y.due.reddito) : '')));
+  }
+  page(h('h1', null, 'Imposte'),
+    h('div', { class: 'table-wrap piva-narrow' }, h('table', { class: 'list piva-list' },
+      h('thead', null, h('tr', null, h('th', null, 'Anno'), h('th', { title: 'Vuoto = 78%' }, 'Coefficiente di redditività'),
+        h('th', { class: 'num', title: 'Imponibile delle fatture incassate nell\'anno' }, 'Compensi incassati'), h('th', { class: 'num' }, 'Reddito'))),
+      tbody)),
+    h('p', { class: 'muted' }, 'Il calcolo delle imposte è in preparazione.'));
+}
+
+// ── CNPADC: contributi alla Cassa dei dottori commercialisti ────────────────
+
+const CNPADC_STATUS = { ...STAMP_STATUS, 'in-corso': { label: 'stimato', cls: 'muted' } };
+
+function drawCnpadc() {
+  const years = C.cnpadcYears(S.invoices, S.params, S.cnpadcPayments, S.today);
+  const alerts = C.cnpadcAlerts(years);
+  page(h('h1', null, 'CNPADC'),
+    alerts.length ? h('div', { class: 'alert-summary', role: 'status' }, alerts.map((a) => h('p', null,
+      a.status === 'scaduto' ? 'Scaduta il ' : 'Da versare entro il ', h('b', null, fmtDate(a.deadline)), ': ', h('b', null, fmtEuro(a.residual)),
+      ` (contributi ${a.year}, ${a.label.toLowerCase()}).`))) : '',
+    ...years.map(cnpadcYearCard));
+}
+
+function cnpadcYearCard(y) {
+  const p = y.params, d = y.due;
+  const badges = [
+    y.regular ? h('span', { class: 'badge ok', title: 'Tutte le rate versate entro la scadenza' }, 'Versamenti regolari') : '',
+    p.exempt ? h('span', { class: 'badge muted' }, 'esonero minimali') : '',
+    p.missing.length ? h('span', { class: 'badge warn', title: 'Mancano ' + p.missing.join(', ') }, 'parametri mancanti') : '',
+  ];
+  const { body, card } = yearSection(y.year, 'cnpadc.chiusi', badges,
+    `Dovuto ${fmtEuro(y.total)} · versato ${fmtEuro(y.paid)}` + (y.residual > 0 ? ` · da versare ${fmtEuro(y.residual)}` : ''));
+  const opt = (v) => (v === null ? '—' : fmtEuro(v));
+  const paramsLine = h('div', { class: 'piva-params' },
+    h('span', null, `Aliquota soggettiva ${pctTxt(p.rate)} · integrativa ${pctTxt(p.intRate)} · coefficiente ${pctTxt(p.coefficient)}`),
+    h('span', null, p.exempt ? 'esonero dai minimi' : `minimi ${opt(p.minSogg)} + ${opt(p.minInt)}`, ` · maternità ${opt(p.maternity)}`,
+      p.cap !== null ? ` · massimale ${fmtEuro(p.cap)}` : '', p.split ? ' · eccedenze in 4 rate' : ''),
+    h('button', { type: 'button', class: 'quiet piva-pay', onclick: () => openCnpadcParams(y) }, 'Parametri'));
+  const row = (label, base, rate, calc, min, due, cls) => h('tr', { class: cls ?? null },
+    h('td', null, label), h('td', { class: 'num' }, base), h('td', { class: 'num' }, rate), h('td', { class: 'num' }, calc),
+    h('td', { class: 'num' }, min), h('td', { class: 'num strong' }, due));
+  const calc = h('div', { class: 'table-wrap' }, h('table', { class: 'list piva-list piva-calc' },
+    h('thead', null, h('tr', null, h('th', null, 'Contributo'), h('th', { class: 'num' }, 'Base'), h('th', { class: 'num' }, 'Aliquota'),
+      h('th', { class: 'num' }, 'Calcolato'), h('th', { class: 'num' }, 'Minimo'), h('th', { class: 'num' }, 'Dovuto'))),
+    h('tbody', null,
+      row(h('span', { title: `Compensi incassati nel ${y.year} ${fmtEuro(y.bases.income)} × coefficiente ${pctTxt(p.coefficient)}` }, 'Soggettivo (sul reddito)'),
+        fmtAmount(d.capped ? d.soggBase : d.reddito) + (d.capped ? ' (massimale)' : ''), pctTxt(p.rate), fmtAmount(d.soggCalc), p.exempt ? 'esonero' : fmtAmount(d.minSogg), fmtAmount(d.sogg)),
+      row(h('span', { title: `Imponibile delle fatture emesse nel ${y.year}` }, 'Integrativo (sul volume d\'affari)'),
+        fmtAmount(y.bases.volume), pctTxt(p.intRate), fmtAmount(d.intCalc), p.exempt ? 'esonero' : fmtAmount(d.minInt), fmtAmount(d.integ)),
+      row('Maternità', '', '', '', '', fmtAmount(d.maternity)),
+      row('Totale', '', '', '', '', fmtAmount(d.total), 'total'),
+      d.minimi ? row(`Minimi versati nel ${y.year}`, '', '', '', '', '− ' + fmtAmount(d.minimi)) : '',
+      row(`Eccedenze e maternità (${y.year + 1})`, '', '', '', '', fmtAmount(d.balance), 'total'))));
+  const basis = h('p', { class: 'hint' }, `Reddito ${y.year}: compensi incassati ${fmtEuro(y.bases.income)} × ${pctTxt(p.coefficient)} = ${fmtEuro(d.reddito)}. `,
+    `Volume d'affari ${y.year}: ${fmtEuro(y.bases.volume)}.`);
+  const planned = y.planned ? h('p', { class: 'piva-planned' }, `Con ${y.bases.planned === 1 ? 'la fattura prevista' : `le ${y.bases.planned} fatture previste`}: `,
+    `reddito ${fmtEuro(y.planned.reddito)}, volume d'affari ${fmtEuro(y.bases.plannedVolume)}, dovuto ${fmtEuro(y.planned.total)}, eccedenze e maternità ${fmtEuro(y.planned.balance)}.`) : '';
+  const warn = p.missing.length ? h('p', { class: 'hint warn' }, `Mancano ${p.missing.join(', ')} del ${y.year}: scrivili nei parametri.`) : '';
+  const tbody = h('tbody');
+  for (const r of y.installments) {
+    const st = CNPADC_STATUS[r.status];
+    const moved = r.deadline !== r.legal;
+    tbody.append(h('tr', null,
+      h('td', null, r.label),
+      h('td', { title: moved ? `Scadenza: ${fmtDate(r.legal)}; slitta al primo giorno lavorativo` : null }, fmtDate(r.deadline) + (moved ? ' *' : '')),
+      h('td', { class: 'num', title: r.interest ? `di cui interessi ${fmtEuro(r.interest)}` : null }, fmtAmount(r.amount) + (r.interest ? ' *' : '')),
+      h('td', { class: 'num' }, h('span', { class: 'piva-paid' }, r.paid ? fmtAmount(r.paid) : '',
+        r.residual > 0 ? h('button', { type: 'button', class: 'quiet piva-pay', 'aria-label': `Registra il versamento: ${r.label}, ${y.year}`,
+          title: `Registra il versamento di ${fmtEuro(r.residual)}`, onclick: () => openCnpadcPayment(y, r) }, 'Versa') : '')),
+      h('td', { class: 'num' + (r.status === 'scaduto' ? ' bad' : '') }, r.residual > 0 ? fmtAmount(r.residual) : ''),
+      h('td', null, h('span', { class: 'badge ' + st.cls, title: r.status === 'in-corso' ? `Stima: il ${y.year} non è ancora finito` : r.paidOn ? `Versato il ${fmtDate(r.paidOn)}; scadenza ${fmtDate(r.deadline)}` : null }, st.label))));
+  }
+  const schedule = y.installments.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'list piva-list piva-sched' },
+    h('thead', null, h('tr', null, h('th', null, 'Rata'), h('th', null, 'Scadenza'), h('th', { class: 'num' }, 'Importo'),
+      h('th', { class: 'num' }, 'Versato'), h('th', { class: 'num' }, 'Da versare'), h('th', null, 'Stato'))), tbody))
+    : h('p', { class: 'muted' }, 'Nessuna rata.');
+  const pays = y.payments.length ? h('div', { class: 'piva-pays' }, h('h3', null, 'Versamenti'),
+    h('ul', null, y.payments.map((x) => h('li', null,
+      h('span', { class: 'nowrap' }, fmtDate(x.paid_date)), h('b', { class: 'num' }, fmtEuro(x.amount)),
+      h('span', { class: 'muted' }, C.INSTALLMENTS[x.installment] ?? '', x.note ? ' · ' + x.note : ''),
+      h('span', { class: 'act' },
+        h('button', { type: 'button', class: 'icon-btn', title: 'Modifica', 'aria-label': `Modifica il versamento del ${fmtDate(x.paid_date)}`, onclick: () => openCnpadcPayment(y, null, x) }, '✎'),
+        h('button', { type: 'button', class: 'icon-btn', title: 'Elimina', 'aria-label': `Elimina il versamento del ${fmtDate(x.paid_date)}`, onclick: () => removeCnpadcPayment(x) }, '✕')))))) : '';
+  body.append(paramsLine, warn, calc, basis, planned, h('h3', { class: 'piva-sub' }, 'Rate'), schedule, pays);
+  return card;
+}
+
+// Parametri CNPADC dell'anno; se l'anno non li ha ancora si propongono quelli dell'anno prima
+function openCnpadcParams(y) {
+  const own = S.params.find((r) => Number(r.year) === y.year);
+  const prev = own ? null : [...S.params].filter((r) => Number(r.year) < y.year).sort((a, b) => b.year - a.year)[0];
+  const src = own ?? prev ?? {};
+  const val = (v, pctField) => (v === null || v === undefined ? '' : pctField ? String(Number(v)).replace('.', ',') : fmtAmount(v));
+  const inp = (id, v, ph) => h('input', { id, inputmode: 'decimal', autocomplete: 'off', placeholder: ph ?? '', value: v });
+  const rate = inp('pc-rate', val(src.cnpadc_rate, true), '12');
+  const intRate = inp('pc-int', val(src.cnpadc_int_rate, true), '4');
+  const minSogg = inp('pc-minsogg', val(src.cnpadc_min_sogg), '0,00');
+  const minInt = inp('pc-minint', val(src.cnpadc_min_int), '0,00');
+  const maternity = inp('pc-mat', val(src.cnpadc_maternity), '0,00');
+  const cap = inp('pc-cap', val(src.cnpadc_cap), 'nessuno');
+  const exempt = h('input', { type: 'checkbox', class: 'switch', id: 'pc-exempt', checked: Boolean(own?.cnpadc_exempt) });
+  const split = h('input', { type: 'checkbox', class: 'switch', id: 'pc-split', checked: Boolean(own?.cnpadc_split) });
+  const ints = [0, 1, 2, 3].map((i) => inp('pc-i' + i, val((own?.cnpadc_interest ?? [])[i] || null), '0,00'));
+  const intBox = h('div', { class: 'home-form-grid', hidden: !split.checked }, ints.map((el, i) => field(`Interessi ${i + 1}ª rata`, el, el.id)));
+  split.addEventListener('change', () => { intBox.hidden = !split.checked; });
+  const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
+  const save = h('button', { type: 'submit' }, 'Salva');
+  const dlg = h('dialog', { class: 'sheet wide' },
+    h('form', { method: 'dialog', novalidate: true },
+      h('h2', null, `Parametri CNPADC ${y.year}`),
+      prev ? h('p', { class: 'hint' }, `Proposti quelli del ${prev.year}: controllali prima di salvare.`) : '',
+      h('div', { class: 'home-form-grid' },
+        field('Aliquota soggettiva %', rate, 'pc-rate', h('p', { class: 'hint' }, 'Vuota = 12%.')),
+        field('Aliquota integrativa %', intRate, 'pc-int', h('p', { class: 'hint' }, 'Vuota = 4%.')),
+        field('Massimale del reddito', cap, 'pc-cap', h('p', { class: 'hint' }, 'Facoltativo.')),
+        field('Minimo soggettivo', minSogg, 'pc-minsogg'),
+        field('Minimo integrativo', minInt, 'pc-minint'),
+        field('Contributo di maternità', maternity, 'pc-mat')),
+      h('label', { class: 'piva-issued' }, exempt, h('span', null, 'Esonero minimali')),
+      h('label', { class: 'piva-issued' }, split, h('span', null, 'Eccedenze e maternità in 4 rate'),
+        h('span', { class: 'hint' }, ` 20/12/${y.year + 1}, 1/4, 1/7 e 30/9/${y.year + 2}`)),
+      intBox, error,
+      h('div', { class: 'actions' }, save, h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Annulla'))));
+  dlg.addEventListener('close', () => dlg.remove());
+  dlg.querySelector('form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    clearMsg();
+    const { row, errors } = C.validateCnpadcParams({ rate: rate.value, intRate: intRate.value, minSogg: minSogg.value, minInt: minInt.value,
+      maternity: maternity.value, cap: cap.value, exempt: exempt.checked, split: split.checked, interest: ints.map((el) => el.value) }, parseAmount);
+    if (errors.length) { error.textContent = errors.join(' '); error.hidden = false; return; }
+    save.disabled = true;
+    try {
+      await saveYearRow(y.year, row);
+      dlg.close();
+      say(`Parametri CNPADC del ${y.year} salvati.`);
+      await reload();
+    } catch (e) {
+      error.textContent = 'Parametri non salvati: ' + e.message + '.' + SQL_HINT;
+      error.hidden = false;
+      save.disabled = false;
+    }
+  });
+  document.body.append(dlg);
+  dlg.showModal();
+  rate.focus();
+}
+
+// Versamento di una rata (r) o modifica di un versamento (pay): data, importo (proposto il da versare) e note
+function openCnpadcPayment(y, r, pay = null) {
+  const code = pay?.installment ?? r.code;
+  const inst = y.installments.find((x) => x.code === code);
+  const date = dateField('cp-date', pay?.paid_date ?? S.today);
+  const amount = h('input', { id: 'cp-amount', inputmode: 'decimal', autocomplete: 'off', value: fmtAmount(pay ? pay.amount : r.residual) });
+  const note = h('input', { id: 'cp-note', maxlength: 200, autocomplete: 'off', value: pay?.note ?? '' });
+  const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
+  const save = h('button', { type: 'submit' }, pay ? 'Salva' : 'Registra');
+  const dlg = h('dialog', { class: 'sheet' },
+    h('form', { method: 'dialog', novalidate: true },
+      h('h2', null, `CNPADC ${y.year}: ${(C.INSTALLMENTS[code] ?? '').toLowerCase()}`),
+      inst ? h('p', null, 'Importo della rata: ', h('b', null, fmtEuro(inst.amount)), ` · scadenza ${fmtDate(inst.deadline)}`) : '',
+      field('Data del versamento', date.el, 'cp-date'),
+      field('Importo versato', amount, 'cp-amount'),
+      field('Note (facoltative)', note, 'cp-note'),
+      error,
+      h('div', { class: 'actions' }, save, h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Annulla'))));
+  dlg.addEventListener('close', () => dlg.remove());
+  dlg.querySelector('form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    clearMsg();
+    const { row, errors } = M.validateStampPayment({ year: y.year, paid_date: date.input.value, amount: amount.value, note: note.value });
+    if (errors.length) { error.textContent = errors.join(' '); error.hidden = false; return; }
+    save.disabled = true;
+    try {
+      if (pay) await rows(sb.from('piva_cnpadc_payments').update(row).eq('id', pay.id));
+      else await rows(sb.from('piva_cnpadc_payments').insert({ ...row, installment: code }));
+      dlg.close();
+      say(`Versamento CNPADC di ${fmtEuro(row.amount)} del ${fmtDate(row.paid_date)} ${pay ? 'modificato' : 'registrato'}.`);
+      await reload();
+    } catch (e) {
+      error.textContent = 'Versamento non salvato: ' + e.message + '.' + SQL_HINT;
+      error.hidden = false;
+      save.disabled = false;
+    }
+  });
+  document.body.append(dlg);
+  dlg.showModal();
+  date.input.focus();
+}
+
+async function removeCnpadcPayment(x) {
+  const ok = await confirmBox({ title: 'Eliminare il versamento?', ok: 'Elimina', danger: true,
+    lines: [`${fmtDate(x.paid_date)} · ${fmtEuro(x.amount)} · CNPADC ${x.year}, ${(C.INSTALLMENTS[x.installment] ?? '').toLowerCase()}`] });
+  if (!ok) return;
+  try {
+    await rows(sb.from('piva_cnpadc_payments').delete().eq('id', x.id));
     say('Versamento eliminato.');
     await reload();
   } catch (e) {

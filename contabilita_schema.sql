@@ -1353,3 +1353,45 @@ drop policy if exists "own rows" on public.piva_stamp_payments;
 create policy "own rows" on public.piva_stamp_payments for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 grant select, insert, update, delete on public.piva_stamp_payments to authenticated;
+
+-- P.IVA: parametri per anno (coefficiente di redditività delle Imposte e parametri CNPADC scritti da Mattia)
+create table if not exists public.piva_years (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  year int not null check (year between 2000 and 2100),
+  coefficient numeric(5,2) check (coefficient > 0 and coefficient <= 100),        -- vuoto = 78
+  cnpadc_rate numeric(5,2) check (cnpadc_rate between 0 and 100),                -- aliquota soggettiva, vuota = 12
+  cnpadc_int_rate numeric(5,2) check (cnpadc_int_rate between 0 and 100),        -- aliquota integrativa, vuota = 4
+  cnpadc_min_sogg numeric(14,2) check (cnpadc_min_sogg >= 0),
+  cnpadc_min_int numeric(14,2) check (cnpadc_min_int >= 0),
+  cnpadc_maternity numeric(14,2) check (cnpadc_maternity >= 0),
+  cnpadc_cap numeric(14,2) check (cnpadc_cap >= 0),                              -- massimale del reddito, facoltativo
+  cnpadc_exempt boolean not null default false,                                  -- esonero dai minimi
+  cnpadc_split boolean not null default false,                                   -- eccedenze in 4 rate
+  cnpadc_interest jsonb,                                                         -- interessi delle 4 rate
+  created_at timestamptz not null default now(),
+  unique (user_id, year)
+);
+alter table public.piva_years enable row level security;
+drop policy if exists "own rows" on public.piva_years;
+create policy "own rows" on public.piva_years for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+grant select, insert, update, delete on public.piva_years to authenticated;
+
+-- P.IVA: versamenti CNPADC, ognuno per una rata dell'anno di competenza
+create table if not exists public.piva_cnpadc_payments (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  year int not null check (year between 2000 and 2100),
+  installment text not null check (installment in ('M1', 'M2', 'S', 'R1', 'R2', 'R3', 'R4')),
+  paid_date date not null,
+  amount numeric(14,2) not null check (amount > 0),
+  note text,
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_piva_cnpadc_payments_user on public.piva_cnpadc_payments (user_id, year);
+alter table public.piva_cnpadc_payments enable row level security;
+drop policy if exists "own rows" on public.piva_cnpadc_payments;
+create policy "own rows" on public.piva_cnpadc_payments for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+grant select, insert, update, delete on public.piva_cnpadc_payments to authenticated;
