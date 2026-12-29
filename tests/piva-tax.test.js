@@ -27,8 +27,8 @@ test('Imposte: anni, acconti dal 50% dell\'anno prima, saldo e credito', () => {
   // 2025: acconti 1.170 + 1.170 (30/11 domenica -> 1/12), saldo 3.510 − 2.340
   eq(ys[1].installments.map((r) => [r.code, r.deadline, r.amount, r.status]),
     [['A1', '2025-06-30', 1170, 'versato'], ['A2', '2025-12-01', 1170, 'versato'], ['S', '2026-06-30', 1170, 'da-versare']]);
-  // 2026: acconti sull'imposta 2025, ancora da scadere: contano per intero; saldo negativo = credito, senza rata
-  eq([ys[0].installments.map((r) => [r.code, r.amount]), ys[0].credit, ys[0].saldo], [[['A1', 1755], ['A2', 1755]], 3510, -3510]);
+  // 2026: acconti sull'imposta 2025; ancora senza fatture: niente saldo né credito
+  eq([ys[0].installments.map((r) => [r.code, r.amount]), ys[0].pending, ys[0].credit, ys[0].saldo], [[['A1', 1755], ['A2', 1755]], true, 0, 0]);
   eq(T.taxAlerts(ys).map((a) => [a.year, a.code]), [[2024, 'S']]);
   // 2019: 1° acconto al 40%, 2° al 50% dell'imposta 2018
   const y19 = T.taxYears([inv('1', '2018-03-01', 10000, { paid_date: '2018-04-01' })], [{ year: 2018, tax_rate: 5 }], [], [], [], '2019-01-10')
@@ -52,6 +52,15 @@ test('Imposte: concordato, contributi a mano e scadenze prorogate', () => {
   // acconti 2025 sull'imposta concordata del 2024; nessun versamento: contano zero, saldo pieno
   const s = y25.installments.find((r) => r.code === 'S');
   eq([y25.installments.map((r) => r.amount), s.deadline, s.extended, y25.saldo], [[585, 585, 3450], '2026-07-21', true, 3450]);
+});
+
+test('Imposte: anche l\'anno dopo l\'ultimo con fatture, con i soli acconti', () => {
+  const ys = T.taxYears(list, [], [], [], [], '2025-12-01');
+  eq(ys.map((y) => y.year), [2026, 2025, 2024]);
+  const y26 = ys[0];
+  // imposta 2025 (stimata): 23.400 × 15% = 3.510 -> acconti 1.755 + 1.755; niente saldo finché non ci sono fatture
+  eq([y26.pending, y26.saldo, y26.credit, y26.installments.map((r) => [r.code, r.amount])], [true, 0, 0, [['A1', 1755], ['A2', 1755]]]);
+  eq(ys[1].pending, false);
 });
 
 test('Imposte: credito compensato alla scadenza del suo saldo', () => {

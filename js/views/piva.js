@@ -373,7 +373,7 @@ function taxYearCard(y) {
     p.cpbIncome !== null ? h('span', { class: 'badge muted', title: 'Concordato Preventivo Biennale: reddito concordato scritto a mano' }, 'concordato') : '',
   ];
   const { body, card } = yearSection(y.year, 'imposte.chiusi', badges,
-    `Imposta ${fmtEuro(y.tax)} · versato ${fmtEuro(y.paid)}` + (y.residual > 0 ? ` · da versare ${fmtEuro(y.residual)}` : '') + (y.credit ? ` · credito ${fmtEuro(y.credit)}` : ''));
+    (y.pending ? `Acconti ${fmtEuro(y.total)}` : `Imposta ${fmtEuro(y.tax)}`) + ` · versato ${fmtEuro(y.paid)}` + (y.residual > 0 ? ` · da versare ${fmtEuro(y.residual)}` : '') + (y.credit ? ` · credito ${fmtEuro(y.credit)}` : ''));
   const paramsLine = h('div', { class: 'piva-params' },
     h('span', null, `Coefficiente ${pctTxt(p.coefficient)} · aliquota ${pctTxt(p.rate)}`),
     h('span', null, p.cpbIncome !== null ? `reddito concordato ${fmtEuro(p.cpbIncome)}` : '',
@@ -417,7 +417,9 @@ function taxYearCard(y) {
       h('th', { class: 'num' }, 'Versato'), h('th', { class: 'num' }, 'Da versare'), h('th', null, 'Stato'))), tbody))
     : h('p', { class: 'muted' }, 'Nessuna rata.');
   const hint = y.withPlanned ? h('p', { class: 'hint' }, `Stima con ${y.withPlanned === 1 ? 'la fattura prevista' : `le ${y.withPlanned} fatture previste`}.`) : '';
-  body.append(paramsLine, calc, hint, h('h3', { class: 'piva-sub' }, 'Rate'), schedule, paymentList('tax', y));
+  const pendingHint = h('p', { class: 'hint' }, `Nessuna fattura del ${y.year}: per ora solo gli acconti, sull'imposta ${y.year - 1}`
+    + (y.prevTax ? ` (${fmtEuro(y.prevTax)})` : '') + '. Il saldo si calcola con le fatture.');
+  body.append(paramsLine, y.pending ? pendingHint : calc, hint, h('h3', { class: 'piva-sub' }, 'Rate'), schedule, paymentList('tax', y));
   return card;
 }
 

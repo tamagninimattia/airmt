@@ -137,9 +137,12 @@ function settle(r, pays, today, open) {
  */
 export function taxYears(invoices, params, cnYears, cnPayments, payments, today) {
   const thisYear = Number(today.slice(0, 4));
-  const first = Math.min(...invoices.map(invoiceYear).filter(Boolean), thisYear);
+  const invYears = invoices.map(invoiceYear).filter(Boolean);
+  const first = Math.min(...invYears, thisYear);
+  // fino all'anno dopo l'ultimo con fatture: è quello dei versamenti delle sue imposte (deciso con Mattia)
+  const last = Math.max(Math.max(...invYears, first) + 1, thisYear);
   const ys = new Set();
-  for (let y = first; y <= thisYear; y++) ys.add(y);
+  for (let y = first; y <= last; y++) ys.add(y);
   for (const x of payments) ys.add(Number(x.year));
   const out = [];
   const taxOf = {};
@@ -197,14 +200,16 @@ export function taxYears(invoices, params, cnYears, cnPayments, payments, today)
     // concordato: l'imposta sul reddito incrementale, nota in anticipo, si versa a sé entro il 2° acconto dello
     // stesso anno (codice 4072) e il saldo resta sulla sola imposta ordinaria
     const incremental = cpb ? cpb.incrementalTax : 0;
-    const saldo = round2(tax - incremental - accontiCounted);
+    // anno non ancora finito e ancora senza fatture né compensi: solo gli acconti, il saldo si vedrà con le fatture
+    const pending = open && income === 0 && b.planned === 0 && !invYears.includes(year);
+    const saldo = pending ? 0 : round2(tax - incremental - accontiCounted);
     const installments = [...acconti];
     if (incremental > 0 || pays.some((x) => x.installment === 'I')) installments.push(settle(make('I', `${year}-11-30`, incremental), pays, today, false));
     const saldoRow = make('S', `${year + 1}-06-30`, Math.max(0, saldo));
     if (saldo < 0 && !open) creditOf[year] = { amount: -saldo, date: saldoRow.deadline };
     if (saldoRow.amount > 0 || pays.some((x) => x.installment === 'S')) installments.push(settle(saldoRow, pays, today, open));
     out.push({ year, params: p, open, income, withPlanned: open ? b.planned : 0, effective, deducted, deductible, gross, reddito, cpb, tax,
-      prevTax, accontiCounted, saldo, credit: saldo < 0 ? -saldo : 0, creditDate: saldo < 0 ? saldoRow.deadline : null, installments,
+      prevTax, accontiCounted, pending, saldo, credit: saldo < 0 ? -saldo : 0, creditDate: saldo < 0 ? saldoRow.deadline : null, installments,
       total: round2(installments.reduce((s, r) => s + r.amount, 0)),
       paid: round2(pays.reduce((s, x) => s + Number(x.amount), 0)),
       residual: round2(installments.reduce((s, r) => s + r.residual, 0)),
