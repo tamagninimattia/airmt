@@ -7,8 +7,8 @@
 //   fino al massimale se indicato.
 // - Dovuto: il maggiore tra calcolato e minimo, salvo l'esonero dai minimi (primi anni di iscrizione): allora il
 //   calcolato e niente rate dei minimi.
-// - Maternità di N: non si rateizza e si versa il 20/12/N (con le eccedenze di N−1); il primo anno, senza
-//   versamenti, va al 20/12/N+1 con quella dell'anno dopo (deciso con Mattia).
+// - Maternità di N: non si rateizza e si versa entro il 31/10/N con la 2ª rata dei minimi; il primo anno, senza
+//   versamenti, va al 31/10/N+1 con quella dell'anno dopo (deciso con Mattia).
 // - Minimi: due rate uguali il 31/05/N e il 31/10/N. Eccedenze (soggettivo + integrativo − minimi): 20/12/N+1, oppure
 //   in 4 rate (20/12/N+1, 1/4, 1/7, 30/9/N+2) con gli interessi scritti a mano. Una scadenza di sabato, domenica
 //   o festivo slitta al primo giorno lavorativo.
@@ -85,7 +85,7 @@ export function cnpadcDue(income, volume, p) {
 }
 
 // Rate di N: [{ code, label, legal, deadline, amount, interest }]
-// firstYear: il primo anno, la cui maternità va al 20/12 dell'anno dopo
+// firstYear: il primo anno, la cui maternità va al 31/10 dell'anno dopo
 export function cnpadcSchedule(year, due, p, firstYear = false) {
   const out = [];
   const add = (code, legal, amount, interest = 0) => {
@@ -97,7 +97,7 @@ export function cnpadcSchedule(year, due, p, firstYear = false) {
     add('M1', `${year}-05-31`, first);
     add('M2', `${year}-10-31`, round2(due.minimi - first));
   }
-  add('MAT', `${firstYear ? year + 1 : year}-12-20`, due.maternity);
+  add('MAT', `${firstYear ? year + 1 : year}-10-31`, due.maternity);
   if (!p.split) add('S', `${year + 1}-12-20`, due.balance);
   else {
     const q = Math.floor(due.balance / 4 * 100) / 100;
