@@ -1432,7 +1432,10 @@ grant select, insert, update, delete on public.piva_tax_payments to authenticate
 
 -- P.IVA, Formazione professionale continua (CNDCEC e MEF): esonero per anno e target per triennio in piva_years
 alter table public.piva_years add column if not exists fpc_cndcec_exempt text check (fpc_cndcec_exempt in ('Non iscritto', 'Esonero completo'));
-alter table public.piva_years add column if not exists fpc_mef_exempt text check (fpc_mef_exempt in ('Non iscritto', 'Esonero completo'));
+alter table public.piva_years add column if not exists fpc_mef_exempt text;
+-- «Esonero ESG» solo per il MEF (deciso con Mattia)
+alter table public.piva_years drop constraint if exists piva_years_fpc_mef_exempt_check;
+alter table public.piva_years add constraint piva_years_fpc_mef_exempt_check check (fpc_mef_exempt in ('Non iscritto', 'Esonero completo', 'Esonero ESG'));
 alter table public.piva_years add column if not exists fpc_targets jsonb;   -- sulla riga del primo anno del triennio: { cndcec: {…}, mef: {…} }
 
 -- P.IVA: corsi di formazione con i crediti CNDCEC (di cui obbligatori) e MEF per materia (A, B, C, D)

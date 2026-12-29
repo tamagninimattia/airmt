@@ -701,13 +701,13 @@ function fpcTable(reg, trienni) {
       tbody.append(h('tr', { class: 'fpc-last fpc-closed' },
         h('th', { class: 'fpc-tri', scope: 'row' }, toggle, h('div', { class: 'muted' }, 'Totale ', h('b', null, totTxt))),
         h('td', { colspan: cols.length + 3, class: 'muted' },
-          r.years.map((y) => `${y.year} ${y.exempt ? y.exempt.toLowerCase() : FPC_STATUS[y.status].label}`).join(' · ')),
+          r.years.map((y) => `${y.year} ${y.fullExempt ? y.exempt.toLowerCase() : (y.esgExempt ? 'esonero ESG, ' : '') + FPC_STATUS[y.status].label}`).join(' · ')),
         statusCell(1)));
       continue;
     }
     r.years.forEach((y, i) => {
       const sel = h('select', { 'aria-label': `Esonero ${reg.toUpperCase()} ${y.year}`, class: 'fpc-exempt' },
-        h('option', { value: '' }, '—'), ...F.EXEMPTIONS.map((e) => h('option', { value: e }, e)));
+        h('option', { value: '' }, '—'), ...F.exemptionsFor(reg).map((e) => h('option', { value: e }, e)));
       sel.value = y.exempt;
       sel.addEventListener('change', () => saveExempt(reg, y.year, sel.value));
       tbody.append(h('tr', { class: i === 2 ? 'fpc-last' : null },
@@ -719,7 +719,7 @@ function fpcTable(reg, trienni) {
           h('button', { type: 'button', class: 'quiet piva-pay', onclick: () => openTargets(t) }, 'Target')) : '',
         h('td', null, h('button', { type: 'button', class: 'link', title: `Corsi del ${y.year}`, onclick: () => { FPC.year = y.year; draw(); document.querySelector('.fpc-courses')?.scrollIntoView({ behavior: 'smooth' }); } }, String(y.year))),
         h('td', null, sel),
-        ...cols.map(([k]) => h('td', { class: 'num' + (k === 'mef' || k === 'cndcec' ? ' strong' : '') }, y.exempt && !y[k] ? '' : fmtCred(y[k]))),
+        ...cols.map(([k]) => h('td', { class: 'num' + (k === 'mef' || k === 'cndcec' ? ' strong' : '') }, (y.fullExempt || (y.esgExempt && k === 'esg')) && !y[k] ? '' : fmtCred(y[k]))),
         h('td', null, fpcBadge(y.status)),
         i === 0 ? statusCell(3) : ''));
     });

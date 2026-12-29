@@ -51,3 +51,14 @@ test('Formazione: corsi, filtri e controlli', () => {
   eq(F.validateCourse({ date: '2025-04-01', title: 'X' }, parseAmount).errors, ['Scrivi almeno un credito, CNDCEC o MEF.']);
   eq(F.validateTargets({ cndcec: { year: '20', yearMand: '0', tri: '90', triMand: '9' }, mef: { year: '', yearRev: '10', yearEsg: '10', tri: '75', triRev: '30', triEsg: '30' } }, parseAmount).errors.length, 1);
 });
+
+test('Formazione: esonero ESG (solo MEF)', () => {
+  // 2026 esonero ESG: 25 crediti con 10 di revisione e 0 ESG bastano; nel triennio non conta il minimo ESG
+  const params = [{ year: 2026, fpc_mef_exempt: 'Esonero ESG' }];
+  const courses = [course('2026-03-01', 0, 0, 10, 0, 15, 0), course('2027-03-01', 0, 0, 10, 0, 5, 10), course('2028-03-01', 0, 0, 10, 0, 5, 10)];
+  const t = F.trainingTrienni(courses, params, '2029-01-10').find((x) => x.start === 2026).mef;
+  eq([t.years.map((y) => y.status), t.anyExempt, t.esgExempt, t.totals.esg, t.status], [['ok', 'ok', 'ok'], false, true, 20, 'ok']);
+  // senza esonero lo stesso 2026 è incompleto (ESG 0 < 10)
+  eq(F.trainingTrienni(courses, [], '2029-01-10').find((x) => x.start === 2026).mef.years[0].status, 'incompleto');
+  eq([F.exemptionsFor('mef').includes('Esonero ESG'), F.exemptionsFor('cndcec').includes('Esonero ESG')], [true, false]);
+});
