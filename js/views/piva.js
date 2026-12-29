@@ -393,6 +393,7 @@ function taxYearCard(y) {
         row('Contributi dedotti' + (p.deductible !== null ? ' (a mano)' : ''), '− ' + fmtAmount(y.deductible), null, dedTitle),
         row('Reddito imponibile', fmtAmount(y.reddito), 'total'),
         row(`Imposta (${pctTxt(p.rate)})`, fmtAmount(y.tax), 'total')]),
+      y.cpb?.incrementalTax ? row('Imposta incrementale (versata a parte)', '− ' + fmtAmount(y.cpb.incrementalTax), null, 'Entro il 2° acconto dello stesso anno, codice F24 4072') : '',
       y.accontiCounted ? row('Acconti', '− ' + fmtAmount(y.accontiCounted), null, `1° e 2° acconto: ${T.accontoPct(y.year).map(pctTxt).join(' e ')} dell'imposta ${y.year - 1} (${fmtEuro(y.prevTax)})`) : '',
       row(y.saldo < 0 ? 'Credito' : `Saldo (${fmtDate(`${y.year + 1}-06-30`)})`, fmtAmount(Math.abs(y.saldo)), 'total'))));
   const tbody = h('tbody');
@@ -448,7 +449,8 @@ function openTaxParams(y) {
   const cpbBase = inp('tx-cpbb', val(own.tax_cpb_base), y.cpb && !y.cpb.manualBase ? fmtAmount(y.cpb.base) : 'calcolato');
   const ded = inp('tx-ded', val(own.tax_deductible), fmtAmount(y.deducted.total));
   const dl = {};
-  for (const r of ['A1', 'A2', 'S']) {
+  const dlCodes = ['A1', 'A2', ...(y.cpb || p.deadlines.I ? ['I'] : []), 'S'];
+  for (const r of dlCodes) {
     const inst = y.installments.find((x) => x.code === r);
     const legal = r === 'S' ? `${y.year + 1}-06-30` : `${y.year}-${r === 'A1' ? '06-30' : '11-30'}`;
     dl[r] = { input: h('input', { id: 'tx-dl-' + r, type: 'date', value: p.deadlines[r] ?? '' }), proposed: inst && !inst.extended ? inst.deadline : M.nextWorkingDay(legal) };
@@ -467,7 +469,7 @@ function openTaxParams(y) {
         field('Contributi dedotti', h('div', { class: 'date-row' }, ded,
           h('button', { type: 'button', class: 'quiet', title: 'Dettaglio del calcolo proposto', onclick: () => openDeductibleDetail(y) }, 'Dettaglio')), 'tx-ded', h('p', { class: 'hint' }, `Vuoto = calcolati dai versamenti CNPADC: ${fmtEuro(y.deducted.total)}.`))),
       h('h3', { class: 'piva-sub' }, 'Scadenze prorogate'),
-      h('div', { class: 'home-form-grid' }, ['A1', 'A2', 'S'].map((r) => field(T.INSTALLMENTS[r], dl[r].input, 'tx-dl-' + r,
+      h('div', { class: 'home-form-grid' }, dlCodes.map((r) => field(T.INSTALLMENTS[r], dl[r].input, 'tx-dl-' + r,
         h('p', { class: 'hint' }, `Vuota = ${fmtDate(dl[r].proposed)}.`)))),
       error,
       h('div', { class: 'actions' }, save, h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Annulla'))));

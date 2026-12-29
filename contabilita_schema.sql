@@ -1413,12 +1413,15 @@ create table if not exists public.piva_tax_payments (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
   year int not null check (year between 2000 and 2100),
-  installment text not null check (installment in ('A1', 'A2', 'S')),
+  installment text not null check (installment in ('A1', 'A2', 'I', 'S')),
   paid_date date not null,
   amount numeric(14,2) not null check (amount > 0),
   note text,
   created_at timestamptz not null default now()
 );
+-- I = imposta sul reddito incrementale del concordato (aggiunta dopo: si riscrive il controllo)
+alter table public.piva_tax_payments drop constraint if exists piva_tax_payments_installment_check;
+alter table public.piva_tax_payments add constraint piva_tax_payments_installment_check check (installment in ('A1', 'A2', 'I', 'S'));
 create index if not exists idx_piva_tax_payments_user on public.piva_tax_payments (user_id, year);
 alter table public.piva_tax_payments enable row level security;
 drop policy if exists "own rows" on public.piva_tax_payments;
