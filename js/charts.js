@@ -192,9 +192,12 @@ export function valueBars({ title, items, caption, cls = 'budget', seriesLabel =
  * punto e valore a fine anno e al minimo dopo oggi. days: [{ date, balance, items }]; today: 'AAAA-MM-GG';
  * describe(day) -> nodi del suggerimento (movimenti del giorno).
  */
-export function balanceChart({ title, caption, days, today, describe = () => [] }) {
+// budget (facoltativo, dal 2027): { opening, closing[12] } saldo di budget a fine mese, arancio tratteggiato da punto a punto
+export function balanceChart({ title, caption, days, today, describe = () => [], budget = null }) {
   const n = days.length;
-  const values = days.map((d) => d.balance);
+  // fine mese: indice dell'ultimo giorno di ogni mese
+  const monthEnds = days.map((d, i) => (i === n - 1 || days[i + 1].date.slice(5, 7) !== d.date.slice(5, 7) ? i : null)).filter((i) => i != null);
+  const values = [...days.map((d) => d.balance), ...(budget ? [budget.opening, ...budget.closing] : [])];
   const min = Math.min(...values), max = Math.max(...values);
   const ticks = niceTicks(Math.min(min, min < 0 ? 0 : min), Math.max(max, min < 0 ? 0 : max));
   const y0 = ticks[0], y1 = ticks.at(-1);
@@ -206,7 +209,9 @@ export function balanceChart({ title, caption, days, today, describe = () => [] 
 
   const figure = h('figure', { class: 'chart-box' },
     h('figcaption', null, h('strong', null, title), caption && h('span', { class: 'hint' }, caption)),
-    past < n - 1 ? legend([past >= 0 && { cls: 'actual', label: 'Fino a oggi' }, { cls: 'forecast dashed', label: 'Con i movimenti previsti' }].filter(Boolean)) : '');
+    past < n - 1 || budget ? legend([past >= 0 && { cls: 'actual', label: budget ? 'Consuntivo' : 'Fino a oggi' },
+      past < n - 1 && { cls: 'forecast dashed', label: budget ? 'Previsto' : 'Con i movimenti previsti' },
+      budget && { cls: 'budget dashed', label: 'Budget a fine mese' }].filter(Boolean)) : '');
   const tip = tooltip(figure);
 
   responsive(figure, (W) => {
@@ -236,6 +241,8 @@ export function balanceChart({ title, caption, days, today, describe = () => [] 
       starts.slice(1).map((i) => s('line', { x1: x(i), x2: x(i), y1: H - B, y2: H - B + 4, class: 'grid-line' })),
       past >= 0 && s('path', { d: steps(0, past), class: 'line actual' }),
       past < n - 1 && s('path', { d: steps(Math.max(0, past), n - 1), class: 'line forecast' }),
+      budget && s('path', { d: `M${x(0)},${y(budget.opening)} ` + monthEnds.map((i, m) => `L${x(i)},${y(budget.closing[m])}`).join(' '), class: 'line budget' }),
+      budget && monthEnds.map((i, m) => s('circle', { cx: x(i), cy: y(budget.closing[m]), r: 3, class: 'dot budget' })),
       // oggi
       // oggi: etichetta in basso, dal lato con più spazio
       past >= 0 && past < n - 1 && s('g', { class: 'today-mark' },
@@ -268,7 +275,8 @@ export function balanceChart({ title, caption, days, today, describe = () => [] 
       dot.setAttribute('class', 'dot ' + (i > past ? 'forecast' : 'actual'));
       dot.setAttribute('visibility', 'visible');
       tip.show([h('strong', null, fmtDay(d.date)),
-        h('div', null, h('span', { class: 'swatch ' + (i > past ? 'forecast dashed' : 'actual') }), 'Saldo ', fmtAmount(d.balance), ' €'),
+        h('div', null, h('span', { class: 'swatch ' + (i > past ? 'forecast dashed' : 'actual') }), budget ? (i > past ? 'Previsto ' : 'Consuntivo ') : 'Saldo ', fmtAmount(d.balance), ' €'),
+        budget ? h('div', null, h('span', { class: 'swatch budget dashed' }), `Budget a fine ${SHORT[Number(d.date.slice(5, 7)) - 1]} `, fmtAmount(budget.closing[Number(d.date.slice(5, 7)) - 1]), ' €') : '',
         ...describe(d)], ev.clientX, ev.clientY);
     };
     hit.addEventListener('pointermove', show);

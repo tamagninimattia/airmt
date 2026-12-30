@@ -13,7 +13,7 @@ import * as F from '../piva-training-model.js';
 import * as CF from '../piva-cashflow-model.js';
 import { readFile } from '../import-view.js';
 import { periodicDates } from '../journal-model.js';
-import { balanceChart, lineChart } from '../charts.js';
+import { balanceChart } from '../charts.js';
 import * as PA from '../piva-airtm-model.js';
 import { TOTAL, monthHeader, columnCount, setNum, cellVariance, budgetReached } from '../grid.js';
 import { rowTotal } from '../budget-model.js';
@@ -150,22 +150,17 @@ function balanceCard() {
     const flows = cashFlowsNow();
     const describe = (d) => d.items.map((i) => h('div', { class: 'cf-tip-item' + (i.planned ? ' planned' : '') },
       h('span', null, CF.kindLabel(i.kind) + (i.planned ? ' (previsto)' : '')), h('span', null, (i.amount > 0 ? '+' : '−') + fmtAmount(Math.abs(i.amount)))));
-    // dal 2027 saldo a fine mese, budget e Progr., come «Andamento del patrimonio» di AirTM (deciso con Mattia)
-    const cur = cfCurrent(year);
-    if (CF.isBudgetYear(year)) {
-      box.replaceChildren(...CF.ACCOUNTS.filter((a) => year >= a.from).map((a) => {
-        const y = CF.cashBudgetYear(flows, S.params, S.cashBudget ?? [], year, a.key);
-        return h('div', { class: 'piva-balance-chart' }, lineChart({ title: a.key === 'conto' ? `Saldo del conto ${year}` : `Saldo ${a.label} ${year}`,
-          caption: 'a fine mese: budget del CashFlow e consuntivo dei movimenti confermati',
-          budget: y.closing.budget, actual: y.closing.actual.map((v, m) => (m < cur ? v : null)) }));
-      }));
-      return;
-    }
-    box.replaceChildren(...CF.ACCOUNTS.filter((a) => year >= a.from).map((a) => h('div', { class: 'piva-balance-chart' },
-      balanceChart({ title: a.key === 'conto' ? `Saldo del conto ${year}` : `Saldo ${a.label} ${year}`,
-        caption: a.key === 'conto' ? 'a fine giornata, con i movimenti previsti alla loro data (carta e MT alla data di addebito)'
-          : 'a fine giornata, con i movimenti previsti alla loro data',
-        days: CF.dailyBalances(flows, S.params, year, a.key).days, today: S.today, describe }))));
+    // dal 2027 anche la linea del budget a fine mese del CashFlow (deciso con Mattia): consuntivo e previsto restano giornalieri
+    const withBudget = CF.isBudgetYear(year);
+    box.replaceChildren(...CF.ACCOUNTS.filter((a) => year >= a.from).map((a) => {
+      const b = withBudget ? CF.cashBudgetYear(flows, S.params, S.cashBudget ?? [], year, a.key) : null;
+      return h('div', { class: 'piva-balance-chart' },
+        balanceChart({ title: a.key === 'conto' ? `Saldo del conto ${year}` : `Saldo ${a.label} ${year}`,
+          caption: (withBudget ? 'a fine giornata: consuntivo con i movimenti confermati, previsto con quelli previsti alla loro data'
+            : 'a fine giornata, con i movimenti previsti alla loro data') + (a.key === 'conto' ? ' (carta e MT alla data di addebito)' : ''),
+          days: CF.dailyBalances(flows, S.params, year, a.key).days, today: S.today, describe,
+          budget: b ? { opening: b.opening.budget[0], closing: b.closing.budget } : null }));
+    }));
   };
   paint();
   return h('section', { class: 'card piva-balance' }, tabs, box,

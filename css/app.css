@@ -401,7 +401,7 @@ button.fav-menu:hover { color: var(--ink); }
 button.fav-use:focus-visible, button.fav-menu:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 
 /* Budget a griglia (desktop): intestazione e prima colonna fisse */
-main:has(.budget) { max-width: none; }
+main:has(.budget:not(.swatch, .line, .dot)) { max-width: none; }
 main:has(#view > .tcg) { max-width: none; }   /* TCG: tutta la larghezza (deciso con Mattia) */
 main:has(.piva-fatture), main:has(.piva-bollo), main:has(.piva-cnpadc), main:has(.piva-imposte), main:has(.piva-lm), main:has(.piva-formazione), main:has(.piva-cashflow) { max-width: none; }   /* P.IVA, Fatture, Bollo, CNPADC, Imposte, Quadro LM , Formazione e CashFlow: tutta la larghezza (deciso con Mattia) */
 .budget-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem; }
@@ -610,6 +610,7 @@ a.tile-link:hover, a.tile-link:focus-visible { border-color: var(--accent-text);
 .chart .line.market { stroke: var(--c-market); }
 .chart .dot.market { fill: var(--c-market); stroke: var(--card); stroke-width: 2; }
 .chart .line.budget { stroke: var(--c-budget); stroke-dasharray: 6 4; }
+.chart .dot.budget { fill: var(--c-budget); stroke: var(--card); stroke-width: 1.5; }
 .chart .dot.actual { fill: var(--c-actual); stroke: var(--card); stroke-width: 2; }
 .chart .goal line { stroke: var(--ink); stroke-width: 2; }
 .chart .goal text { fill: var(--ink); font-size: 12px; font-weight: 600; }
