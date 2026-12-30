@@ -33,7 +33,9 @@ test('Panoramica: costi per cassa delle voci scelte, con le spese extra', () => 
   const c = O.cashCosts({ flows, extras, year: 2027, categories: ['pec', 'benzina'] });
   // ordine dell'elenco; quota ODCEC e cellulare non scelti: niente, nemmeno la spesa extra
   eq(c.rows.map((r) => [r.key, r.system, r.extras.length, r.total]), [['benzina', 60, 0, 60], ['pec', 30, 1, 40]]);
-  eq([c.total, c.monthly], [100, 8]);
+  eq([c.total, c.rounding, c.rounded], [100, 0, 100]);
+  const r = O.cashCosts({ flows: [{ kind: 'exp_pec', date: '2027-01-10', amount: 30.75 }], extras: [], year: 2027, categories: ['pec'] });
+  eq([r.total, r.rounding, r.rounded], [30.75, -0.75, 30]);
   // marche da bollo sulle fatture: versamenti dell'imposta di bollo
   eq(O.cashCosts({ flows, extras, year: 2027, categories: ['stamp', 'quota_odcec'] }).rows.map((r) => [r.key, r.total]), [['stamp', 8], ['quota_odcec', 400]]);
   eq(O.validateExtra({ year: 2027, category: 'pec', amount: '12,50' }, parseAmount).record, { year: 2027, category: 'pec', amount: 12.5, note: null });

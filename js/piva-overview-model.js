@@ -52,7 +52,8 @@ export const COST_ITEMS = [{ key: 'stamp', label: 'Marche da bollo sulle fatture
 export const costLabel = (key) => COST_ITEMS.find((c) => c.key === key)?.label ?? categoryLabel(key);
 
 /**
- * Costi per cassa delle voci scelte: { rows: [{ key, label, system, extras: [riga extra], total }], total, monthly }.
+ * Costi per cassa delle voci scelte: { rows: [{ key, label, system, extras: [riga extra], total }], total, rounding,
+ * rounded }: totale arrotondato all'euro sempre per difetto, rounding = rounded − total (zero o negativo; deciso con Mattia).
  * flows: movimenti di cassa (cashFlows), confermati e previsti, di tutti i conti; extras: righe di piva_extra_costs.
  * Solo le voci scelte, anche per le spese extra (deciso con Mattia). Ordine: quello di COST_ITEMS.
  */
@@ -65,7 +66,8 @@ export function cashCosts({ flows, extras, year, categories }) {
     return { key, label, system, extras: ex, total: round2(system + ex.reduce((s, x) => s + Number(x.amount), 0)) };
   });
   const total = round2(rows.reduce((s, r) => s + r.total, 0));
-  return { rows, total, monthly: Math.round(total / 12) };
+  const rounded = Math.floor(round2(total) + 1e-9);
+  return { rows, total, rounding: round2(rounded - total), rounded };
 }
 
 // Controllo di una spesa extra: { errors, record }

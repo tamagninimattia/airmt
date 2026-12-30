@@ -255,8 +255,10 @@ function costsCard() {
           return zero.length ? h('tr', { class: 'pv-zero', title: zero.map((r) => r.label).join(', ') },
             h('th', { scope: 'row' }, zero.length === 1 ? `1 altra voce scelta senza spese` : `${zero.length} altre voci scelte senza spese`), h('td')) : '';
         })(),
-        h('tr', { class: 'pv-total' }, h('th', { scope: 'row' }, 'Totale'), h('td', { class: 'num' }, fmtAmount(c.total))),
-        h('tr', { class: 'pv-total', title: 'Totale / 12, arrotondato all\'euro' }, h('th', { scope: 'row' }, 'Al mese'), h('td', { class: 'num' }, fmtAmount(c.monthly)))))
+        // totale arrotondato all'euro per difetto, con l'arrotondamento in negativo (deciso con Mattia)
+        c.rounding ? h('tr', { class: 'pv-rounding', title: `Totale esatto ${fmtEuro(c.total)}` },
+          h('th', { scope: 'row' }, 'Arrotondamento'), h('td', { class: 'num' }, fmtAmount(c.rounding))) : '',
+        h('tr', { class: 'pv-total' }, h('th', { scope: 'row' }, 'Totale'), h('td', { class: 'num' }, fmtAmount(c.rounded)))))
         : h('p', { class: 'muted' }, 'Nessuna voce scelta.'));
   };
   paint(overviewYear('panoramica.costi', () => {}).year);
