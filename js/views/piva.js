@@ -13,8 +13,11 @@ import * as F from '../piva-training-model.js';
 import * as CF from '../piva-cashflow-model.js';
 import { readFile } from '../import-view.js';
 import { periodicDates } from '../journal-model.js';
-import { balanceChart } from '../charts.js';
+import { balanceChart, lineChart } from '../charts.js';
 import * as PA from '../piva-airtm-model.js';
+import { TOTAL, monthHeader, columnCount, setNum, cellVariance, budgetReached } from '../grid.js';
+import { rowTotal } from '../budget-model.js';
+import { spreadTotal } from '../engine/year.js';
 
 const SQL_HINT = ' Se le tabelle di P.IVA non ci sono ancora, esegui su Supabase l\'SQL più recente di contabilita_schema.sql.';
 const TABS = {
@@ -68,6 +71,8 @@ async function loadTab() {
     catch { S.cashChecks = []; S.checksMissing = true; }   // tabella non ancora creata
     try { S.transfers = await rowsAll(() => sb.from('piva_transfers').select('*').order('transfer_date').order('id')); S.transfersMissing = false; }
     catch { S.transfers = []; S.transfersMissing = true; }   // tabella non ancora creata
+    try { S.cashBudget = await rowsAll(() => sb.from('piva_cash_budget').select('*').order('year').order('month').order('id')); S.budgetMissing = false; }
+    catch { S.cashBudget = []; S.budgetMissing = true; }   // tabella non ancora creata
     // voci di ricavo e causali di AirTM, per il collegamento dei prelievi (dal 2027, deciso con Mattia)
     try {
       [S.airtmAccounts, S.airtmCausali] = await Promise.all([
@@ -145,6 +150,17 @@ function balanceCard() {
     const flows = cashFlowsNow();
     const describe = (d) => d.items.map((i) => h('div', { class: 'cf-tip-item' + (i.planned ? ' planned' : '') },
       h('span', null, CF.kindLabel(i.kind) + (i.planned ? ' (previsto)' : '')), h('span', null, (i.amount > 0 ? '+' : '−') + fmtAmount(Math.abs(i.amount)))));
+    // dal 2027 saldo a fine mese, budget e Progr., come «Andamento del patrimonio» di AirTM (deciso con Mattia)
+    const cur = cfCurrent(year);
+    if (CF.isBudgetYear(year)) {
+      box.replaceChildren(...CF.ACCOUNTS.filter((a) => year >= a.from).map((a) => {
+        const y = CF.cashBudgetYear(flows, S.params, S.cashBudget ?? [], year, a.key);
+        return h('div', { class: 'piva-balance-chart' }, lineChart({ title: a.key === 'conto' ? `Saldo del conto ${year}` : `Saldo ${a.label} ${year}`,
+          caption: 'a fine mese: budget del CashFlow e consuntivo dei movimenti confermati',
+          budget: y.closing.budget, actual: y.closing.actual.map((v, m) => (m < cur ? v : null)) }));
+      }));
+      return;
+    }
     box.replaceChildren(...CF.ACCOUNTS.filter((a) => year >= a.from).map((a) => h('div', { class: 'piva-balance-chart' },
       balanceChart({ title: a.key === 'conto' ? `Saldo del conto ${year}` : `Saldo ${a.label} ${year}`,
         caption: a.key === 'conto' ? 'a fine giornata, con i movimenti previsti alla loro data (carta e MT alla data di addebito)'
@@ -819,11 +835,20 @@ function drawCashflow() {
     S.transfersMissing && year >= CF.REVOLUT_FROM ? h('p', { class: 'hint warn' }, 'Giroconti con Revolut non disponibili.' + SQL_HINT) : '',
     h('nav', { class: 'tabs', 'aria-label': 'Anni' },
       years.map((y) => h('a', { href: `#/piva/cashflow/${y}`, 'aria-current': y === year ? 'page' : null }, String(y)))),
-    ...accounts.flatMap(table),
+    // dal 2027 il prospetto è a budget, come il Budget di AirTM (deciso con Mattia)
+    ...(CF.isBudgetYear(year) ? [
+      S.budgetMissing ? h('p', { class: 'hint warn' }, 'Budget del CashFlow non disponibile.' + SQL_HINT) : '',
+      h('div', { class: 'cf-budget-tools' },
+        h('button', { type: 'button', class: 'quiet', title: 'Compila le celle vuote del budget con i movimenti confermati e previsti del mese',
+          onclick: () => proposeCashBudget(year, flows, accounts) }, 'Proponi dai previsti')),
+      ...accounts.flatMap((a) => budgetTable(a, year, flows, showZero, accounts.length > 1))]
+      : accounts.flatMap(table)),
     // prelievi e spese a sinistra; giroconti con Revolut e addebiti di carta e MT a destra (deciso con Mattia)
     h('div', { class: 'cf-lists' },
       h('div', { class: 'cf-col' }, withdrawalsCard(year), expensesCard(year)),
       h('div', { class: 'cf-col' }, year >= CF.REVOLUT_FROM ? transfersCard(year) : '', debitsCard(year, 'carta'), debitsCard(year, 'mt'))));
+  // Invio in una cella del budget: dopo il salvataggio il cursore va sulla cella sotto
+  if (S.cfFocus) { S.root.querySelector(`input[data-id="${S.cfFocus}"]`)?.focus(); S.cfFocus = null; }
 }
 
 // Giroconti tra conto principale e Revolut, dal 2027 (deciso con Mattia): come i prelievi, previsti finché non confermati
@@ -944,6 +969,228 @@ async function removeTransfer(t) {
   } catch (e) {
     say('Giroconto non eliminato: ' + e.message + '.', true);
   }
+}
+
+// ── CashFlow con budget, dal 2027 (deciso con Mattia): Budget a mano, Progr. dai confermati, Scost. ─────────
+
+// Mesi esplosi del CashFlow, per anno (il corrente di base) e il totale (esploso di base), separati dal Budget di AirTM
+function cfExpanded(year, cur) {
+  let set = new Set(cur >= 1 && cur <= 12 ? [cur - 1] : [0]);
+  try { const saved = JSON.parse(recall('cashflow.espansi.' + year, 'null')); if (Array.isArray(saved)) set = new Set(saved.filter((m) => m >= 0 && m < 12)); } catch { /* niente */ }
+  if (recall('cashflow.totale', '') !== 'ridotto') set.add(TOTAL);
+  return set;
+}
+function saveCfExpanded(year, set) {
+  remember('cashflow.espansi.' + year, JSON.stringify([...set].filter((m) => m < 12)));
+  remember('cashflow.totale', set.has(TOTAL) ? '' : 'ridotto');
+}
+// mese corrente del prospetto (1–12): quello di oggi; 12 per gli anni passati, 0 per quelli futuri
+const cfCurrent = (year) => {
+  const y = Number(S.today.slice(0, 4));
+  return year < y ? 12 : year > y ? 0 : Number(S.today.slice(5, 7));
+};
+
+// Salva una cella del budget: null = vuota (riga eliminata)
+async function saveBudgetCell(account, year, month, key, value) {
+  const row = S.cashBudget.find((b) => (b.account ?? 'conto') === account && Number(b.year) === year && Number(b.month) === month && b.row_key === key);
+  if (value === null) { if (row) await rows(sb.from('piva_cash_budget').delete().eq('id', row.id)); return; }
+  if (row) await rows(sb.from('piva_cash_budget').update({ amount: value }).eq('id', row.id));
+  else await rows(sb.from('piva_cash_budget').insert({ account, year, month, row_key: key, amount: value }));
+}
+
+function budgetTable(account, year, flows, showZero, titled) {
+  const y = CF.cashBudgetYear(flows, S.params, S.cashBudget, year, account.key);
+  const cur = cfCurrent(year);
+  const expanded = cfExpanded(year, cur);
+  const toggle = (m) => { if (expanded.has(m)) expanded.delete(m); else expanded.add(m); saveCfExpanded(year, expanded); draw(); };
+  const ncols = columnCount(expanded);
+  const visible = (r) => !r.expense || showZero || r.typed.some((v) => v !== null) || r.actual.some((v) => v);
+  const lines = y.rows.filter(visible);
+  const inputs = [];   // per Invio: la cella sotto nella stessa colonna
+
+  const cellInput = (r, m) => {
+    const b = r.typed[m];
+    const el = h('input', { class: 'cell' + (budgetReached(r, b, m + 1 <= cur ? r.actual[m] : null) ? ' reached' : ''), inputmode: 'decimal', autocomplete: 'off',
+      placeholder: ' ', 'data-m': m, 'data-id': `${account.key}|${r.key}|${m}`, value: b === null ? '' : fmtAmount(b),
+      'aria-label': `${r.label}, ${MONTHS[m]} ${year}` });
+    el.addEventListener('focus', () => el.select());
+    el.addEventListener('change', async () => {
+      const text = el.value.trim();
+      const n = text === '' ? null : parseAmount(text);
+      if (Number.isNaN(n)) { el.setAttribute('aria-invalid', 'true'); say(`${r.label}: scrivi un importo come 12,50, o lascia vuoto.`, true); return; }
+      el.classList.add('saving');
+      try { await saveBudgetCell(account.key, year, m + 1, r.key, n === null ? null : Math.round(n * 100) / 100); await reload(); }
+      catch (e) { el.classList.remove('saving'); say(`Budget non salvato: ${e.message}.` + SQL_HINT, true); }
+    });
+    el.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') { el.value = b === null ? '' : fmtAmount(b); el.select(); return; }
+      if (ev.key !== 'Enter') return;
+      ev.preventDefault();
+      const column = inputs.filter((i) => i.dataset.m === String(m));
+      const next = column[column.indexOf(el) + (ev.shiftKey ? -1 : 1)];
+      S.cfFocus = next?.dataset.id ?? null;
+      if (el.value.trim() === (b === null ? '' : fmtAmount(b))) { if (next) next.focus(); else el.blur(); S.cfFocus = null; }
+      else el.blur();   // il salvataggio ridisegna e rimette il cursore sulla cella sotto
+    });
+    inputs.push(el);
+    return el;
+  };
+  // «←»: porta il budget del mese al Progr. (mesi esplosi fino al corrente)
+  const syncBtn = (r, m) => {
+    const show = m + 1 <= cur && (r.typed[m] ?? 0) !== r.actual[m];
+    return h('button', { type: 'button', class: 'sync' + (show ? '' : ' off'), tabindex: show ? null : '-1', 'aria-hidden': show ? null : 'true',
+      title: 'Porta il budget al Progr.', 'aria-label': `Porta il budget di ${r.label} di ${MONTHS[m]} al Progr.`,
+      onclick: async () => {
+        try {
+          await saveBudgetCell(account.key, year, m + 1, r.key, r.actual[m]);
+          say(`«${r.label}» di ${MONTHS[m]}: budget portato a ${fmtAmount(r.actual[m])}.`);
+          await reload();
+        } catch (e) { say(`Budget non salvato: ${e.message}.` + SQL_HINT, true); }
+      } }, '←');
+  };
+  const numTd = (v, row, cls, opts) => { const td = h('td', { class: 'num ' + cls }); setNum(td, v, row, opts); return td; };
+  const futureA = (m) => (m + 1 > cur ? ' future' : '');
+
+  const lineRow = (r) => {
+    const row = { ...r, type: 'line', total: 'sum' };
+    const cells = [h('th', { scope: 'row', class: 'label' }, h('span', { class: 'name', title: r.label }, r.label),
+      h('button', { type: 'button', class: 'row-menu', 'aria-label': 'Compila i mesi di ' + r.label, title: 'Copia su tutti i mesi o dividi il totale annuo',
+        onclick: () => openCfFill(account.key, year, r) }, '⋯'))];
+    for (let m = 0; m < 12; m++) {
+      const open = expanded.has(m);
+      cells.push(h('td', { class: 'num mstart' }, cellInput(r, m), open ? syncBtn(r, m) : ''));
+      if (open) {
+        const a = m + 1 <= cur ? r.actual[m] : null;
+        cells.push(numTd(a, row, 'a' + futureA(m)), numTd(cellVariance(row, r.budget[m], a), row, 's', { scost: true }));
+      }
+    }
+    const tb = rowTotal(row, r.budget), ta = rowTotal(row, r.actual);
+    cells.push(numTd(tb, row, 'mstart tot'));
+    if (expanded.has(TOTAL)) cells.push(numTd(ta, row, 'a tot'), numTd(cellVariance(row, tb, ta), row, 's tot', { scost: true }));
+    return h('tr', { class: 'line' }, cells);
+  };
+  const sumRow = (label, series, kind, total, extra = '') => {
+    const row = { type: 'total', kind, total, negRed: kind === 'saldo' };
+    const k = kind === 'saldo' ? 'ricavo' : kind;
+    const cells = [h('th', { scope: 'row', class: 'label' }, h('span', { class: 'name' }, label))];
+    for (let m = 0; m < 12; m++) {
+      cells.push(numTd(series.budget[m], row, 'mstart'));
+      if (expanded.has(m)) {
+        const a = m + 1 <= cur || kind === 'saldo' && m === 0 && total === 'first' ? series.actual[m] : null;
+        cells.push(numTd(a, row, 'a' + futureA(m)), numTd(cellVariance({ ...row, kind: k }, series.budget[m], a), row, 's', { scost: true }));
+      }
+    }
+    const tb = rowTotal(row, series.budget), ta = rowTotal(row, series.actual);
+    cells.push(numTd(tb, row, 'mstart tot'));
+    if (expanded.has(TOTAL)) cells.push(numTd(ta, row, 'a tot'), numTd(cellVariance({ ...row, kind: k }, tb, ta), row, 's tot', { scost: true }));
+    return h('tr', { class: 'total' + extra }, cells);
+  };
+  // saldo reale e differenza con il Progr., nella colonna Progr. dei mesi esplosi (come la riconciliazione di AirTM)
+  const checkOf = (m) => S.cashChecks.find((r) => (r.account ?? 'conto') === account.key && Number(r.year) === year && Number(r.month) === m + 1);
+  const real = (m) => { const r = checkOf(m); return r ? Number(r.balance) : null; };
+  const saveReal = async (m, v) => {
+    const r = checkOf(m);
+    if (v === null) { if (r) await rows(sb.from('piva_cash_checks').delete().eq('id', r.id)); }
+    else if (r) await rows(sb.from('piva_cash_checks').update({ balance: v }).eq('id', r.id));
+    else await rows(sb.from('piva_cash_checks').insert({ year, month: m + 1, balance: v, ...(account.key === 'conto' ? {} : { account: account.key }) }));
+  };
+  const realInput = (m) => {
+    const v = real(m);
+    const el = h('input', { class: 'cell', inputmode: 'decimal', autocomplete: 'off', placeholder: ' ', value: v === null ? '' : fmtAmount(v),
+      'aria-label': `Saldo reale ${account.label} ${MONTHS[m]} ${year}` });
+    el.addEventListener('change', async () => {
+      const text = el.value.trim();
+      const n = text === '' ? null : parseAmount(text);
+      if (Number.isNaN(n)) { say('Saldo reale: scrivi un importo valido, o lascia vuoto.', true); return; }
+      try { await saveReal(m, n === null ? null : Math.round(n * 100) / 100); await reload(); }
+      catch (e) { say(`Saldo reale non salvato: ${e.message}.` + SQL_HINT, true); }
+    });
+    el.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); el.blur(); } });
+    return el;
+  };
+  const checkRow = (label, cell) => {
+    const cells = [h('th', { scope: 'row', class: 'label' }, h('span', { class: 'name' }, label))];
+    for (let m = 0; m < 12; m++) {
+      cells.push(h('td', { class: 'num mstart' }));
+      if (expanded.has(m)) cells.push(cell(m), h('td', { class: 'num s' }));
+    }
+    cells.push(h('td', { class: 'num mstart tot' }));
+    if (expanded.has(TOTAL)) cells.push(h('td', { class: 'num a tot' }), h('td', { class: 'num s tot' }));
+    return h('tr', { class: 'line cf-check' }, cells);
+  };
+  const head = (label) => h('tr', { class: 'head' }, h('th', { colspan: ncols, scope: 'colgroup' }, h('span', null, label)));
+
+  const body = h('tbody', null,
+    sumRow('Saldo iniziale', y.opening, 'saldo', 'first'),
+    head('Entrate'), ...lines.filter((r) => r.kind === 'ricavo').map(lineRow), sumRow('Totale entrate', y.totals.in, 'ricavo', 'sum'),
+    head('Uscite'), ...lines.filter((r) => r.kind === 'costo').map(lineRow), sumRow('Totale uscite', y.totals.out, 'costo', 'sum'),
+    sumRow('Saldo finale', y.closing, 'saldo', 'last', ' cf-closing'),
+    checkRow('Saldo reale', (m) => h('td', { class: 'num a' }, realInput(m))),
+    checkRow('Differenza', (m) => {
+      const r = real(m);
+      if (r === null) return h('td', { class: 'num a' });
+      const diff = Math.round((r - y.closing.actual[m]) * 100) / 100;
+      return h('td', { class: 'num a ' + (diff === 0 ? 'cf-ok' : 'cf-ko'), title: 'Saldo reale − saldo finale Progr.' }, fmtAmount(diff));
+    }));
+  const table = h('table', { class: 'grid edit cf-grid' },
+    monthHeader({ expanded, cur, closed: new Set(), onToggle: toggle, label: 'Voce' }), body);
+  const first = year === account.from;
+  return [
+    titled ? h('h2', { class: 'cf-account' }, account.label) : '',
+    h('div', { class: 'grid-wrap cf-grid-wrap' }, table),
+    h('p', { class: 'muted small' }, first ? (account.key === 'conto' ? `Saldo iniziale dal saldo finale di dicembre ${year - 1}.` : 'Saldo iniziale 0.')
+      : `Saldo iniziale dal saldo finale Progr. di dicembre ${year - 1}.`)];
+}
+
+// «Proponi dai previsti»: celle vuote del budget = confermati + previsti del mese (deciso con Mattia)
+async function proposeCashBudget(year, flows, accounts) {
+  const list = accounts.flatMap((a) => CF.proposeBudget(flows, S.cashBudget, year, a.key));
+  if (!list.length) { say('Nessuna cella vuota da proporre: il budget ha già tutti i mesi con movimenti.'); return; }
+  const total = list.reduce((s, x) => s + x.amount, 0);
+  if (!await confirmBox({ title: `Proporre il budget ${year}?`,
+    lines: [`${list.length} celle vuote si compilano con i movimenti confermati e previsti del loro mese (in tutto ${fmtEuro(total)} tra entrate e uscite).`,
+      'Le celle già scritte, anche a 0, non cambiano.'], ok: 'Proponi' })) return;
+  clearMsg();
+  try {
+    await rows(sb.from('piva_cash_budget').insert(list));
+    say(`Budget ${year}: compilate ${list.length} celle.`);
+    await reload();
+  } catch (e) { say('Budget non salvato: ' + e.message + '.' + SQL_HINT, true); }
+}
+
+// Menu ⋯ di una riga: copia su tutti i mesi o dividi il totale annuo
+function openCfFill(account, year, r) {
+  const current = r.budget;
+  const cur = cfCurrent(year);
+  const amount = h('input', { id: 'cff-amount', inputmode: 'decimal', autocomplete: 'off', value: fmtAmount(current[Math.max(0, cur - 1)] || current.find((v) => v) || 0) });
+  const total = h('input', { id: 'cff-total', inputmode: 'decimal', autocomplete: 'off', value: fmtAmount(current.reduce((s, v) => s + v, 0)) });
+  const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
+  const parsed = (input) => {
+    const v = parseAmount(input.value);
+    if (Number.isNaN(v)) { error.textContent = 'Scrivi l\'importo come 12,50.'; error.hidden = false; return null; }
+    return Math.round(v * 100) / 100;
+  };
+  const run = async (values, what) => {
+    if (!values) return;
+    dlg.close();
+    try {
+      for (let m = 0; m < 12; m++) if (values[m] !== r.typed[m]) await saveBudgetCell(account, year, m + 1, r.key, values[m]);
+      say(`«${r.label}»: ${what}.`);
+      await reload();
+    } catch (e) { say('Budget non salvato: ' + e.message + '.' + SQL_HINT, true); }
+  };
+  const dlg = h('dialog', { class: 'sheet' },
+    h('h2', null, `Compila «${r.label}» ${year}`),
+    h('div', { class: 'field' }, h('label', { for: 'cff-amount' }, 'Importo mensile'),
+      h('div', { class: 'row' }, amount, h('button', { type: 'button', onclick: () => { const v = parsed(amount); run(v === null ? null : Array(12).fill(v), 'importo copiato su tutti i mesi'); } }, 'Copia su tutti i mesi'))),
+    h('div', { class: 'field' }, h('label', { for: 'cff-total' }, 'Totale annuo'),
+      h('div', { class: 'row' }, total, h('button', { type: 'button', onclick: () => { const v = parsed(total); run(v === null ? null : spreadTotal(current, v), 'totale annuo diviso sui mesi'); } }, 'Dividi il totale annuo')),
+      h('p', { class: 'hint' }, 'Il resto dell\'arrotondamento va sull\'ultimo mese.')),
+    error,
+    h('div', { class: 'actions' }, h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Annulla')));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
 }
 
 // Riquadro comprimibile sotto il CashFlow (deciso con Mattia): aperto o chiuso si ricorda nel browser

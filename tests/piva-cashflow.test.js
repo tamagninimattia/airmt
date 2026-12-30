@@ -144,3 +144,39 @@ test('CashFlow: Revolut dal 2027, giroconti e spese con Revolut', () => {
   eq(CF.validateExpense({ date: '2027-01-01', category: 'pec', amount: '5', method: 'revolut', planned: false }, parseAmount).row.planned, false);
   ok(CF.isDirect('revolut') && CF.isDirect('conto') && CF.isDirect(undefined) && !CF.isDirect('carta'), 'pagamenti diretti');
 });
+
+test('CashFlow con budget (dal 2027): Budget scritto, Progr. dai confermati, saldi e proposta', () => {
+  const today = '2027-03-15';
+  const flows = CF.cashFlows({ today,
+    invoices: [{ invoice_date: '2026-11-10', taxable: 1000, cassa: 40, paid_date: '2026-12-01', issued: true },
+      { invoice_date: '2027-01-10', taxable: 500, cassa: 20, paid_date: '2027-02-05', issued: true },
+      { invoice_date: '2027-04-10', taxable: 2000, cassa: 80, paid_date: null, issued: false }],
+    withdrawals: [{ withdrawal_date: '2027-01-20', amount: 300, planned: false }, { withdrawal_date: '2027-05-20', amount: 300, planned: true }],
+    transfers: [{ transfer_date: '2027-01-05', amount: 100, direction: 'to_revolut', planned: false }] });
+  const params = [{ year: 2026, cash_opening: 1000 }];
+  const budgets = [{ account: 'conto', year: 2027, month: 2, row_key: 'in', amount: 500 },
+    { account: 'conto', year: 2027, month: 1, row_key: 'withdrawals', amount: 300 },
+    { account: 'conto', year: 2027, month: 5, row_key: 'withdrawals', amount: 0 }];
+  eq([CF.isBudgetYear(2026), CF.isBudgetYear(2027), CF.cashBudgetYear(flows, params, budgets, 2026)], [false, true, null]);
+  const y = CF.cashBudgetYear(flows, params, budgets, 2027);
+  const row = (k) => y.rows.find((r) => r.key === k);
+  // gennaio parte dal saldo finale 2026 del prospetto di prima (1000 + 1040)
+  eq([y.opening.budget[0], y.opening.actual[0]], [2040, 2040]);
+  // Progr.: solo confermati (la fattura prevista di aprile e il prelievo previsto di maggio no)
+  eq([row('in').actual[1], row('in').actual[3], row('withdrawals').actual[0], row('withdrawals').actual[4], row('to_revolut').actual[0]], [520, 0, 300, 0, 100]);
+  // Budget: celle scritte (vuota = null, 0 scritto resta 0)
+  eq([row('in').typed[1], row('in').typed[0], row('withdrawals').typed[4], row('in').budget[0]], [500, null, 0, 0]);
+  // saldi sulle due catene
+  eq([y.closing.budget[0], y.closing.budget[1], y.closing.actual[0], y.closing.actual[1], y.closing.actual[11]], [1740, 2240, 1640, 2160, 2160]);
+  // 2028: parte dal Progr. di dicembre 2027
+  eq(CF.cashBudgetYear(flows, params, budgets, 2028).opening.budget[0], 2160);
+  // proposta: celle vuote con confermati + previsti (non tocca quelle scritte, anche se 0)
+  eq(CF.proposeBudget(flows, budgets, 2027), [
+    { account: 'conto', year: 2027, month: 1, row_key: 'to_revolut', amount: 100 },
+    { account: 'conto', year: 2027, month: 4, row_key: 'in', amount: 2080 }]);
+  eq(CF.proposeBudget(flows, budgets, 2027, 'revolut'), [{ account: 'revolut', year: 2027, month: 1, row_key: 'from_conto', amount: 100 }]);
+  // Revolut: parte da 0
+  const r = CF.cashBudgetYear(flows, params, budgets, 2027, 'revolut');
+  eq([r.opening.actual[0], r.closing.actual[0], r.closing.budget[0]], [0, 100, 0]);
+  eq(CF.rowBudget(budgets, 2027, 'conto', 'withdrawals').slice(0, 5), [300, 0, 0, 0, 0]);
+});

@@ -26,14 +26,14 @@ export async function loadYear(year) {
     ]);
   if (!yearRow) throw new Error(`l'anno ${year} non esiste: crealo dalle Chiusure dell'anno prima`);
 
-  // dal 2027 il budget della voce collegata ai prelievi di P.IVA è la somma dei prelievi del mese (deciso con Mattia)
+  // dal 2027 il budget della voce collegata ai prelievi di P.IVA è il budget della riga Prelievi del CashFlow (deciso con Mattia)
   let budgetRows = budgetAccounts;
   if (isLinked(linkedAccount(accounts), year)) {
     try {
-      const withdrawals = await rowsAll(() => sb.from('piva_withdrawals').select('id, withdrawal_date, amount')
-        .gte('withdrawal_date', `${year}-01-01`).lt('withdrawal_date', `${year + 1}-01-01`).order('withdrawal_date').order('id'));
-      budgetRows = applyWithdrawalBudget(budgetAccounts, accounts, withdrawals, year);
-    } catch { /* tabella dei prelievi non leggibile: resta il budget scritto */ }
+      const cash = await rows(sb.from('piva_cash_budget').select('account, year, month, row_key, amount')
+        .eq('year', year).eq('account', 'conto').eq('row_key', 'withdrawals'));
+      budgetRows = applyWithdrawalBudget(budgetAccounts, accounts, cash, year);
+    } catch { /* budget del CashFlow non leggibile: resta il budget scritto */ }
   }
 
   return {

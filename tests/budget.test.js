@@ -172,7 +172,7 @@ test('voce collegata ai prelievi di P.IVA: budget calcolato, non si scrive né s
   const emo = data.accounts.find((a) => a.name === 'Emolumenti mensili');
   data.accounts = data.accounts.map((a) => (a === emo ? { ...a, piva_withdrawals: true } : a));
   const row = byKey(grid(data, { showZero: true })).get('acc-' + emo.id);
-  ok(row.edit === null && /prelievi/.test(row.calc), 'riga calcolata');
+  ok(row.edit === null && /Prelievi/.test(row.calc), 'riga calcolata');
   eq(journalPrefill(row, 2027, 1), null);
   const before = byKey(grid({ ...data, year: 2026 }, { showZero: true })).get('acc-' + emo.id);
   ok(before.edit && !before.calc, 'prima del 2027 resta scritta a mano');

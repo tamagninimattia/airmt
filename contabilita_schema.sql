@@ -1543,3 +1543,21 @@ grant select, insert, update, delete on public.piva_transfers to authenticated;
 alter table public.piva_cash_checks add column if not exists account text not null default 'conto' check (account in ('conto', 'revolut'));
 alter table public.piva_cash_checks drop constraint if exists piva_cash_checks_user_id_year_month_key;
 create unique index if not exists piva_cash_checks_account_month on public.piva_cash_checks (user_id, account, year, month);
+
+-- P.IVA, CashFlow con budget dal 2027 (deciso con Mattia): budget scritto a mano per conto, anno, mese e riga
+-- (row_key: 'in', 'stamp', 'tax', 'cnpadc', 'exp_<categoria>', 'withdrawals', giroconti…); cella vuota = nessuna riga.
+create table if not exists public.piva_cash_budget (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  account text not null default 'conto' check (account in ('conto', 'revolut')),
+  year int not null,
+  month int not null check (month between 1 and 12),
+  row_key text not null,
+  amount numeric(14,2) not null,
+  created_at timestamptz not null default now(),
+  unique (user_id, account, year, month, row_key));
+alter table public.piva_cash_budget enable row level security;
+drop policy if exists "own rows" on public.piva_cash_budget;
+create policy "own rows" on public.piva_cash_budget for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+grant select, insert, update, delete on public.piva_cash_budget to authenticated;

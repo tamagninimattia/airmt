@@ -1608,6 +1608,14 @@ dialog.sheet.piva-ded { width: min(64rem, calc(100vw - 2rem)); }
 .cf-table tr.cf-real th, .cf-table tr.cf-diff th { font-weight: 600; }
 .cf-table td.cf-ok { color: var(--good); font-weight: 600; }
 .cf-table td.cf-ko { color: var(--error); font-weight: 600; }
+/* CashFlow con budget, dal 2027: griglia del Budget di AirTM (deciso con Mattia) */
+.cf-budget-tools { display: flex; justify-content: flex-end; margin: .2rem 0 .5rem; }
+.cf-grid-wrap { max-height: none; }
+.cf-grid tr.cf-closing th, .cf-grid tr.cf-closing td { border-top: 2px solid var(--line); }
+.cf-grid tr.cf-check th.label { font-weight: 600; }
+.cf-grid td.cf-ok { color: var(--good); font-weight: 600; }
+.cf-grid td.cf-ko { color: var(--error); font-weight: 600; }
+.cf-grid td.future { color: transparent; }
 /* prelievi e spese a sinistra, addebiti a destra (deciso con Mattia) */
 .cf-lists { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 1.5rem; align-items: start; }
 .cf-lists .cf-withdrawals { max-width: none; }

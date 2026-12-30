@@ -1,14 +1,15 @@
 // Collegamento P.IVA -> AirTM (deciso con Mattia), solo dal 2027: i prelievi del CashFlow di P.IVA sono gli
 // emolumenti della voce di ricavo di AirTM scelta in P.IVA (colonna accounts.piva_withdrawals).
-//  - Budget: il budget della voce in AirTM è la somma dei prelievi del mese (confermati e previsti), alla loro data;
-//    non si scrive a mano.
+//  - Budget: il budget della voce in AirTM è il budget della riga Prelievi del conto nel CashFlow di P.IVA, mese per
+//    mese (deciso con Mattia, con il CashFlow a budget); non si scrive a mano in AirTM.
 //  - Movimenti: un prelievo confermato crea in AirTM una registrazione confermata (stessa data e importo, canale
 //    standard della voce); modificandolo si aggiorna, togliendo la conferma o eliminandolo si elimina (entry_id).
 // Regole pure: le usano AirTM (data.js, budget, chiusure) e P.IVA.
 import { round2 } from './format.js';
+import { rowBudget } from './piva-cashflow-model.js';
 
 export const LINK_FROM = 2027;
-export const BUDGET_CALC = 'Calcolato: somma dei prelievi del mese nel CashFlow di P.IVA (confermati e previsti)';
+export const BUDGET_CALC = 'Calcolato: budget della riga Prelievi nel CashFlow di P.IVA';
 
 // Voce di AirTM collegata ai prelievi, se c'è
 export const linkedAccount = (accounts) => accounts.find((a) => a.piva_withdrawals && a.type === 'economico' && a.kind === 'ricavo') ?? null;
@@ -16,23 +17,17 @@ export const linkedAccount = (accounts) => accounts.find((a) => a.piva_withdrawa
 // La voce ha il budget dai prelievi in quell'anno?
 export const isLinked = (account, year) => Boolean(account?.piva_withdrawals) && Number(year) >= LINK_FROM;
 
-// Budget della voce per mese dai prelievi dell'anno: [{ month, account_id, amount }] (solo mesi con prelievi)
-export function withdrawalBudget(withdrawals, accountId, year) {
-  const sums = new Map();
-  for (const w of withdrawals) {
-    const d = String(w.withdrawal_date);
-    if (Number(d.slice(0, 4)) !== Number(year)) continue;
-    const m = Number(d.slice(5, 7));
-    sums.set(m, round2((sums.get(m) ?? 0) + Number(w.amount)));
-  }
-  return [...sums].sort((a, b) => a[0] - b[0]).map(([month, amount]) => ({ month, account_id: accountId, amount }));
+// Budget della voce per mese dal budget dei Prelievi del CashFlow: [{ month, account_id, amount }] (mesi diversi da 0)
+export function withdrawalBudget(cashBudgets, accountId, year) {
+  return rowBudget(cashBudgets, year, 'conto', 'withdrawals')
+    .map((amount, m) => ({ month: m + 1, account_id: accountId, amount: round2(amount) })).filter((r) => r.amount);
 }
 
-// Righe di budget_accounts dell'anno con quelle della voce collegata sostituite dai prelievi (dal 2027)
-export function applyWithdrawalBudget(budgetAccounts, accounts, withdrawals, year) {
+// Righe di budget_accounts dell'anno con quelle della voce collegata sostituite dal budget dei Prelievi (dal 2027)
+export function applyWithdrawalBudget(budgetAccounts, accounts, cashBudgets, year) {
   const acc = linkedAccount(accounts);
   if (!acc || !isLinked(acc, year)) return budgetAccounts;
-  return [...budgetAccounts.filter((r) => r.account_id !== acc.id), ...withdrawalBudget(withdrawals, acc.id, year)];
+  return [...budgetAccounts.filter((r) => r.account_id !== acc.id), ...withdrawalBudget(cashBudgets, acc.id, year)];
 }
 
 /**

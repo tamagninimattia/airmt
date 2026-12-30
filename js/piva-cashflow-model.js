@@ -342,3 +342,94 @@ export function cashflowYearList(today) {
   for (let y = FIRST_YEAR; y <= last; y++) out.push(y);
   return out;
 }
+
+// ── CashFlow con budget, dal 2027 (deciso con Mattia) ─────────────────────────────────────────────
+// Come il Budget di AirTM: per ogni riga e mese il Budget scritto a mano (tabella piva_cash_budget: conto, anno, mese,
+// riga, importo; una cella vuota = nessuna riga), il Progr. dai soli movimenti confermati e lo scostamento (entrate:
+// Progr. − Budget; uscite: Budget − Progr.). I previsti restano negli elenchi ma non entrano nel prospetto: servono a
+// «Proponi dai previsti», che compila le celle vuote con confermati + previsti del mese. Saldi su due catene (budget
+// e Progr.), entrambe da gennaio con il saldo finale reale (Progr.) di dicembre dell'anno prima; per il 2027 il saldo
+// finale 2026 del prospetto di prima; Revolut parte da 0.
+export const BUDGET_FROM = 2027;
+export const isBudgetYear = (year) => Number(year) >= BUDGET_FROM;
+
+const zeros12 = () => Array(12).fill(0);
+const monthOf = (date) => Number(String(date).slice(5, 7)) - 1;
+
+// Somme per riga e mese dei movimenti di un conto e anno: { key: [12] }
+function sumsBy(flows, year, account, pick) {
+  const out = {};
+  for (const f of flows) {
+    if ((f.account ?? 'conto') !== account || Number(String(f.date).slice(0, 4)) !== Number(year) || !pick(f)) continue;
+    (out[f.kind] ??= zeros12())[monthOf(f.date)] = round2(out[f.kind][monthOf(f.date)] + f.amount);
+  }
+  return out;
+}
+
+// Celle del budget scritte: { key: [12] con null dove vuota }
+function typedBy(budgets, year, account) {
+  const out = {};
+  for (const b of budgets) {
+    if ((b.account ?? 'conto') !== account || Number(b.year) !== Number(year)) continue;
+    (out[b.row_key] ??= Array(12).fill(null))[Number(b.month) - 1] = round2(Number(b.amount));
+  }
+  return out;
+}
+
+/**
+ * Prospetto con budget di un conto e anno (dal 2027): { year, account, rows: [{ key, label, kind: 'ricavo' | 'costo',
+ * from?, expense?, budget[12], typed[12] (importo scritto o null), actual[12] }], opening: { budget, actual },
+ * closing: { budget, actual }, totals: { in: { budget, actual }, out: { budget, actual } } }.
+ * budgets: righe di piva_cash_budget; params: righe di piva_years (per il saldo 2026).
+ */
+export function cashBudgetYear(flows, params, budgets, year, account = 'conto') {
+  if (!isBudgetYear(year) || year < accountFrom(account)) return null;
+  // saldo di partenza: Progr. di dicembre dell'anno prima (2026: prospetto di prima; Revolut nel primo anno: 0)
+  let start = 0;
+  if (year - 1 >= accountFrom(account)) {
+    start = isBudgetYear(year - 1) ? cashBudgetYear(flows, params, budgets, year - 1, account).closing.actual[11]
+      : cashflowYear(flows, params, year - 1, account).months[11].closing;
+  }
+  const actual = sumsBy(flows, year, account, (f) => !f.planned);
+  const typed = typedBy(budgets, year, account);
+  const def = rowsOf(account);
+  const rows = [...def.in.map((r) => ({ ...r, kind: 'ricavo' })), ...def.out.map((r) => ({ ...r, kind: 'costo' }))]
+    .filter((r) => !r.from || year >= r.from)
+    .map((r) => {
+      const t = typed[r.key] ?? Array(12).fill(null);
+      return { ...r, typed: t, budget: t.map((v) => v ?? 0), actual: actual[r.key] ?? zeros12() };
+    });
+  const sum = (kind, field, m) => round2(rows.filter((r) => r.kind === kind).reduce((s, r) => s + r[field][m], 0));
+  const totals = { in: { budget: zeros12(), actual: zeros12() }, out: { budget: zeros12(), actual: zeros12() } };
+  const opening = { budget: zeros12(), actual: zeros12() };
+  const closing = { budget: zeros12(), actual: zeros12() };
+  for (const field of ['budget', 'actual']) {
+    let bal = round2(start);
+    for (let m = 0; m < 12; m++) {
+      totals.in[field][m] = sum('ricavo', field, m);
+      totals.out[field][m] = sum('costo', field, m);
+      opening[field][m] = bal;
+      bal = round2(bal + totals.in[field][m] - totals.out[field][m]);
+      closing[field][m] = bal;
+    }
+  }
+  return { year, account, rows, opening, closing, totals };
+}
+
+// Celle vuote del budget da proporre: confermati + previsti del mese (diversi da zero). [{ account, year, month, row_key, amount }]
+export function proposeBudget(flows, budgets, year, account = 'conto') {
+  const all = sumsBy(flows, year, account, () => true);
+  const typed = typedBy(budgets, year, account);
+  const out = [];
+  for (const [key, months] of Object.entries(all)) {
+    months.forEach((v, m) => {
+      if (v && (typed[key]?.[m] ?? null) === null) out.push({ account, year: Number(year), month: m + 1, row_key: key, amount: v });
+    });
+  }
+  return out.sort((a, b) => a.month - b.month || a.row_key.localeCompare(b.row_key));
+}
+
+// Budget di una riga per mese (0 dove vuota): per il collegamento con AirTM (riga Prelievi del conto)
+export function rowBudget(budgets, year, account, key) {
+  return (typedBy(budgets, year, account)[key] ?? Array(12).fill(null)).map((v) => v ?? 0);
+}
