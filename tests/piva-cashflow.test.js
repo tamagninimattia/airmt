@@ -1,5 +1,5 @@
 // P.IVA, CashFlow: movimenti di cassa per mese e saldi (dati inventati)
-import { test, eq } from './runner.js';
+import { test, eq, ok } from './runner.js';
 import * as CF from '../js/piva-cashflow-model.js';
 import { parseAmount } from '../js/format.js';
 
@@ -109,4 +109,38 @@ test('CashFlow: controlli delle spese', () => {
     { expense_date: '2026-02-01', category: 'pranzi', description: null, amount: 12.5, method: 'carta', planned: true, charged_on: null });
   eq(CF.validateExpense({ date: '2026-02-01', category: 'pec', amount: '6', method: 'conto', planned: false }, parseAmount).row.planned, false);
   eq(CF.expensesOf([exp('2026-05-01', 'pec', 1), exp('2025-05-01', 'pec', 1), exp('2026-01-01', 'spid', 1)], 2026).map((e) => e.expense_date), ['2026-01-01', '2026-05-01']);
+});
+
+test('CashFlow: Revolut dal 2027, giroconti e spese con Revolut', () => {
+  const today = '2027-03-15';
+  const flows = CF.cashFlows({ invoices: [], today,
+    transfers: [{ transfer_date: '2027-01-05', amount: 500, direction: 'to_revolut', planned: false },
+      { transfer_date: '2027-04-05', amount: 100, direction: 'from_revolut', planned: true }],
+    expenses: [{ expense_date: '2027-02-10', category: 'pec', amount: 30, method: 'revolut', planned: false },
+      { expense_date: '2027-02-11', category: 'pec', amount: 20, method: 'conto', planned: false },
+      { expense_date: '2027-02-12', category: 'pranzi', amount: 40, method: 'carta', planned: false, charged_on: '2027-03-15' }] });
+  const params = [{ year: 2026, cash_opening: 1000 }];
+  const conto = CF.cashflowYear(flows, params, 2027, 'conto');
+  const rev = CF.cashflowYear(flows, params, 2027, 'revolut');
+  // conto: 1000 − 500 a Revolut − 20 PEC − 40 carta + 100 da Revolut
+  eq([conto.months[0].to_revolut, conto.months[1].exp_pec, conto.months[2].exp_pranzi, conto.months[3].from_revolut, conto.months[3].inSum, conto.months[11].closing],
+    [500, 20, 40, 100, 100, 540]);
+  // Revolut parte da 0: + 500 − 30 PEC − 100 al conto (previsto)
+  eq([rev.months[0].opening, rev.months[0].from_conto, rev.months[1].exp_pec, rev.months[3].to_conto, rev.months[3].planned.to_conto, rev.months[11].closing],
+    [0, 500, 30, 100, 100, 370]);
+  eq(CF.cashflowYear(flows, params, 2026, 'revolut'), null);
+  eq(CF.cashflowYear(flows, params, 2028, 'revolut').months[0].opening, 370);
+  // grafico: saldo di Revolut giorno per giorno
+  const dd = CF.dailyBalances(flows, params, 2027, 'revolut');
+  eq([dd.days.find((d) => d.date === '2027-01-05').balance, dd.days.at(-1).balance, CF.dailyBalances(flows, params, 2026, 'revolut')], [500, 370, null]);
+  eq(CF.kindLabel('to_conto'), 'Giroconto al conto principale');
+  // righe: le categorie calcolate della carta non sono di Revolut
+  ok(!CF.rowsOf('revolut').out.some((r) => r.key === 'exp_bollo_carta'), 'niente bollo carta su Revolut');
+  // controlli
+  eq(CF.validateTransfer({ date: '2027-02-01', amount: '250', direction: 'to_revolut', note: ' ', planned: true }, parseAmount).row,
+    { transfer_date: '2027-02-01', amount: 250, direction: 'to_revolut', note: null, planned: true });
+  eq(CF.validateTransfer({ date: '2026-12-01', amount: '0', direction: 'x' }, parseAmount).errors.length, 3);
+  eq(CF.validateExpense({ date: '2026-12-01', category: 'pec', amount: '5', method: 'revolut' }, parseAmount).errors.length, 1);
+  eq(CF.validateExpense({ date: '2027-01-01', category: 'pec', amount: '5', method: 'revolut', planned: false }, parseAmount).row.planned, false);
+  ok(CF.isDirect('revolut') && CF.isDirect('conto') && CF.isDirect(undefined) && !CF.isDirect('carta'), 'pagamenti diretti');
 });

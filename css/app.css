@@ -1637,3 +1637,6 @@ dialog.sheet.piva-ded { width: min(64rem, calc(100vw - 2rem)); }
 .cf-link select { width: auto; min-height: 0; padding: .25rem .5rem; }
 .cf-link .hint { margin: 0; }
 .piva-list .badge.airtm { background: var(--good-soft); color: var(--good); margin-left: .4rem; }
+/* CashFlow con più conti: titolo di ogni prospetto; Panoramica: un grafico per conto (deciso con Mattia) */
+.piva-cashflow h2.cf-account { margin: 1.5rem 0 .5rem; font-size: 1.1rem; }
+.piva-balance-chart + .piva-balance-chart { margin-top: 1.75rem; padding-top: 1.25rem; border-top: 1px solid var(--line-soft); }

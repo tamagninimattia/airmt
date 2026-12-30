@@ -66,6 +66,8 @@ async function loadTab() {
     catch { S.expenses = []; S.expensesMissing = true; }   // tabella non ancora creata
     try { S.cashChecks = await rowsAll(() => sb.from('piva_cash_checks').select('*').order('year').order('month')); S.checksMissing = false; }
     catch { S.cashChecks = []; S.checksMissing = true; }   // tabella non ancora creata
+    try { S.transfers = await rowsAll(() => sb.from('piva_transfers').select('*').order('transfer_date').order('id')); S.transfersMissing = false; }
+    catch { S.transfers = []; S.transfersMissing = true; }   // tabella non ancora creata
     // voci di ricavo e causali di AirTM, per il collegamento dei prelievi (dal 2027, deciso con Mattia)
     try {
       [S.airtmAccounts, S.airtmCausali] = await Promise.all([
@@ -125,7 +127,7 @@ function cashFlowsNow() {
   const cnYears = C.cnpadcYears(S.invoices, S.params, S.cnpadcPayments, S.today);
   const taxYears = T.taxYears(S.invoices, S.params, cnYears, S.cnpadcPayments, S.taxPayments, S.today);
   return CF.cashFlows({ invoices: S.invoices, stampPayments: S.payments, taxPayments: S.taxPayments, cnPayments: S.cnpadcPayments,
-    withdrawals: S.withdrawals, expenses: S.expenses, stampYears: M.stampYears(S.invoices, S.payments, S.today), taxYears, cnYears, today: S.today });
+    withdrawals: S.withdrawals, expenses: S.expenses, transfers: S.transfers ?? [], stampYears: M.stampYears(S.invoices, S.payments, S.today), taxYears, cnYears, today: S.today });
 }
 
 // Saldo del conto giorno per giorno nell'anno scelto, previsti compresi (deciso con Mattia)
@@ -139,12 +141,15 @@ function balanceCard() {
   const paint = () => {
     tabs.replaceChildren(...years.map((y) => h('a', { href: '#/piva/panoramica', 'aria-current': y === year ? 'page' : null,
       onclick: (ev) => { ev.preventDefault(); year = y; remember('panoramica.saldo', String(y)); paint(); } }, String(y))));
-    const { days } = CF.dailyBalances(cashFlowsNow(), S.params, year);
-    box.replaceChildren(balanceChart({ title: `Saldo del conto ${year}`,
-      caption: 'a fine giornata, con i movimenti previsti alla loro data (carta e MT alla data di addebito)',
-      days, today: S.today,
-      describe: (d) => d.items.map((i) => h('div', { class: 'cf-tip-item' + (i.planned ? ' planned' : '') },
-        h('span', null, CF.kindLabel(i.kind) + (i.planned ? ' (previsto)' : '')), h('span', null, (i.amount > 0 ? '+' : '−') + fmtAmount(Math.abs(i.amount))))) }));
+    // un grafico per conto: conto principale e, dal 2027, Revolut sotto (deciso con Mattia)
+    const flows = cashFlowsNow();
+    const describe = (d) => d.items.map((i) => h('div', { class: 'cf-tip-item' + (i.planned ? ' planned' : '') },
+      h('span', null, CF.kindLabel(i.kind) + (i.planned ? ' (previsto)' : '')), h('span', null, (i.amount > 0 ? '+' : '−') + fmtAmount(Math.abs(i.amount)))));
+    box.replaceChildren(...CF.ACCOUNTS.filter((a) => year >= a.from).map((a) => h('div', { class: 'piva-balance-chart' },
+      balanceChart({ title: a.key === 'conto' ? `Saldo del conto ${year}` : `Saldo ${a.label} ${year}`,
+        caption: a.key === 'conto' ? 'a fine giornata, con i movimenti previsti alla loro data (carta e MT alla data di addebito)'
+          : 'a fine giornata, con i movimenti previsti alla loro data',
+        days: CF.dailyBalances(flows, S.params, year, a.key).days, today: S.today, describe }))));
   };
   paint();
   return h('section', { class: 'card piva-balance' }, tabs, box,
@@ -724,7 +729,6 @@ function drawCashflow() {
   if (!years.includes(year)) year = years.includes(thisYear) ? thisYear : years[0];
   remember('cashflow.anno', String(year));
   const flows = cashFlowsNow();
-  const cf = CF.cashflowYear(flows, S.params, year);
   const curMonth = year === thisYear ? Number(S.today.slice(5, 7)) - 1 : -1;
 
   const amount = (v) => (v ? fmtAmount(v) : '');
@@ -748,63 +752,198 @@ function drawCashflow() {
     return el;
   };
   const sign = (v) => (v < 0 ? ' bad' : '');
-  const months = cf.months;
   // righe delle categorie di spesa: solo quelle con importi nell'anno, salvo «Mostra anche le righe a zero» (deciso con Mattia)
   const showZero = recall('cashflow.zero', '') === '1';
   const zeroBox = h('input', { type: 'checkbox', class: 'switch', checked: showZero,
     onchange: (ev) => { remember('cashflow.zero', ev.target.checked ? '1' : ''); draw(); } });
-  const outRows = CF.OUT_ROWS.filter((r) => !r.expense || showZero || months.some((c) => c[r.key]));
-  const checkOf = (m) => S.cashChecks.find((r) => Number(r.year) === year && Number(r.month) === m + 1);
-  const real = (m) => { const r = checkOf(m); return r ? Number(r.balance) : null; };
-  const saveReal = async (m, v) => {
-    const r = checkOf(m);
-    if (v === null) { if (r) await rows(sb.from('piva_cash_checks').delete().eq('id', r.id)); }
-    else if (r) await rows(sb.from('piva_cash_checks').update({ balance: v }).eq('id', r.id));
-    else await rows(sb.from('piva_cash_checks').insert({ year, month: m + 1, balance: v }));
+
+  // un prospetto per conto: conto principale e, dal 2027, Revolut (deciso con Mattia)
+  const accounts = CF.ACCOUNTS.filter((a) => year >= a.from);
+  const table = (account) => {
+    const cf = CF.cashflowYear(flows, S.params, year, account.key);
+    const months = cf.months;
+    const rowsOf = CF.rowsOf(account.key);
+    const visible = (r) => (!r.from || year >= r.from) && (!r.expense || showZero || months.some((c) => c[r.key]));
+    const inRows = rowsOf.in.filter(visible);
+    const outRows = rowsOf.out.filter(visible);
+    const checkOf = (m) => S.cashChecks.find((r) => (r.account ?? 'conto') === account.key && Number(r.year) === year && Number(r.month) === m + 1);
+    const real = (m) => { const r = checkOf(m); return r ? Number(r.balance) : null; };
+    const saveReal = async (m, v) => {
+      const r = checkOf(m);
+      if (v === null) { if (r) await rows(sb.from('piva_cash_checks').delete().eq('id', r.id)); }
+      else if (r) await rows(sb.from('piva_cash_checks').update({ balance: v }).eq('id', r.id));
+      else await rows(sb.from('piva_cash_checks').insert({ year, month: m + 1, balance: v, ...(account.key === 'conto' ? {} : { account: account.key }) }));
+    };
+    const first = year === account.from;
+    const typed = account.key === 'conto' && first;
+    const carried = first ? (typed ? '' : 'parte da 0') : `riportato dal saldo finale di dicembre ${year - 1}`;
+    const line = (r) => h('tr', null, h('th', { scope: 'row' }, r.label), ...months.map((c) => flowCell(c, r.key)), h('td', { class: 'num strong' }, amount(cf.totals[r.key])));
+    const tbody = h('tbody', null,
+      h('tr', { class: 'cf-balance' }, h('th', { scope: 'row' }, 'Saldo iniziale'),
+        typed
+          ? h('td', { class: 'num' }, input(cf.manualOpening, ' ', `Saldo iniziale ${year}`, (v) => saveYearRow(year, { cash_opening: v })))
+          : h('td', { class: 'num' + sign(months[0].opening), title: `Saldo iniziale ${carried}` }, fmtAmount(months[0].opening)),
+        ...months.slice(1).map((c) => h('td', { class: 'num' + sign(c.opening) }, fmtAmount(c.opening))),
+        h('td', { class: 'num' + sign(months[0].opening) }, fmtAmount(months[0].opening))),
+      h('tr', { class: 'cf-section' }, h('th', { scope: 'rowgroup', colspan: 14 }, 'Entrate')),
+      ...inRows.map(line),
+      h('tr', { class: 'cf-section' }, h('th', { scope: 'rowgroup', colspan: 14 }, 'Uscite')),
+      ...outRows.map(line),
+      h('tr', { class: 'cf-balance' }, h('th', { scope: 'row' }, 'Saldo finale'),
+        ...months.map((c) => h('td', { class: 'num' + sign(c.closing) }, fmtAmount(c.closing))),
+        h('td', { class: 'num' + sign(months[11].closing) }, fmtAmount(months[11].closing))),
+      // saldo reale del conto a fine mese, scritto a mano, e differenza con il saldo finale (deciso con Mattia)
+      h('tr', { class: 'cf-real' }, h('th', { scope: 'row' }, 'Saldo reale'),
+        ...months.map((c, m) => h('td', { class: 'num' }, input(real(m), ' ', `Saldo reale ${account.label} ${MONTHS[m]} ${year}`, (v) => saveReal(m, v)))),
+        h('td', null, '')),
+      h('tr', { class: 'cf-diff' }, h('th', { scope: 'row' }, 'Differenza'),
+        ...months.map((c, m) => {
+          const r = real(m);
+          if (r === null) return h('td', null, '');
+          const diff = Math.round((r - c.closing) * 100) / 100;
+          return h('td', { class: 'num ' + (diff === 0 ? 'cf-ok' : 'cf-ko') }, fmtAmount(diff));
+        }),
+        h('td', null, '')));
+    return [
+      accounts.length > 1 ? h('h2', { class: 'cf-account' }, account.label) : '',
+      h('section', { class: 'card' }, h('div', { class: 'table-wrap' }, h('table', { class: 'list piva-list cf-table' },
+        h('thead', null, h('tr', null, h('th', null, ''), ...MONTHS.map((_, m) => th(m)), h('th', { class: 'num' }, 'Totale'))),
+        tbody))),
+      carried ? h('p', { class: 'muted small' }, `Saldo iniziale ${carried}.`) : ''];
   };
-  const carried = year > CF.FIRST_YEAR ? `riportato dal saldo finale di dicembre ${year - 1}` : '';
-  const tbody = h('tbody', null,
-    h('tr', { class: 'cf-balance' }, h('th', { scope: 'row' }, 'Saldo iniziale'),
-      year === CF.FIRST_YEAR
-        ? h('td', { class: 'num' }, input(cf.manualOpening, ' ', `Saldo iniziale ${year}`, (v) => saveYearRow(year, { cash_opening: v })))
-        : h('td', { class: 'num' + sign(months[0].opening), title: `Saldo iniziale ${carried}` }, fmtAmount(months[0].opening)),
-      ...months.slice(1).map((c) => h('td', { class: 'num' + sign(c.opening) }, fmtAmount(c.opening))),
-      h('td', { class: 'num' + sign(months[0].opening) }, fmtAmount(months[0].opening))),
-    h('tr', { class: 'cf-section' }, h('th', { scope: 'rowgroup', colspan: 14 }, 'Entrate')),
-    h('tr', null, h('th', { scope: 'row' }, 'Incassi fatture'), ...months.map((c) => flowCell(c, 'in')), h('td', { class: 'num strong' }, amount(cf.totals.in))),
-    h('tr', { class: 'cf-section' }, h('th', { scope: 'rowgroup', colspan: 14 }, 'Uscite')),
-    ...outRows.map((r) => h('tr', null, h('th', { scope: 'row' }, r.label),
-      ...months.map((c) => flowCell(c, r.key)),
-      h('td', { class: 'num strong' }, amount(cf.totals[r.key])))),
-    h('tr', { class: 'cf-balance' }, h('th', { scope: 'row' }, 'Saldo finale'),
-      ...months.map((c) => h('td', { class: 'num' + sign(c.closing) }, fmtAmount(c.closing))),
-      h('td', { class: 'num' + sign(months[11].closing) }, fmtAmount(months[11].closing))),
-    // saldo reale del conto a fine mese, scritto a mano, e differenza con il saldo finale (deciso con Mattia)
-    h('tr', { class: 'cf-real' }, h('th', { scope: 'row' }, 'Saldo reale'),
-      ...months.map((c, m) => h('td', { class: 'num' }, input(real(m), ' ', `Saldo reale ${MONTHS[m]} ${year}`, (v) => saveReal(m, v)))),
-      h('td', null, '')),
-    h('tr', { class: 'cf-diff' }, h('th', { scope: 'row' }, 'Differenza'),
-      ...months.map((c, m) => {
-        const r = real(m);
-        if (r === null) return h('td', null, '');
-        const diff = Math.round((r - c.closing) * 100) / 100;
-        return h('td', { class: 'num ' + (diff === 0 ? 'cf-ok' : 'cf-ko') }, fmtAmount(diff));
-      }),
-      h('td', null, '')));
+
   page(h('div', { class: 'cf-head' }, h('h1', null, 'CashFlow'),
       h('label', { class: 'check' }, zeroBox, ' Mostra anche le righe a zero')),
     S.cashMissing ? h('p', { class: 'hint warn' }, 'Prelievi non disponibili.' + SQL_HINT) : '',
     S.expensesMissing ? h('p', { class: 'hint warn' }, 'Spese non disponibili.' + SQL_HINT) : '',
+    S.transfersMissing && year >= CF.REVOLUT_FROM ? h('p', { class: 'hint warn' }, 'Giroconti con Revolut non disponibili.' + SQL_HINT) : '',
     h('nav', { class: 'tabs', 'aria-label': 'Anni' },
       years.map((y) => h('a', { href: `#/piva/cashflow/${y}`, 'aria-current': y === year ? 'page' : null }, String(y)))),
-    h('section', { class: 'card' }, h('div', { class: 'table-wrap' }, h('table', { class: 'list piva-list cf-table' },
-      h('thead', null, h('tr', null, h('th', null, ''), ...MONTHS.map((_, m) => th(m)), h('th', { class: 'num' }, 'Totale'))),
-      tbody))),
-    carried ? h('p', { class: 'muted small' }, `Saldo iniziale ${carried}.`) : '',
-    // prelievi e spese a sinistra, addebiti di carta e MT a destra (deciso con Mattia)
+    ...accounts.flatMap(table),
+    // prelievi e spese a sinistra; giroconti con Revolut e addebiti di carta e MT a destra (deciso con Mattia)
     h('div', { class: 'cf-lists' },
       h('div', { class: 'cf-col' }, withdrawalsCard(year), expensesCard(year)),
-      h('div', { class: 'cf-col' }, debitsCard(year, 'carta'), debitsCard(year, 'mt'))));
+      h('div', { class: 'cf-col' }, year >= CF.REVOLUT_FROM ? transfersCard(year) : '', debitsCard(year, 'carta'), debitsCard(year, 'mt'))));
+}
+
+// Giroconti tra conto principale e Revolut, dal 2027 (deciso con Mattia): come i prelievi, previsti finché non confermati
+function transfersCard(year) {
+  const list = CF.transfersOf(S.transfers ?? [], year);
+  const sum = (dir) => list.filter((t) => t.direction === dir).reduce((s, t) => s + Number(t.amount), 0);
+  const label = (t) => `il giroconto del ${fmtDate(t.transfer_date)}`;
+  return foldCard('giroconti', `Giroconti con Revolut ${year}`,
+    list.length ? `${list.length} · a Revolut ${fmtEuro(sum('to_revolut'))} · al conto ${fmtEuro(sum('from_revolut'))}` : 'nessuno',
+    h('button', { type: 'button', onclick: () => openTransfer(null, year) }, 'Aggiungi giroconto'),
+    list.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'list piva-list' },
+      h('thead', null, h('tr', null, h('th', null, 'Data'), h('th', null, 'Verso'), h('th', { class: 'num' }, 'Importo'), h('th', null, 'Note'), h('th', null, ''))),
+      h('tbody', null, list.map((t) => h('tr', { class: t.planned ? 'planned' : null, title: t.planned ? 'Previsto: da confermare' : null },
+        h('td', { class: 'nowrap' }, fmtDate(t.transfer_date)),
+        h('td', { class: 'nowrap' }, CF.directionLabel(t.direction)),
+        h('td', { class: 'num' }, fmtAmount(Number(t.amount))),
+        h('td', null, t.note ?? ''),
+        h('td', { class: 'act' },
+          t.planned ? h('button', { type: 'button', class: 'quiet piva-pay', title: 'Conferma il giroconto, con la sua data', 'aria-label': `Conferma ${label(t)}`, onclick: () => confirmTransfer(t) }, 'Conferma')
+            : h('button', { type: 'button', class: 'quiet piva-pay', title: 'Togli la conferma: il giroconto torna previsto', 'aria-label': `Togli la conferma del${label(t).slice(2)}`, onclick: () => setTransferPlanned(t, true) }, 'Togli'),
+          h('button', { type: 'button', class: 'icon-btn', title: 'Duplica', 'aria-label': `Duplica ${label(t)}`, onclick: () => openTransfer({ ...t, id: undefined }, year) }, '⧉'),
+          h('button', { type: 'button', class: 'icon-btn', title: 'Modifica', 'aria-label': `Modifica ${label(t)}`, onclick: () => openTransfer(t, year) }, '✎'),
+          h('button', { type: 'button', class: 'icon-btn', title: 'Elimina', 'aria-label': `Elimina ${label(t)}`, onclick: () => removeTransfer(t) }, '✕'))))),
+      h('tfoot', null, h('tr', null, h('td', { colspan: 5 }, `Totale (${list.length})`)))))
+      : h('p', { class: 'muted' }, 'Nessun giroconto nel ' + year + '.'));
+}
+
+function openTransfer(t, year) {
+  const editing = Boolean(t?.id);
+  const thisYear = Number(S.today.slice(0, 4));
+  const date = dateField('ct-date', t?.transfer_date ?? (year === thisYear ? S.today : `${year}-01-01`));
+  const amount = h('input', { id: 'ct-amount', inputmode: 'decimal', autocomplete: 'off', value: t ? fmtAmount(Number(t.amount)) : '' });
+  const note = h('input', { id: 'ct-note', autocomplete: 'off', maxlength: 300, value: t?.note ?? '' });
+  const direction = seg('Verso', CF.TRANSFER_DIRECTIONS.map((d) => ({ code: d.key, label: d.label })), t?.direction ?? recall('cashflow.giroconto', 'to_revolut'));
+  const confirmed = h('input', { type: 'checkbox', class: 'switch', id: 'ct-confirmed', checked: t ? !t.planned : date.input.value <= S.today });
+  let touched = Boolean(t);
+  confirmed.addEventListener('change', () => { touched = true; });
+  date.input.addEventListener('input', () => { if (!touched) confirmed.checked = date.input.value <= S.today; });
+  const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
+  const save = h('button', { type: 'submit' }, editing ? 'Salva' : 'Aggiungi');
+  const periodic = editing ? '' : h('button', { type: 'button', class: 'quiet', title: 'Ripeti il giroconto ogni mese, 2, 3, 6 mesi o anno, con importi anche diversi',
+    onclick: () => {
+      clearMsg();
+      const { errors } = CF.validateTransfer({ date: date.input.value, amount: amount.value.trim() === '' ? '1' : amount.value, direction: direction.get() }, parseAmount);
+      if (errors.length) { error.textContent = errors.join(' '); error.hidden = false; return; }
+      const base = { date: date.input.value, amount: amount.value.trim(), note: note.value.trim(), direction: direction.get(), confirmed: confirmed.checked };
+      dlg.close();
+      periodicDialog({ title: 'Giroconto periodico', subtitle: CF.directionLabel(base.direction),
+        hint: 'I giroconti con una data futura nascono previsti, in lilla nel CashFlow, finché non li confermi.',
+        date: base.date, amount: base.amount, text: base.note, textLabel: 'Note', table: 'piva_transfers',
+        count: (n) => (n === 1 ? 'Aggiungi 1 giroconto' : `Aggiungi ${n} giroconti`),
+        build: (d, a, text) => CF.validateTransfer({ date: d, amount: a, note: text, direction: base.direction, planned: !(base.confirmed && d <= S.today) }, parseAmount),
+        done: (recs) => `${recs.length === 1 ? 'Aggiunto 1 giroconto' : `Aggiunti ${recs.length} giroconti`}, ${span(recs, 'transfer_date')}.` });
+    } }, 'Periodico…');
+  const dlg = h('dialog', { class: 'sheet' },
+    h('form', { method: 'dialog', novalidate: true },
+      h('h2', null, editing ? 'Modifica giroconto' : 'Nuovo giroconto'),
+      h('label', { class: 'piva-issued' }, confirmed, h('span', null, 'Confermato'),
+        h('span', { class: 'hint' }, ' spento = previsto: nel CashFlow in lilla')),
+      h('div', { class: 'field' }, h('span', { class: 'label' }, 'Verso'), direction.el),
+      field('Data', date.el, 'ct-date'), field('Importo', amount, 'ct-amount'), field('Note', note, 'ct-note'),
+      error,
+      h('div', { class: 'actions' }, save, periodic, h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Annulla'))));
+  dlg.addEventListener('close', () => dlg.remove());
+  dlg.querySelector('form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    clearMsg();
+    const { row, errors } = CF.validateTransfer({ date: date.input.value, amount: amount.value, note: note.value, direction: direction.get(), planned: !confirmed.checked }, parseAmount);
+    if (errors.length) { error.textContent = errors.join(' '); error.hidden = false; return; }
+    save.disabled = true;
+    try {
+      if (editing) await rows(sb.from('piva_transfers').update(row).eq('id', t.id));
+      else await rows(sb.from('piva_transfers').insert(row));
+      remember('cashflow.giroconto', row.direction);
+      dlg.close();
+      say(`Giroconto del ${fmtDate(row.transfer_date)} ${editing ? 'modificato' : 'aggiunto'}.`);
+      await reload();
+    } catch (e) {
+      error.textContent = 'Giroconto non salvato: ' + e.message + '.' + SQL_HINT;
+      error.hidden = false;
+      save.disabled = false;
+    }
+  });
+  document.body.append(dlg);
+  dlg.showModal();
+  (editing ? amount : date.input).focus();
+}
+
+function confirmTransfer(t) {
+  confirmDateDialog({ title: 'Conferma il giroconto',
+    lines: [h('span', null, CF.directionLabel(t.direction), ': ', h('b', null, fmtEuro(Number(t.amount))), t.note ? ` · ${t.note}` : '')],
+    date: t.transfer_date, label: 'Data del giroconto',
+    onSave: async (date) => {
+      await rows(sb.from('piva_transfers').update({ planned: false, transfer_date: date }).eq('id', t.id));
+      say(`Giroconto di ${fmtEuro(Number(t.amount))} confermato con data ${fmtDate(date)}.`);
+    } });
+}
+
+async function setTransferPlanned(t, planned) {
+  if (!await confirmBox({ title: 'Togliere la conferma del giroconto?',
+    lines: [`${fmtEuro(Number(t.amount))} del ${fmtDate(t.transfer_date)}: torna previsto.`], ok: 'Togli la conferma' })) return;
+  clearMsg();
+  try {
+    await rows(sb.from('piva_transfers').update({ planned }).eq('id', t.id));
+    say(`Giroconto del ${fmtDate(t.transfer_date)} di nuovo previsto.`);
+    await reload();
+  } catch (e) {
+    say('Conferma non tolta: ' + e.message + '.' + SQL_HINT, true);
+  }
+}
+
+async function removeTransfer(t) {
+  if (!await confirmBox({ title: 'Eliminare il giroconto?', lines: [`${CF.directionLabel(t.direction)}: ${fmtEuro(Number(t.amount))} del ${fmtDate(t.transfer_date)}`], ok: 'Elimina', danger: true })) return;
+  try {
+    await rows(sb.from('piva_transfers').delete().eq('id', t.id));
+    say(`Giroconto del ${fmtDate(t.transfer_date)} eliminato.`);
+    await reload();
+  } catch (e) {
+    say('Giroconto non eliminato: ' + e.message + '.', true);
+  }
 }
 
 // Riquadro comprimibile sotto il CashFlow (deciso con Mattia): aperto o chiuso si ricorda nel browser
@@ -1031,10 +1170,11 @@ function openExpense(e, year) {
     h('span', { class: 'hint' }, ' spenta = prevista: nel CashFlow in lilla'));
   const cardHint = h('p', { class: 'hint' });
   const paint = (m) => {
-    confirmRow.hidden = m !== 'conto';
+    confirmRow.hidden = !CF.isDirect(m);
     cardHint.hidden = m === 'conto';
     cardHint.textContent = m === 'carta' ? 'Addebitata sul conto il 15 del mese dopo, con le altre spese con carta: resta prevista finché non confermi l\'addebito.'
-      : m === 'mt' ? 'Addebitata sul conto il 1° del mese dopo, con le altre spese anticipate da MT: resta prevista finché non confermi l\'addebito.' : '';
+      : m === 'mt' ? 'Addebitata sul conto il 1° del mese dopo, con le altre spese anticipate da MT: resta prevista finché non confermi l\'addebito.'
+      : m === 'revolut' ? `Esce da Revolut alla sua data (dal ${CF.REVOLUT_FROM}).` : '';
   };
   const method = seg('Pagamento', CF.METHODS.map((m) => ({ code: m.key, label: m.label })), e?.method ?? lastUsed.method ?? 'conto', paint);
   paint(method.get());
@@ -1069,9 +1209,9 @@ function openExpense(e, year) {
     clearMsg();
     const m = method.get();
     // carta e MT: una spesa già confermata con il suo addebito resta confermata; una nuova è prevista
-    const keep = editing && e.method === m && m !== 'conto' && e.planned === false;
+    const keep = editing && e.method === m && !CF.isDirect(m) && e.planned === false;
     const { row, errors } = CF.validateExpense({ date: date.input.value, category: category.value, description: description.value,
-      amount: amount.value, method: m, planned: m === 'conto' ? !confirmed.checked : !keep, charged_on: keep ? e.charged_on : null }, parseAmount);
+      amount: amount.value, method: m, planned: CF.isDirect(m) ? !confirmed.checked : !keep, charged_on: keep ? e.charged_on : null }, parseAmount);
     if (errors.length) { error.textContent = errors.join(' '); error.hidden = false; return; }
     save.disabled = true;
     try {
@@ -1267,7 +1407,7 @@ const span = (recs, key) => { const d = recs.map((r) => r[key]).sort(); return d
 
 // Spesa periodica (deciso con Mattia)
 function openExpensePeriodic(base) {
-  const conto = base.method === 'conto';
+  const conto = CF.isDirect(base.method);
   periodicDialog({ title: 'Spesa periodica', subtitle: `${CF.categoryLabel(base.category)} · ${CF.methodLabel(base.method)}`,
     hint: conto ? 'Le spese con una data futura nascono previste, in lilla nel CashFlow, finché non le confermi.'
       : 'Restano previste finché non confermi l\'addebito del mese.',

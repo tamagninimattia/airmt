@@ -47,12 +47,27 @@ export const EXPENSE_CATEGORIES = [
   { key: 'altro', label: 'Altro', describe: true },
 ];
 export const categoryLabel = (key) => EXPENSE_CATEGORIES.find((c) => c.key === key)?.label ?? key;
+// direct: la spesa esce alla sua data dal conto indicato (account); carta e MT si addebitano il mese dopo sul conto
 export const METHODS = [
-  { key: 'conto', label: 'Conto' },
+  { key: 'conto', label: 'Conto', direct: true, account: 'conto' },
   { key: 'carta', label: 'Carta di credito', day: 15 },
   { key: 'mt', label: 'Anticipata da MT', day: 1 },
+  { key: 'revolut', label: 'Revolut', direct: true, account: 'revolut' },
 ];
 export const methodLabel = (key) => METHODS.find((m) => m.key === key)?.label ?? key;
+export const isDirect = (method) => !method || METHODS.find((m) => m.key === method)?.direct === true;
+// Revolut (deciso con Mattia): conto parallelo dal 2027, saldo iniziale 0, alimentato con giroconti dal conto
+// principale; ci passano solo spese (pagamento «Revolut») e giroconti (tabella piva_transfers).
+export const REVOLUT_FROM = 2027;
+export const ACCOUNTS = [
+  { key: 'conto', label: 'Conto corrente', from: 2026 },
+  { key: 'revolut', label: 'Revolut', from: REVOLUT_FROM },
+];
+export const accountFrom = (account) => ACCOUNTS.find((a) => a.key === account)?.from ?? 2026;
+export const TRANSFER_DIRECTIONS = [
+  { key: 'to_revolut', label: 'Dal conto a Revolut' },
+  { key: 'from_revolut', label: 'Da Revolut al conto' },
+];
 export const CARD_STAMP = 2;
 export const CARD_STAMP_THRESHOLD = 77.47;
 export const OUT_ROWS = [
@@ -60,9 +75,20 @@ export const OUT_ROWS = [
   { key: 'tax', label: 'Versamento imposte' },
   { key: 'cnpadc', label: 'Versamento contributi' },
   ...EXPENSE_CATEGORIES.map((c) => ({ key: 'exp_' + c.key, label: c.label, expense: true })),
+  { key: 'to_revolut', label: 'Giroconto a Revolut', from: REVOLUT_FROM },
   { key: 'withdrawals', label: 'Prelievi' },
 ];
-export const KINDS = ['in', ...OUT_ROWS.map((r) => r.key)];
+// Righe di entrata e di uscita di ogni conto (deciso con Mattia)
+const ROWS = {
+  conto: { in: [{ key: 'in', label: 'Incassi fatture' }, { key: 'from_revolut', label: 'Giroconto da Revolut', from: REVOLUT_FROM }], out: OUT_ROWS },
+  revolut: { in: [{ key: 'from_conto', label: 'Giroconto dal conto principale' }],
+    out: [...EXPENSE_CATEGORIES.filter((c) => !c.auto).map((c) => ({ key: 'exp_' + c.key, label: c.label, expense: true })),
+      { key: 'to_conto', label: 'Giroconto al conto principale' }] },
+};
+export const rowsOf = (account = 'conto') => ROWS[account] ?? ROWS.conto;
+export const KINDS = [...new Set(Object.values(ROWS).flatMap((r) => [...r.in, ...r.out].map((x) => x.key)))];
+const IN_KEYS = new Set(Object.values(ROWS).flatMap((r) => r.in.map((x) => x.key)));
+export const isIncome = (kind) => IN_KEYS.has(kind);
 
 const later = (date, today) => (date < today ? today : date);
 const pad = (n) => String(n).padStart(2, '0');
@@ -104,16 +130,27 @@ export function debits(expenses, method) {
 // Data di cassa di una spesa: dal conto la sua data; carta e MT l'addebito (confermato o al giorno fisso del mese dopo)
 function expenseFlow(e, today) {
   const planned = e.planned !== false;
-  const date = e.method === 'conto' || !e.method ? e.expense_date : (!planned && e.charged_on) || debitDate(nextMonth(e.expense_date), e.method);
-  return { kind: 'exp_' + e.category, date: planned ? later(date, today) : date, amount: Number(e.amount), planned };
+  const direct = isDirect(e.method);
+  const date = direct ? e.expense_date : (!planned && e.charged_on) || debitDate(nextMonth(e.expense_date), e.method);
+  const account = direct ? METHODS.find((m) => m.key === (e.method || 'conto')).account : 'conto';
+  return { account, kind: 'exp_' + e.category, date: planned ? later(date, today) : date, amount: Number(e.amount), planned };
 }
 
 /**
  * Movimenti di cassa: [{ kind: 'in' | 'stamp' | 'tax' | 'cnpadc' | 'withdrawals' | 'exp_<categoria>', date, amount, planned }].
  * stampYears, taxYears, cnYears: dai rispettivi modelli (per i residui da versare); payments: tabelle dei versamenti.
  */
-export function cashFlows({ invoices, stampPayments = [], taxPayments = [], cnPayments = [], withdrawals = [], expenses = [], stampYears = [], taxYears = [], cnYears = [], today }) {
+export function cashFlows({ invoices, stampPayments = [], taxPayments = [], cnPayments = [], withdrawals = [], expenses = [], transfers = [], stampYears = [], taxYears = [], cnYears = [], today }) {
   const out = [];
+  // giroconti tra conto principale e Revolut: un'uscita da un conto e un'entrata nell'altro, alla stessa data
+  for (const t of transfers) {
+    const planned = t.planned === true;
+    const date = planned ? later(t.transfer_date, today) : t.transfer_date;
+    const amount = Number(t.amount);
+    const toRevolut = t.direction === 'to_revolut';
+    out.push({ account: 'conto', kind: toRevolut ? 'to_revolut' : 'from_revolut', date, amount, planned });
+    out.push({ account: 'revolut', kind: toRevolut ? 'from_conto' : 'to_conto', date, amount, planned });
+  }
   for (const inv of invoices) {
     const amount = invoiceTotal(inv);
     if (isIssued(inv) && inv.paid_date && inv.paid_date <= today) out.push({ kind: 'in', date: inv.paid_date, amount, planned: false });
@@ -150,32 +187,38 @@ export function cashFlows({ invoices, stampPayments = [], taxPayments = [], cnPa
  * Prospetto di un anno: { year, manualOpening, months: [{ opening, in, stamp, tax, cnpadc, withdrawals, out, closing,
  * planned: { … } }], totals: { in, stamp, tax, cnpadc, withdrawals, out } }. params: righe di piva_years (cash_opening).
  */
-export function cashflowYear(flows, params, year) {
+export function cashflowYear(flows, params, year, account = 'conto') {
+  const from = accountFrom(account);
+  if (year < from) return null;
+  const rows = rowsOf(account);
+  const mine = flows.filter((f) => (f.account ?? 'conto') === account);
   let closing = 0;
   let result = null;
-  for (let y = FIRST_YEAR; y <= year; y++) {
+  for (let y = from; y <= year; y++) {
     const row = params.find((r) => Number(r.year) === y);
-    // saldo iniziale scritto a mano solo nel primo anno; dopo è sempre il saldo finale dell'anno prima (deciso con Mattia)
-    const manualOpening = y !== FIRST_YEAR || row?.cash_opening === null || row?.cash_opening === undefined || row?.cash_opening === '' ? null : Number(row.cash_opening);
+    // saldo iniziale scritto a mano solo nel primo anno del conto principale (Revolut parte da 0); dopo è sempre il
+    // saldo finale dell'anno prima (deciso con Mattia)
+    const manualOpening = account !== 'conto' || y !== FIRST_YEAR || row?.cash_opening === null || row?.cash_opening === undefined || row?.cash_opening === '' ? null : Number(row.cash_opening);
     let opening = manualOpening ?? closing;
     const months = [];
     for (let m = 0; m < 12; m++) {
       const cell = { opening: round2(opening), planned: {} };
       for (const k of KINDS) { cell[k] = 0; cell.planned[k] = 0; }
-      for (const f of flows) {
+      for (const f of mine) {
         if (Number(f.date.slice(0, 4)) !== y || Number(f.date.slice(5, 7)) - 1 !== m) continue;
         cell[f.kind] = round2(cell[f.kind] + f.amount);
         if (f.planned) cell.planned[f.kind] = round2(cell.planned[f.kind] + f.amount);
       }
-      cell.out = round2(OUT_ROWS.reduce((s, r) => s + cell[r.key], 0));
-      cell.closing = round2(cell.opening + cell.in - cell.out);
+      cell.inSum = round2(rows.in.reduce((s, r) => s + cell[r.key], 0));
+      cell.out = round2(rows.out.reduce((s, r) => s + cell[r.key], 0));
+      cell.closing = round2(cell.opening + cell.inSum - cell.out);
       opening = cell.closing;
       months.push(cell);
     }
     closing = opening;
     if (y === year) {
       const totals = {};
-      for (const k of [...KINDS, 'out']) totals[k] = round2(months.reduce((s, c) => s + c[k], 0));
+      for (const k of [...KINDS, 'inSum', 'out']) totals[k] = round2(months.reduce((s, c) => s + c[k], 0));
       result = { year, manualOpening, months, totals };
     }
   }
@@ -234,29 +277,51 @@ export function validateExpense(input, parse) {
   const amount = text === '' ? NaN : parse(text);
   if (Number.isNaN(amount) || amount <= 0) errors.push('Scrivi l\'importo della spesa, maggiore di zero.');
   const method = METHODS.some((m) => m.key === input.method) ? input.method : 'conto';
-  const planned = method === 'conto' ? Boolean(input.planned) : input.planned !== false;
+  if (method === 'revolut' && date && date < `${REVOLUT_FROM}-01-01`) errors.push(`Revolut si usa dal ${REVOLUT_FROM}: scegli un altro pagamento o una data dal ${REVOLUT_FROM}.`);
+  const direct = isDirect(method);
+  const planned = direct ? Boolean(input.planned) : input.planned !== false;
   return { row: { expense_date: date, category: input.category, description: description || null, amount: round2(amount), method,
-    planned, charged_on: method === 'conto' || planned ? null : input.charged_on ?? null }, errors };
+    planned, charged_on: direct || planned ? null : input.charged_on ?? null }, errors };
+}
+
+// Giroconti di un anno, per data
+export const transfersOf = (list, year) => list.filter((t) => Number(String(t.transfer_date).slice(0, 4)) === year)
+  .sort((a, b) => String(a.transfer_date).localeCompare(String(b.transfer_date)));
+export const directionLabel = (key) => TRANSFER_DIRECTIONS.find((d) => d.key === key)?.label ?? key;
+
+// Controllo di un giroconto: { row, errors }
+export function validateTransfer(input, parse) {
+  const errors = [];
+  const date = String(input.date ?? '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) errors.push('Scrivi la data del giroconto.');
+  else if (date < `${REVOLUT_FROM}-01-01`) errors.push(`I giroconti con Revolut partono dal ${REVOLUT_FROM}.`);
+  const text = String(input.amount ?? '').trim();
+  const amount = text === '' ? NaN : parse(text);
+  if (Number.isNaN(amount) || amount <= 0) errors.push('Scrivi l\'importo del giroconto, maggiore di zero.');
+  const direction = TRANSFER_DIRECTIONS.some((d) => d.key === input.direction) ? input.direction : null;
+  if (!direction) errors.push('Scegli il verso del giroconto.');
+  return { row: { transfer_date: date, amount: round2(amount), direction, note: String(input.note ?? '').trim() || null, planned: Boolean(input.planned) }, errors };
 }
 
 // Anni del prospetto: dal 2026 all'anno dopo quello di oggi
-export const kindLabel = (kind) => (kind === 'in' ? 'Incassi fatture' : OUT_ROWS.find((r) => r.key === kind)?.label ?? kind);
+export const kindLabel = (kind) => Object.values(ROWS).flatMap((r) => [...r.in, ...r.out]).find((r) => r.key === kind)?.label ?? kind;
 
 /**
  * Saldo del conto giorno per giorno di un anno (deciso con Mattia, grafico della Panoramica): dal saldo iniziale
  * di gennaio del prospetto, ogni movimento alla sua data (previsti compresi; carta e MT alla data di addebito).
  * { opening, days: [{ date, balance, items: [{ kind, amount (+ entrata, − uscita), planned }], planned }] }
  */
-export function dailyBalances(flows, params, year) {
-  const cf = cashflowYear(flows, params, year);
+export function dailyBalances(flows, params, year, account = 'conto') {
+  const cf = cashflowYear(flows, params, year, account);
+  if (!cf) return null;
   const byDay = new Map();
   for (const f of flows) {
-    if (Number(f.date.slice(0, 4)) !== year || !f.amount) continue;
+    if ((f.account ?? 'conto') !== account || Number(f.date.slice(0, 4)) !== year || !f.amount) continue;
     if (!byDay.has(f.date)) byDay.set(f.date, new Map());
     const day = byDay.get(f.date);
     const key = f.kind + (f.planned ? ':p' : '');
     const prev = day.get(key);
-    const amount = f.kind === 'in' ? f.amount : -f.amount;
+    const amount = isIncome(f.kind) ? f.amount : -f.amount;
     day.set(key, { kind: f.kind, amount: round2((prev?.amount ?? 0) + amount), planned: Boolean(f.planned) });
   }
   let balance = cf.months[0].opening;

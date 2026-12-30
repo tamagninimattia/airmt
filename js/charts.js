@@ -242,12 +242,15 @@ export function balanceChart({ title, caption, days, today, describe = () => [] 
         s('line', { x1: x(past), x2: x(past), y1: T, y2: H - B }),
         s('text', { x: x(past) + (past > n / 2 ? -4 : 4), y: H - B - 5, 'text-anchor': past > n / 2 ? 'end' : 'start' }, 'oggi')),
       // etichette dati selettive: minimo dopo oggi (sotto il punto, verso l'interno) e fine anno (a destra)
-      low && low !== last && (() => {
+      // il minimo non si ripete se coincide con il valore di fine anno; vicino all'asse va sopra il punto
+      low && low !== last && low.balance !== last.balance && (() => {
         const lx = x(days.indexOf(low));
+        const ly = y(low.balance);
         const left = lx - L > 90;
+        const below = ly + 16 < H - B - 2;
         return s('g', null,
-          s('circle', { cx: lx, cy: y(low.balance), r: 4, class: 'dot forecast' }),
-          s('text', { x: lx + (left ? -6 : 6), y: y(low.balance) + 16, class: 'value', 'text-anchor': left ? 'end' : 'start' }, `minimo ${whole(low.balance)}`));
+          s('circle', { cx: lx, cy: ly, r: 4, class: 'dot forecast' }),
+          s('text', { x: lx + (left ? -6 : 6), y: below ? ly + 16 : ly - 8, class: 'value', 'text-anchor': left ? 'end' : 'start' }, `minimo ${whole(low.balance)}`));
       })(),
       s('circle', { cx: x(n - 1), cy: y(last.balance), r: 4, class: 'dot ' + (past < n - 1 ? 'forecast' : 'actual') }),
       s('text', { x: x(n - 1) + 8, y: y(last.balance) + 4, class: 'value', 'text-anchor': 'start' }, whole(last.balance)),

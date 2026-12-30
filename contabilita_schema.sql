@@ -1489,7 +1489,7 @@ create table if not exists public.piva_expenses (
   category text not null,
   description text,
   amount numeric(14,2) not null check (amount > 0),
-  method text not null default 'conto' check (method in ('conto', 'carta', 'mt')),
+  method text not null default 'conto' check (method in ('conto', 'carta', 'mt', 'revolut')),
   planned boolean not null default false,
   charged_on date,
   created_at timestamptz not null default now());
@@ -1520,3 +1520,26 @@ grant select, insert, update, delete on public.piva_cash_checks to authenticated
 alter table public.accounts add column if not exists piva_withdrawals boolean not null default false;
 create unique index if not exists accounts_piva_withdrawals_one on public.accounts (user_id) where piva_withdrawals;
 alter table public.piva_withdrawals add column if not exists entry_id uuid references public.entries(id) on delete set null;
+
+-- P.IVA, CashFlow: Revolut, conto parallelo dal 2027 (deciso con Mattia): spese pagate con Revolut, giroconti con il
+-- conto principale e saldo reale per conto.
+alter table public.piva_expenses drop constraint if exists piva_expenses_method_check;
+alter table public.piva_expenses add constraint piva_expenses_method_check check (method in ('conto', 'carta', 'mt', 'revolut'));
+create table if not exists public.piva_transfers (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  transfer_date date not null,
+  amount numeric(14,2) not null check (amount > 0),
+  direction text not null check (direction in ('to_revolut', 'from_revolut')),
+  note text,
+  planned boolean not null default false,
+  created_at timestamptz not null default now());
+create index if not exists idx_piva_transfers_user on public.piva_transfers (user_id, transfer_date);
+alter table public.piva_transfers enable row level security;
+drop policy if exists "own rows" on public.piva_transfers;
+create policy "own rows" on public.piva_transfers for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+grant select, insert, update, delete on public.piva_transfers to authenticated;
+alter table public.piva_cash_checks add column if not exists account text not null default 'conto' check (account in ('conto', 'revolut'));
+alter table public.piva_cash_checks drop constraint if exists piva_cash_checks_user_id_year_month_key;
+create unique index if not exists piva_cash_checks_account_month on public.piva_cash_checks (user_id, account, year, month);
