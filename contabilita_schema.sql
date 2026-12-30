@@ -1499,3 +1499,18 @@ drop policy if exists "own rows" on public.piva_expenses;
 create policy "own rows" on public.piva_expenses for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 grant select, insert, update, delete on public.piva_expenses to authenticated;
+
+-- P.IVA, CashFlow: saldo reale del conto a fine mese, per il confronto con il saldo finale (deciso con Mattia)
+create table if not exists public.piva_cash_checks (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  year int not null,
+  month int not null check (month between 1 and 12),
+  balance numeric(14,2) not null,
+  created_at timestamptz not null default now(),
+  unique (user_id, year, month));
+alter table public.piva_cash_checks enable row level security;
+drop policy if exists "own rows" on public.piva_cash_checks;
+create policy "own rows" on public.piva_cash_checks for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+grant select, insert, update, delete on public.piva_cash_checks to authenticated;

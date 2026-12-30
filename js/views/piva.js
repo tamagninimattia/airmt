@@ -61,6 +61,8 @@ async function loadTab() {
     catch { S.withdrawals = []; S.cashMissing = true; }   // tabella non ancora creata
     try { S.expenses = await rowsAll(() => sb.from('piva_expenses').select('*').order('expense_date').order('id')); S.expensesMissing = false; }
     catch { S.expenses = []; S.expensesMissing = true; }   // tabella non ancora creata
+    try { S.cashChecks = await rowsAll(() => sb.from('piva_cash_checks').select('*').order('year').order('month')); S.checksMissing = false; }
+    catch { S.cashChecks = []; S.checksMissing = true; }   // tabella non ancora creata
   }
   if (S.tab === 'cnpadc' || taxes || S.tab === 'formazione') S.params = await loadParams();
   if (S.tab === 'formazione') {
@@ -695,7 +697,7 @@ function drawCashflow() {
     el.addEventListener('change', async () => {
       const text = el.value.trim();
       const n = text === '' ? null : parseAmount(text);
-      if (Number.isNaN(n) || (n !== null && n < 0)) { say(`${label}: scrivi un importo valido, o lascia vuoto.`, true); return; }
+      if (Number.isNaN(n)) { say(`${label}: scrivi un importo valido, o lascia vuoto.`, true); return; }   // i saldi possono essere negativi
       el.classList.add('saving');
       try { await save(n === null ? null : Math.round(n * 100) / 100); await reload(); }
       catch (e) { el.classList.remove('saving'); say(`${label} non salvato: ${e.message}.` + SQL_HINT, true); }
@@ -710,6 +712,14 @@ function drawCashflow() {
   const zeroBox = h('input', { type: 'checkbox', class: 'switch', checked: showZero,
     onchange: (ev) => { remember('cashflow.zero', ev.target.checked ? '1' : ''); draw(); } });
   const outRows = CF.OUT_ROWS.filter((r) => !r.expense || showZero || months.some((c) => c[r.key]));
+  const checkOf = (m) => S.cashChecks.find((r) => Number(r.year) === year && Number(r.month) === m + 1);
+  const real = (m) => { const r = checkOf(m); return r ? Number(r.balance) : null; };
+  const saveReal = async (m, v) => {
+    const r = checkOf(m);
+    if (v === null) { if (r) await rows(sb.from('piva_cash_checks').delete().eq('id', r.id)); }
+    else if (r) await rows(sb.from('piva_cash_checks').update({ balance: v }).eq('id', r.id));
+    else await rows(sb.from('piva_cash_checks').insert({ year, month: m + 1, balance: v }));
+  };
   const carried = year > CF.FIRST_YEAR ? 'riportato dal dicembre prima' : '';
   const tbody = h('tbody', null,
     h('tr', { class: 'cf-balance' }, h('th', { scope: 'row' }, 'Saldo iniziale'),
@@ -725,7 +735,19 @@ function drawCashflow() {
       h('td', { class: 'num strong' }, amount(cf.totals[r.key])))),
     h('tr', { class: 'cf-balance' }, h('th', { scope: 'row' }, 'Saldo finale'),
       ...months.map((c) => h('td', { class: 'num' + sign(c.closing) }, fmtAmount(c.closing))),
-      h('td', { class: 'num' + sign(months[11].closing) }, fmtAmount(months[11].closing))));
+      h('td', { class: 'num' + sign(months[11].closing) }, fmtAmount(months[11].closing))),
+    // saldo reale del conto a fine mese, scritto a mano, e differenza con il saldo finale (deciso con Mattia)
+    h('tr', { class: 'cf-real' }, h('th', { scope: 'row' }, 'Saldo reale'),
+      ...months.map((c, m) => h('td', { class: 'num' }, input(real(m), ' ', `Saldo reale ${MONTHS[m]} ${year}`, (v) => saveReal(m, v)))),
+      h('td', null, '')),
+    h('tr', { class: 'cf-diff' }, h('th', { scope: 'row' }, 'Differenza'),
+      ...months.map((c, m) => {
+        const r = real(m);
+        if (r === null) return h('td', null, '');
+        const diff = Math.round((r - c.closing) * 100) / 100;
+        return h('td', { class: 'num ' + (diff === 0 ? 'cf-ok' : 'cf-ko') }, fmtAmount(diff));
+      }),
+      h('td', null, '')));
   page(h('div', { class: 'cf-head' }, h('h1', null, 'CashFlow'),
       h('label', { class: 'check' }, zeroBox, ' Mostra anche le righe a zero')),
     S.cashMissing ? h('p', { class: 'hint warn' }, 'Prelievi non disponibili.' + SQL_HINT) : '',
@@ -736,7 +758,10 @@ function drawCashflow() {
       h('thead', null, h('tr', null, h('th', null, ''), ...MONTHS.map((_, m) => th(m)), h('th', { class: 'num' }, 'Totale'))),
       tbody))),
     carried && cf.manualOpening === null ? h('p', { class: 'muted small' }, `Saldo iniziale ${carried}.`) : '',
-    withdrawalsCard(year), expensesCard(year), debitsCard(year, 'carta'), debitsCard(year, 'mt'));
+    // prelievi e spese a sinistra, addebiti di carta e MT a destra (deciso con Mattia)
+    h('div', { class: 'cf-lists' },
+      h('div', { class: 'cf-col' }, withdrawalsCard(year), expensesCard(year)),
+      h('div', { class: 'cf-col' }, debitsCard(year, 'carta'), debitsCard(year, 'mt'))));
 }
 
 // Riquadro comprimibile sotto il CashFlow (deciso con Mattia): aperto o chiuso si ricorda nel browser

@@ -1600,3 +1600,11 @@ dialog.sheet.piva-ded { width: min(64rem, calc(100vw - 2rem)); }
 .cf-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem 1.5rem; }
 .cf-head h1 { margin-right: .5rem; }
 .cf-withdrawals.cf-spese, .cf-withdrawals.cf-carta, .cf-withdrawals.cf-mt { max-width: 64rem; }
+/* saldo reale e differenza sotto il saldo finale (deciso con Mattia) */
+.cf-table tr.cf-real th, .cf-table tr.cf-diff th { font-weight: 600; }
+.cf-table td.cf-ok { color: var(--good); font-weight: 600; }
+.cf-table td.cf-ko { color: var(--error); font-weight: 600; }
+/* prelievi e spese a sinistra, addebiti a destra (deciso con Mattia) */
+.cf-lists { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 1.5rem; align-items: start; }
+.cf-lists .cf-withdrawals { max-width: none; }
+@media (max-width: 80rem) { .cf-lists { grid-template-columns: minmax(0, 1fr); } }
