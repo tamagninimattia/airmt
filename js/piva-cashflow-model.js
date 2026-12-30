@@ -155,7 +155,8 @@ export function cashflowYear(flows, params, year) {
   let result = null;
   for (let y = FIRST_YEAR; y <= year; y++) {
     const row = params.find((r) => Number(r.year) === y);
-    const manualOpening = row?.cash_opening === null || row?.cash_opening === undefined || row?.cash_opening === '' ? null : Number(row.cash_opening);
+    // saldo iniziale scritto a mano solo nel primo anno; dopo è sempre il saldo finale dell'anno prima (deciso con Mattia)
+    const manualOpening = y !== FIRST_YEAR || row?.cash_opening === null || row?.cash_opening === undefined || row?.cash_opening === '' ? null : Number(row.cash_opening);
     let opening = manualOpening ?? closing;
     const months = [];
     for (let m = 0; m < 12; m++) {

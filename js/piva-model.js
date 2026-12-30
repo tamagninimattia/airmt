@@ -39,15 +39,27 @@ export function sortInvoices(list, desc = true) {
 
 // Numero proposto per una fattura nuova dell'anno: il più alto dell'anno + 1, con lo stesso suffisso
 // («7/2026» -> «8/2026»; «7» -> «8»); «1» se l'anno non ne ha. Contano solo le emesse.
+// Con il nuovo anno la numerazione ricomincia da 1 (deciso con Mattia), con la forma delle fatture
+// dell'ultimo anno prima: zeri davanti, prefisso e suffisso, con l'anno cambiato (10/2026 -> 1/2027).
 export function nextNumber(invoices, year) {
   let best = null;
+  let prev = null;
   for (const inv of invoices) {
-    if (invoiceYear(inv) !== year || !isIssued(inv)) continue;
+    if (!isIssued(inv)) continue;
     const m = /^(\D*)(\d+)(.*)$/.exec(clean(inv.number));
-    if (m && (!best || Number(m[2]) > best.n)) best = { pre: m[1], n: Number(m[2]), post: m[3], width: m[2].length };
+    if (!m) continue;
+    const y = invoiceYear(inv);
+    const cur = { pre: m[1], n: Number(m[2]), post: m[3], width: m[2].length, zero: m[2].startsWith('0'), year: y };
+    if (y === year && (!best || cur.n > best.n)) best = cur;
+    if (y < year && (!prev || cur.year > prev.year || (cur.year === prev.year && cur.n > prev.n))) prev = cur;
   }
-  if (!best) return '1';
-  return best.pre + String(best.n + 1).padStart(best.width, '0') + best.post;
+  if (best) return best.pre + String(best.n + 1).padStart(best.width, '0') + best.post;
+  if (!prev) return '1';
+  const swap = (s) => s.replace(new RegExp(`(^|\\D)${prev.year}(?!\\d)`, 'g'), `$1${year}`)
+    .replace(new RegExp(`(^|\\D)${String(prev.year).slice(2)}(?!\\d)`, 'g'), `$1${String(year).slice(2)}`);
+  // zeri davanti solo se il numero li aveva (007, non 10)
+  const width = prev.zero ? prev.width : 1;
+  return swap(prev.pre) + '1'.padStart(width, '0') + swap(prev.post);
 }
 
 // Bollo proposto: sopra la soglia quello usato l'ultima volta (di base elettronico), sotto nessuno
@@ -296,9 +308,11 @@ export function stampYears(invoices, payments = [], today) {
     if (!years.has(y)) years.set(y, { year: y, quarters: [0, 1, 2, 3].map(() => []), payments: [] });
     return years.get(y);
   };
+  // anche le fatture previste con la data (deciso con Mattia): contano nel dovuto, segnate come previste
   for (const inv of invoices) {
-    if (inv.stamp !== 'E' || !isIssued(inv)) continue;
+    if (inv.stamp !== 'E') continue;
     const d = stampDate(inv);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d ?? ''))) continue;
     at(Number(d.slice(0, 4))).quarters[Math.floor((Number(d.slice(5, 7)) - 1) / 3)].push(inv);
   }
   for (const p of payments) at(Number(p.year)).payments.push(p);
@@ -344,7 +358,9 @@ export function stampYears(invoices, payments = [], today) {
       else if (daysBetween(today, dl[i].due) <= 30) status = 'in-scadenza';
       else status = paid > 0 ? 'parziale' : 'da-versare';
       return { q: i + 1, name: QUARTER_NAMES[i], code: STAMP_CODES[i], start: isoOf(utc(year, i * 3 + 1, 1)), end,
-        invoices: sortInvoices(list, false), count: list.length, due, deadline: dl[i].due, legal: dl[i].legal, paid: round2(paid), residual, status,
+        invoices: sortInvoices(list, false), count: list.length, planned: list.filter((inv) => !isIssued(inv)).length,
+        plannedDue: round2(list.filter((inv) => !isIssued(inv)).length * STAMP_AMOUNT),
+        due, deadline: dl[i].due, legal: dl[i].legal, paid: round2(paid), residual, status,
         paidOn: residual <= 0 && due ? lastDate[i] : null };
     });
     const due = round2(dues.reduce((s, v) => s + v, 0));

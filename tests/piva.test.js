@@ -28,7 +28,10 @@ test('P.IVA fatture: numero unico nell\'anno, numero proposto, bollo proposto', 
   eq(M.validateInvoice({ id: list[1].id, number: '9/2026', invoice_date: '2026-05-10', client: 'X', taxable: '10' }, list).errors, []);   // sé stessa
   eq(M.nextNumber(list, 2026), '11/2026');
   eq(M.nextNumber(list, 2025), '13');
-  eq(M.nextNumber(list, 2027), '1');
+  eq(M.nextNumber(list, 2027), '1/2027');   // nuovo anno: si ricomincia da 1 con la forma dell'anno prima
+  eq(M.nextNumber([inv('FT-0012-25', '2025-11-01', 1)], 2026), 'FT-0001-26');
+  eq(M.nextNumber([inv('12', '2025-11-01', 1)], 2026), '1');
+  eq(M.nextNumber([], 2026), '1');
   eq(M.nextNumber([inv('007', '2024-01-01', 1)], 2024), '008');
   eq(M.proposedStamp(77.47, 'C'), '');
   eq(M.proposedStamp(77.48, 'C'), 'C');
@@ -146,7 +149,8 @@ test('P.IVA fatture previste: senza numero, fuori da numerazione, fatturato e bo
   eq(M.nextNumber(list, 2026), '2/2026');
   const [y] = M.yearSummary(list);
   eq([y.count, y.total, y.open, y.stamps, y.plannedCount, y.plannedTotal], [1, 1040, 1040, 2, 1, 1040]);
-  eq(M.stampYears(list, [], '2026-12-10')[0].quarters.map((q) => q.count), [1, 0, 0, 0]);
+  // nel Bollo le previste contano, segnate come tali (deciso con Mattia)
+  eq(M.stampYears(list, [], '2026-12-10')[0].quarters.map((q) => [q.count, q.planned, q.due, q.plannedDue]), [[1, 0, 2, 0], [1, 1, 2, 2], [0, 0, 0, 0], [0, 0, 0, 0]]);
   ok(M.matchInvoice(list[1], 'prevista'), 'ricerca delle previste');
   eq([M.parseIssued(''), M.parseIssued('Sì'), M.parseIssued('no'), M.parseIssued('x'), M.parseIssued('forse')], [true, true, false, true, null]);
   const imp = M.parseInvoiceImport(sheetRows([['Numero', 'Data', 'Cliente', 'Imponibile', 'Emessa'], ['', '01/02/2027', 'A', '10', 'no'], ['1', '01/03/2027', 'B', '20', 'boh']]), []);

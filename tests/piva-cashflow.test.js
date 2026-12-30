@@ -46,7 +46,8 @@ test('CashFlow: saldi per mese, prelievi e saldo iniziale', () => {
   eq([y.months[1].planned.in, y.months[1].withdrawals, y.totals.in, y.totals.out, y.months[11].closing, y.manualOpening], [200, 400, 1200, 700, 5500, 5000]);
   // l'anno dopo parte dal dicembre prima, salvo saldo scritto a mano
   eq(CF.cashflowYear(flows, params, 2027).months[0].opening, 5500);
-  eq(CF.cashflowYear(flows, [...params, { year: 2027, cash_opening: 100 }], 2027).months[0].closing, 150);
+  // dopo il primo anno il saldo iniziale è sempre quello riportato, anche se c'è uno scritto a mano
+  eq(CF.cashflowYear(flows, [...params, { year: 2027, cash_opening: 100 }], 2027).months[0].opening, 5500);
   // senza saldo iniziale il 2026 parte da 0
   eq(CF.cashflowYear([], [], 2026).months[0].opening, 0);
   // prelievi: elenco dell'anno per data e controlli

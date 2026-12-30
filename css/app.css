@@ -1613,3 +1613,6 @@ dialog.sheet.piva-ded { width: min(64rem, calc(100vw - 2rem)); }
 .cf-lists .cf-withdrawals { max-width: none; }
 @media (max-width: 80rem) { .cf-lists { grid-template-columns: minmax(0, 1fr); } }
 .cf-confirmed { display: inline-flex; align-items: center; gap: .4rem; white-space: nowrap; }
+/* Bollo: fatture previste nel trimestre (deciso con Mattia) */
+.cf-planned-note { color: var(--prov); font-size: .82rem; }
+.piva-detail li.planned { color: var(--prov); }
