@@ -224,7 +224,7 @@ function netCard() {
 // Voci di costo scelte per il riepilogo per cassa (ricordate nel browser; di base tutte)
 const chosenCategories = () => {
   try { const v = JSON.parse(recall('panoramica.voci', 'null')); if (Array.isArray(v)) return v; } catch { /* niente */ }
-  return CF.EXPENSE_CATEGORIES.map((c) => c.key);
+  return O.COST_ITEMS.map((c) => c.key);
 };
 
 // Riepilogo per cassa delle voci scelte, con le spese extra
@@ -266,7 +266,7 @@ function costsCard() {
 // «Seleziona voci di costo»: categorie da spuntare
 function openCategories() {
   const chosen = new Set(chosenCategories());
-  const boxes = CF.EXPENSE_CATEGORIES.map((c) => ({ key: c.key, el: h('input', { type: 'checkbox', checked: chosen.has(c.key) }) }));
+  const boxes = O.COST_ITEMS.map((c) => ({ key: c.key, el: h('input', { type: 'checkbox', checked: chosen.has(c.key) }) }));
   const setAll = (v) => boxes.forEach((b) => { b.el.checked = v; });
   const dlg = h('dialog', { class: 'sheet' },
     h('form', { method: 'dialog' },
@@ -274,7 +274,7 @@ function openCategories() {
       h('div', { class: 'pv-actions' },
         h('button', { type: 'button', class: 'quiet', onclick: () => setAll(true) }, 'Tutte'),
         h('button', { type: 'button', class: 'quiet', onclick: () => setAll(false) }, 'Nessuna')),
-      h('div', { class: 'pv-cats' }, boxes.map((b) => h('label', { class: 'check' }, b.el, ' ', CF.categoryLabel(b.key)))),
+      h('div', { class: 'pv-cats' }, boxes.map((b) => h('label', { class: 'check' }, b.el, ' ', O.costLabel(b.key)))),
       h('div', { class: 'actions' },
         h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Annulla'),
         h('button', { type: 'submit', onclick: (ev) => {
@@ -294,7 +294,7 @@ function openExtra(x, year) {
   const years = O.overviewYears(S.invoices, S.today);
   const yearSel = h('select', { id: 'px-year' }, years.map((y) => h('option', { value: y, selected: y === Number(x?.year ?? year) }, String(y))));
   const cat = h('select', { id: 'px-cat' }, h('option', { value: '' }, 'Scegli…'),
-    CF.EXPENSE_CATEGORIES.map((c) => h('option', { value: c.key, selected: c.key === (x?.category ?? recall('panoramica.extra', '')) }, c.label)));
+    O.COST_ITEMS.map((c) => h('option', { value: c.key, selected: c.key === (x?.category ?? recall('panoramica.extra', '')) }, c.label)));
   const amount = h('input', { id: 'px-amount', inputmode: 'decimal', autocomplete: 'off', value: x ? fmtAmount(Number(x.amount)) : '' });
   const note = h('input', { id: 'px-note', autocomplete: 'off', maxlength: 300, value: x?.note ?? '' });
   const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
@@ -326,7 +326,7 @@ function openExtra(x, year) {
 }
 
 async function removeExtra(x) {
-  if (!await confirmBox({ title: 'Eliminare la spesa extra?', lines: [`${CF.categoryLabel(x.category)}${x.note ? ' · ' + x.note : ''}: ${fmtEuro(Number(x.amount))}.`], ok: 'Elimina', danger: true })) return;
+  if (!await confirmBox({ title: 'Eliminare la spesa extra?', lines: [`${O.costLabel(x.category)}${x.note ? ' · ' + x.note : ''}: ${fmtEuro(Number(x.amount))}.`], ok: 'Elimina', danger: true })) return;
   try { await rows(sb.from('piva_extra_costs').delete().eq('id', x.id)); say('Spesa extra eliminata.'); await reload(); }
   catch (e) { say('Spesa extra non eliminata: ' + e.message + '.', true); }
 }

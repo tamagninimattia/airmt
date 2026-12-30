@@ -26,14 +26,16 @@ test('Panoramica: netto residuo per competenza', () => {
 });
 
 test('Panoramica: costi per cassa delle voci scelte, con le spese extra', () => {
-  const flows = [{ kind: 'exp_pec', date: '2027-01-10', amount: 30 }, { kind: 'exp_pec', date: '2028-01-01', amount: 5 },
+  const flows = [{ kind: 'stamp', date: '2027-05-31', amount: 8 }, { kind: 'exp_pec', date: '2027-01-10', amount: 30 }, { kind: 'exp_pec', date: '2028-01-01', amount: 5 },
     { kind: 'exp_benzina', date: '2027-05-01', amount: 60, planned: true }, { kind: 'exp_cellulare', date: '2027-02-01', amount: 20 }];
   const extras = [{ id: 1, year: 2027, category: 'quota_odcec', amount: 400 }, { id: 2, year: 2027, category: 'pec', amount: 10 },
     { id: 3, year: 2026, category: 'pec', amount: 99 }];
   const c = O.cashCosts({ flows, extras, year: 2027, categories: ['pec', 'benzina'] });
-  // ordine dell'elenco delle categorie; quota ODCEC compare per la spesa extra; cellulare non scelto
-  eq(c.rows.map((r) => [r.key, r.system, r.extras.length, r.total]), [['benzina', 60, 0, 60], ['quota_odcec', 0, 1, 400], ['pec', 30, 1, 40]]);
-  eq([c.total, c.monthly], [500, 42]);
+  // ordine dell'elenco; quota ODCEC e cellulare non scelti: niente, nemmeno la spesa extra
+  eq(c.rows.map((r) => [r.key, r.system, r.extras.length, r.total]), [['benzina', 60, 0, 60], ['pec', 30, 1, 40]]);
+  eq([c.total, c.monthly], [100, 8]);
+  // marche da bollo sulle fatture: versamenti dell'imposta di bollo
+  eq(O.cashCosts({ flows, extras, year: 2027, categories: ['stamp', 'quota_odcec'] }).rows.map((r) => [r.key, r.total]), [['stamp', 8], ['quota_odcec', 400]]);
   eq(O.validateExtra({ year: 2027, category: 'pec', amount: '12,50' }, parseAmount).record, { year: 2027, category: 'pec', amount: 12.5, note: null });
   eq(O.validateExtra({ year: 2027, category: 'altro', amount: '0' }, parseAmount).errors.length, 2);
 });

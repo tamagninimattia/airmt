@@ -45,20 +45,24 @@ export function netYear({ invoices, params, taxYears, expenses, year }) {
     costs, net, monthly: Math.round(net / 12) };
 }
 
+// Voci dei costi per cassa: le marche da bollo sulle fatture (versamenti dell'imposta di bollo, deciso con Mattia) e le
+// categorie delle spese; flow = tipo del movimento di cassa
+export const COST_ITEMS = [{ key: 'stamp', label: 'Marche da bollo sulle fatture', flow: 'stamp' },
+  ...EXPENSE_CATEGORIES.map((c) => ({ key: c.key, label: c.label, flow: 'exp_' + c.key }))];
+export const costLabel = (key) => COST_ITEMS.find((c) => c.key === key)?.label ?? categoryLabel(key);
+
 /**
- * Costi per cassa delle categorie scelte: { rows: [{ key, label, system, extras: [riga extra], total }], total, monthly }.
+ * Costi per cassa delle voci scelte: { rows: [{ key, label, system, extras: [riga extra], total }], total, monthly }.
  * flows: movimenti di cassa (cashFlows), confermati e previsti, di tutti i conti; extras: righe di piva_extra_costs.
- * Una categoria non scelta compare se ha spese extra nell'anno. Ordine delle categorie: quello dell'elenco.
+ * Solo le voci scelte, anche per le spese extra (deciso con Mattia). Ordine: quello di COST_ITEMS.
  */
 export function cashCosts({ flows, extras, year, categories }) {
   const chosen = new Set(categories);
   const mineExtras = extras.filter((x) => Number(x.year) === year);
-  for (const x of mineExtras) chosen.add(x.category);
-  const order = EXPENSE_CATEGORIES.map((c) => c.key);
-  const rows = [...chosen].sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999)).map((key) => {
-    const system = round2(flows.filter((f) => f.kind === 'exp_' + key && Number(f.date.slice(0, 4)) === year).reduce((s, f) => s + f.amount, 0));
+  const rows = COST_ITEMS.filter((c) => chosen.has(c.key)).map(({ key, label, flow }) => {
+    const system = round2(flows.filter((f) => f.kind === flow && Number(f.date.slice(0, 4)) === year).reduce((s, f) => s + f.amount, 0));
     const ex = mineExtras.filter((x) => x.category === key);
-    return { key, label: categoryLabel(key), system, extras: ex, total: round2(system + ex.reduce((s, x) => s + Number(x.amount), 0)) };
+    return { key, label, system, extras: ex, total: round2(system + ex.reduce((s, x) => s + Number(x.amount), 0)) };
   });
   const total = round2(rows.reduce((s, r) => s + r.total, 0));
   return { rows, total, monthly: Math.round(total / 12) };
@@ -69,7 +73,7 @@ export function validateExtra(input, parse) {
   const errors = [];
   const year = Number(input.year);
   if (!Number.isInteger(year) || year < 2000 || year > 2100) errors.push('Scegli l\'anno.');
-  if (!EXPENSE_CATEGORIES.some((c) => c.key === input.category)) errors.push('Scegli la tipologia.');
+  if (!COST_ITEMS.some((c) => c.key === input.category)) errors.push('Scegli la tipologia.');
   const amount = parse(String(input.amount ?? ''));
   if (Number.isNaN(amount) || String(input.amount ?? '').trim() === '' || amount <= 0) errors.push('Scrivi l\'importo, maggiore di zero, come 120,00.');
   const note = String(input.note ?? '').trim();
