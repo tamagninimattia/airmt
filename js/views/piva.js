@@ -1031,11 +1031,13 @@ async function unconfirmWithdrawal(w) {
   }
 }
 
-// Spesa periodica (deciso con Mattia): dai dati della spesa una riga per periodo, ciascuna con data, importo
-// e descrizione modificabili (anche importi diversi da un mese all'altro) e la spunta per saltarla.
-function openExpensePeriodic(base) {
-  const first = h('input', { type: 'date', value: base.date });
-  const until = h('input', { type: 'month', value: base.date.slice(0, 4) + '-12' });
+// Finestra «periodica» comune a spese e prelievi (deciso con Mattia): dai dati del movimento una riga per periodo,
+// ciascuna con data, importo e testo modificabili (anche importi diversi da un mese all'altro) e la spunta per saltarla.
+// o: { title, subtitle, hint, date, amount, text, textLabel, count(n), build(date, amount, text) -> { row, errors },
+//      table, done(recs) -> messaggio }
+function periodicDialog(o) {
+  const first = h('input', { type: 'date', value: o.date });
+  const until = h('input', { type: 'month', value: o.date.slice(0, 4) + '-12' });
   const step = h('select', null, [[1, 'ogni mese'], [2, 'ogni 2 mesi'], [3, 'ogni 3 mesi'], [6, 'ogni 6 mesi'], [12, 'ogni anno']]
     .map(([v, t]) => h('option', { value: v }, t)));
   const body = h('tbody');
@@ -1044,20 +1046,19 @@ function openExpensePeriodic(base) {
   let lines = [];
   const countLabel = () => {
     const n = lines.filter((l) => l.on.checked).length;
-    count.textContent = n === 1 ? 'Aggiungi 1 spesa' : `Aggiungi ${n} spese`;
+    count.textContent = o.count(n);
     count.disabled = !n;
   };
   function generate() {
-    const dates = periodicDates(first.value, until.value, +step.value);
-    lines = dates.map((d) => ({
-      on: h('input', { type: 'checkbox', checked: true, 'aria-label': 'Aggiungi la spesa del ' + fmtDate(d) }),
+    lines = periodicDates(first.value, until.value, +step.value).map((d) => ({
+      on: h('input', { type: 'checkbox', checked: true, 'aria-label': 'Aggiungi il ' + fmtDate(d) }),
       date: h('input', { type: 'date', value: d, 'aria-label': 'Data' }),
-      amount: h('input', { inputmode: 'decimal', autocomplete: 'off', placeholder: '0,00', 'aria-label': 'Importo', value: base.amount }),
-      description: h('input', { autocomplete: 'off', maxlength: 300, 'aria-label': 'Descrizione', value: base.description })
+      amount: h('input', { inputmode: 'decimal', autocomplete: 'off', placeholder: '0,00', 'aria-label': 'Importo', value: o.amount }),
+      text: h('input', { autocomplete: 'off', maxlength: 300, 'aria-label': o.textLabel, value: o.text })
     }));
     body.replaceChildren(...(lines.length
       ? lines.map((l) => {
-          const tr = h('tr', null, h('td', null, l.on), h('td', null, l.date), h('td', null, l.amount), h('td', null, l.description));
+          const tr = h('tr', null, h('td', null, l.on), h('td', null, l.date), h('td', null, l.amount), h('td', null, l.text));
           l.on.addEventListener('change', () => { tr.classList.toggle('off', !l.on.checked); countLabel(); });
           return tr;
         })
@@ -1067,19 +1068,17 @@ function openExpensePeriodic(base) {
   for (const x of [first, until, step]) x.addEventListener('change', generate);
   const dlg = h('dialog', { class: 'sheet wide' });
   const form = h('form', { method: 'dialog', novalidate: true },
-    h('h2', null, 'Spesa periodica'),
-    h('p', null, `${CF.categoryLabel(base.category)} · ${CF.methodLabel(base.method)}`),
+    h('h2', null, o.title),
+    o.subtitle ? h('p', null, o.subtitle) : '',
     h('div', { class: 'periodic-controls' },
       h('label', { class: 'field' }, 'Prima data', first),
       h('label', { class: 'field' }, 'Frequenza', step),
       h('label', { class: 'field' }, 'Fino a', until)),
-    h('p', { class: 'hint' }, base.method === 'conto'
-      ? 'Le spese con una data futura nascono previste, in lilla nel CashFlow, finché non le confermi. Puoi cambiare data, importo e descrizione di ogni riga, o togliere la spunta per saltarla.'
-      : 'Restano previste finché non confermi l\'addebito del mese. Puoi cambiare data, importo e descrizione di ogni riga, o togliere la spunta per saltarla.'),
+    h('p', { class: 'hint' }, o.hint + ' Puoi cambiare data, importo e ' + o.textLabel.toLowerCase() + ' di ogni riga, o togliere la spunta per saltarla.'),
     h('div', { class: 'table-wrap periodic-wrap' },
       h('table', { class: 'list periodic' },
         h('thead', null, h('tr', null, h('th', { scope: 'col' }, ''), h('th', { scope: 'col' }, 'Data'),
-          h('th', { scope: 'col' }, 'Importo (€)'), h('th', { scope: 'col' }, 'Descrizione'))),
+          h('th', { scope: 'col' }, 'Importo (€)'), h('th', { scope: 'col' }, o.textLabel))),
         body)),
     err,
     h('div', { class: 'actions' }, count, h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Annulla')));
@@ -1090,9 +1089,7 @@ function openExpensePeriodic(base) {
     const recs = [];
     const problems = [];
     for (const l of lines.filter((x) => x.on.checked)) {
-      const conto = base.method === 'conto';
-      const { row, errors } = CF.validateExpense({ date: l.date.value, category: base.category, description: l.description.value,
-        amount: l.amount.value, method: base.method, planned: conto ? !(base.confirmed && l.date.value <= S.today) : true, charged_on: null }, parseAmount);
+      const { row, errors } = o.build(l.date.value, l.amount.value, l.text.value);
       l.amount.setAttribute('aria-invalid', String(errors.some((t) => /importo/i.test(t))));
       l.date.setAttribute('aria-invalid', String(errors.some((t) => /data/i.test(t))));
       if (errors.length) problems.push((l.date.value ? fmtDate(l.date.value) : 'riga senza data') + ': ' + errors.join(' '));
@@ -1101,15 +1098,12 @@ function openExpensePeriodic(base) {
     if (problems.length) { err.textContent = problems.join(' · '); err.hidden = false; return; }
     count.disabled = true;
     try {
-      await rows(sb.from('piva_expenses').insert(recs));
-      remember('cashflow.spesa', JSON.stringify({ category: base.category, method: base.method }));
+      await rows(sb.from(o.table).insert(recs));
       dlg.close();
-      const days = recs.map((r) => r.expense_date).sort();
-      say(recs.length === 1 ? `Aggiunta 1 spesa «${CF.categoryLabel(base.category)}», il ${fmtDate(days[0])}.`
-        : `Aggiunte ${recs.length} spese «${CF.categoryLabel(base.category)}», dal ${fmtDate(days[0])} al ${fmtDate(days.at(-1))}.`);
+      say(o.done(recs));
       await reload();
     } catch (e2) {
-      err.textContent = 'Spese non salvate: ' + e2.message + '.' + SQL_HINT;
+      err.textContent = 'Movimenti non salvati: ' + e2.message + '.' + SQL_HINT;
       err.hidden = false;
       count.disabled = false;
     }
@@ -1119,6 +1113,33 @@ function openExpensePeriodic(base) {
   document.body.append(dlg);
   dlg.showModal();
   first.focus();
+}
+const span = (recs, key) => { const d = recs.map((r) => r[key]).sort(); return d.length === 1 ? `il ${fmtDate(d[0])}` : `dal ${fmtDate(d[0])} al ${fmtDate(d.at(-1))}`; };
+
+// Spesa periodica (deciso con Mattia)
+function openExpensePeriodic(base) {
+  const conto = base.method === 'conto';
+  periodicDialog({ title: 'Spesa periodica', subtitle: `${CF.categoryLabel(base.category)} · ${CF.methodLabel(base.method)}`,
+    hint: conto ? 'Le spese con una data futura nascono previste, in lilla nel CashFlow, finché non le confermi.'
+      : 'Restano previste finché non confermi l\'addebito del mese.',
+    date: base.date, amount: base.amount, text: base.description, textLabel: 'Descrizione', table: 'piva_expenses',
+    count: (n) => (n === 1 ? 'Aggiungi 1 spesa' : `Aggiungi ${n} spese`),
+    build: (date, amount, text) => CF.validateExpense({ date, category: base.category, description: text, amount, method: base.method,
+      planned: conto ? !(base.confirmed && date <= S.today) : true, charged_on: null }, parseAmount),
+    done: (recs) => {
+      remember('cashflow.spesa', JSON.stringify({ category: base.category, method: base.method }));
+      return `${recs.length === 1 ? 'Aggiunta 1 spesa' : `Aggiunte ${recs.length} spese`} «${CF.categoryLabel(base.category)}», ${span(recs, 'expense_date')}.`;
+    } });
+}
+
+// Prelievo periodico (deciso con Mattia): quelli con data futura nascono previsti
+function openWithdrawalPeriodic(base) {
+  periodicDialog({ title: 'Prelievo periodico',
+    hint: 'I prelievi con una data futura nascono previsti, in lilla nel CashFlow, finché non li confermi.',
+    date: base.date, amount: base.amount, text: base.note, textLabel: 'Note', table: 'piva_withdrawals',
+    count: (n) => (n === 1 ? 'Aggiungi 1 prelievo' : `Aggiungi ${n} prelievi`),
+    build: (date, amount, text) => CF.validateWithdrawal({ date, amount, note: text, planned: !(base.confirmed && date <= S.today) }, parseAmount),
+    done: (recs) => `${recs.length === 1 ? 'Aggiunto 1 prelievo' : `Aggiunti ${recs.length} prelievi`}, ${span(recs, 'withdrawal_date')}.` });
 }
 
 async function removeExpense(e) {
@@ -1146,6 +1167,16 @@ function openWithdrawal(w, year) {
   date.input.addEventListener('input', () => { if (!touched) confirmed.checked = date.input.value <= S.today; });
   const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
   const save = h('button', { type: 'submit' }, editing ? 'Salva' : 'Aggiungi');
+  // «Periodico…»: con importo e note di questo, un prelievo per periodo da rivedere (deciso con Mattia)
+  const periodic = editing ? '' : h('button', { type: 'button', class: 'quiet', title: 'Ripeti il prelievo ogni mese, 2, 3, 6 mesi o anno, con importi anche diversi',
+    onclick: () => {
+      clearMsg();
+      const { errors } = CF.validateWithdrawal({ date: date.input.value, amount: amount.value.trim() === '' ? '1' : amount.value }, parseAmount);
+      if (errors.length) { error.textContent = errors.join(' '); error.hidden = false; return; }
+      const base = { date: date.input.value, amount: amount.value.trim(), note: note.value.trim(), confirmed: confirmed.checked };
+      dlg.close();
+      openWithdrawalPeriodic(base);
+    } }, 'Periodico…');
   const dlg = h('dialog', { class: 'sheet' },
     h('form', { method: 'dialog', novalidate: true },
       h('h2', null, editing ? 'Modifica prelievo' : 'Nuovo prelievo'),
@@ -1153,7 +1184,7 @@ function openWithdrawal(w, year) {
         h('span', { class: 'hint' }, ' spento = previsto: nel CashFlow in lilla')),
       field('Data', date.el, 'cw-date'), field('Importo', amount, 'cw-amount'), field('Note', note, 'cw-note'),
       error,
-      h('div', { class: 'actions' }, save, h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Annulla'))));
+      h('div', { class: 'actions' }, save, periodic, h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Annulla'))));
   dlg.addEventListener('close', () => dlg.remove());
   dlg.querySelector('form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
