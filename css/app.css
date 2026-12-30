@@ -1582,8 +1582,12 @@ dialog.sheet.piva-ded { width: min(64rem, calc(100vw - 2rem)); }
 @media (min-width: 40rem) { .home-form-grid.fpc-subjects { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 /* P.IVA, CashFlow (deciso con Mattia): una colonna per mese */
 /* colonna delle voci stretta, mesi larghi e uguali (deciso con Mattia) */
-.cf-table { table-layout: fixed; width: 100%; min-width: 66rem; }
-.cf-table thead th:first-child { width: 11.5rem; }
+/* mesi larghi per 99.999,99 in grassetto; voci a 13rem e .9rem (deciso con Mattia) */
+.cf-table { table-layout: fixed; width: 100%; min-width: 88rem; }
+.cf-table thead th:first-child { width: 13rem; }
+.cf-table thead th.num { text-align: center; }
+.cf-table td, .cf-table thead th + th { border-left: 1px solid var(--line-soft); }
+.cf-table th[scope="row"] { font-size: .9rem; }
 .cf-table th[scope="row"] { text-align: left; font-weight: 400; white-space: normal; line-height: 1.25; }
 .cf-table td { white-space: nowrap; }
 .cf-table tr.cf-balance th, .cf-table tr.cf-balance td { font-weight: 700; }
