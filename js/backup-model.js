@@ -61,7 +61,8 @@ export const BACKUP_TABLES = [
   { name: 'piva_expenses',       order: ['id'], label: 'spese di P.IVA' },
   { name: 'piva_cash_checks',    order: ['id'], label: 'saldi reali del CashFlow di P.IVA' },
   { name: 'piva_transfers',      order: ['id'], label: 'giroconti con Revolut di P.IVA' },
-  { name: 'piva_cash_budget',    order: ['account', 'year', 'month', 'row_key'], label: 'budget del CashFlow di P.IVA' }
+  { name: 'piva_cash_budget',    order: ['account', 'year', 'month', 'row_key'], label: 'budget del CashFlow di P.IVA' },
+  { name: 'piva_extra_costs',    order: ['year', 'id'], label: 'spese extra della Panoramica di P.IVA' }
 ];
 export const isEureka = (name) => Boolean(BACKUP_TABLES.find((t) => t.name === name)?.eureka);
 

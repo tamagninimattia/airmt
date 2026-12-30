@@ -1,0 +1,87 @@
+// P.IVA, Panoramica (deciso con Mattia): regole pure dei due riepiloghi per anno.
+//  - Netto residuo (per competenza): imponibile dell'anno (fatture previste comprese) − contributi di competenza
+//    (soggettivo dovuto sul reddito dell'anno, cioè quello che la CNPADC chiede nell'anno dopo, più la maternità
+//    dell'anno; l'integrativo no: lo paga il cliente con la cassa 4%) − imposta sostitutiva dell'anno − costi
+//    dell'anno per data della spesa (tutte le spese, previste comprese, bollo della carta compreso, più i 2 € di bollo
+//    di ogni fattura dell'anno); netto mensile = annuo / 12 arrotondato all'euro.
+//  - Costi per cassa: per le categorie di spesa scelte, i movimenti dell'anno (confermati e previsti) alla loro data
+//    di cassa, più le spese «extra» scritte a mano (tabella piva_extra_costs: anno, categoria, importo, note).
+import { round2 } from './format.js';
+import { invoiceYear, stampDue } from './piva-model.js';
+import { yearParams, cnpadcBases, cnpadcDue } from './piva-cnpadc-model.js';
+import { debits, EXPENSE_CATEGORIES, categoryLabel } from './piva-cashflow-model.js';
+
+// Parametri CNPADC di un anno; senza la riga dell'anno valgono quelli dell'ultimo anno prima (come propone la CNPADC)
+function paramsOf(rows, year) {
+  if (rows.some((r) => Number(r.year) === year)) return yearParams(rows, year);
+  const prev = rows.filter((r) => Number(r.year) < year).sort((a, b) => b.year - a.year)[0];
+  return prev ? { ...yearParams(rows, Number(prev.year)), year } : yearParams(rows, year);
+}
+
+/**
+ * Riepilogo per competenza dell'anno: { year, taxable, invoices, sogg, maternity, contributions, tax (null se l'anno
+ * non è nelle Imposte), expenses, cardStamp, invoiceStamps, costs, net, monthly }.
+ * taxYears: righe di taxYears (scheda Imposte).
+ */
+export function netYear({ invoices, params, taxYears, expenses, year }) {
+  const mine = invoices.filter((inv) => invoiceYear(inv) === year);
+  const taxable = round2(mine.reduce((s, inv) => s + Number(inv.taxable), 0));
+  // soggettivo sul reddito dell'anno, con le aliquote e i minimi dell'anno dopo (fatture previste comprese)
+  const pNext = { ...paramsOf(params, year + 1), coefficient: paramsOf(params, year).coefficient };
+  const b = cnpadcBases(invoices, year);
+  const sogg = cnpadcDue(b.plannedIncome, b.plannedVolume, pNext).sogg;
+  const maternity = paramsOf(params, year).maternity ?? 0;
+  const contributions = round2(sogg + maternity);
+  const tax = taxYears.find((t) => t.year === year)?.tax ?? null;
+  const spent = expenses.filter((e) => Number(String(e.expense_date).slice(0, 4)) === year);
+  const expensesSum = round2(spent.reduce((s, e) => s + Number(e.amount), 0));
+  // bollo della carta: dell'anno delle spese addebitate (l'addebito di gennaio è delle spese di dicembre)
+  const cardStamp = round2(debits(expenses, 'carta').filter((d) => Number(d.expenses[0].expense_date.slice(0, 4)) === year)
+    .reduce((s, d) => s + d.stamp, 0));
+  const invoiceStamps = round2(mine.reduce((s, inv) => s + stampDue(inv), 0));
+  const costs = round2(expensesSum + cardStamp + invoiceStamps);
+  const net = round2(taxable - contributions - (tax ?? 0) - costs);
+  return { year, taxable, invoices: mine.length, sogg, maternity, contributions, tax, expenses: expensesSum, cardStamp, invoiceStamps,
+    costs, net, monthly: Math.round(net / 12) };
+}
+
+/**
+ * Costi per cassa delle categorie scelte: { rows: [{ key, label, system, extras: [riga extra], total }], total, monthly }.
+ * flows: movimenti di cassa (cashFlows), confermati e previsti, di tutti i conti; extras: righe di piva_extra_costs.
+ * Una categoria non scelta compare se ha spese extra nell'anno. Ordine delle categorie: quello dell'elenco.
+ */
+export function cashCosts({ flows, extras, year, categories }) {
+  const chosen = new Set(categories);
+  const mineExtras = extras.filter((x) => Number(x.year) === year);
+  for (const x of mineExtras) chosen.add(x.category);
+  const order = EXPENSE_CATEGORIES.map((c) => c.key);
+  const rows = [...chosen].sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999)).map((key) => {
+    const system = round2(flows.filter((f) => f.kind === 'exp_' + key && Number(f.date.slice(0, 4)) === year).reduce((s, f) => s + f.amount, 0));
+    const ex = mineExtras.filter((x) => x.category === key);
+    return { key, label: categoryLabel(key), system, extras: ex, total: round2(system + ex.reduce((s, x) => s + Number(x.amount), 0)) };
+  });
+  const total = round2(rows.reduce((s, r) => s + r.total, 0));
+  return { rows, total, monthly: Math.round(total / 12) };
+}
+
+// Controllo di una spesa extra: { errors, record }
+export function validateExtra(input, parse) {
+  const errors = [];
+  const year = Number(input.year);
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) errors.push('Scegli l\'anno.');
+  if (!EXPENSE_CATEGORIES.some((c) => c.key === input.category)) errors.push('Scegli la tipologia.');
+  const amount = parse(String(input.amount ?? ''));
+  if (Number.isNaN(amount) || String(input.amount ?? '').trim() === '' || amount <= 0) errors.push('Scrivi l\'importo, maggiore di zero, come 120,00.');
+  const note = String(input.note ?? '').trim();
+  if (input.category === 'altro' && !note) errors.push('Per «Altro» scrivi la descrizione nelle note.');
+  return { errors, record: errors.length ? null : { year, category: input.category, amount: round2(amount), note: note || null } };
+}
+
+// Anni dei riepiloghi: dal primo con fatture all'anno dopo quello di oggi
+export function overviewYears(invoices, today) {
+  const thisYear = Number(today.slice(0, 4));
+  const first = Math.min(...invoices.map(invoiceYear).filter(Boolean), thisYear);
+  const out = [];
+  for (let y = thisYear + 1; y >= first; y--) out.push(y);
+  return out;
+}

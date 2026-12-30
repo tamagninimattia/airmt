@@ -1561,3 +1561,19 @@ drop policy if exists "own rows" on public.piva_cash_budget;
 create policy "own rows" on public.piva_cash_budget for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 grant select, insert, update, delete on public.piva_cash_budget to authenticated;
+
+-- P.IVA, Panoramica (deciso con Mattia): spese «extra» che non risultano nel sistema, per anno e categoria di spesa,
+-- sommate ai costi per cassa delle voci scelte
+create table if not exists public.piva_extra_costs (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  year int not null,
+  category text not null,
+  amount numeric(14,2) not null check (amount > 0),
+  note text,
+  created_at timestamptz not null default now());
+alter table public.piva_extra_costs enable row level security;
+drop policy if exists "own rows" on public.piva_extra_costs;
+create policy "own rows" on public.piva_extra_costs for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+grant select, insert, update, delete on public.piva_extra_costs to authenticated;

@@ -15,6 +15,7 @@ import { readFile } from '../import-view.js';
 import { periodicDates } from '../journal-model.js';
 import { balanceChart } from '../charts.js';
 import * as PA from '../piva-airtm-model.js';
+import * as O from '../piva-overview-model.js';
 import { TOTAL, monthHeader, columnCount, setNum, cellVariance, budgetReached } from '../grid.js';
 import { rowTotal } from '../budget-model.js';
 import { spreadTotal } from '../engine/year.js';
@@ -73,6 +74,10 @@ async function loadTab() {
     catch { S.transfers = []; S.transfersMissing = true; }   // tabella non ancora creata
     try { S.cashBudget = await rowsAll(() => sb.from('piva_cash_budget').select('*').order('year').order('month').order('id')); S.budgetMissing = false; }
     catch { S.cashBudget = []; S.budgetMissing = true; }   // tabella non ancora creata
+    if (S.tab === 'panoramica') {
+      try { S.extras = await rowsAll(() => sb.from('piva_extra_costs').select('*').order('year').order('id')); S.extrasMissing = false; }
+      catch { S.extras = []; S.extrasMissing = true; }   // tabella non ancora creata
+    }
     // voci di ricavo e causali di AirTM, per il collegamento dei prelievi (dal 2027, deciso con Mattia)
     try {
       [S.airtmAccounts, S.airtmCausali] = await Promise.all([
@@ -168,27 +173,162 @@ function balanceCard() {
 }
 
 function drawOverview() {
-  const years = M.yearSummary(S.invoices);
+  // grafici a sinistra, i due riepiloghi per anno a destra uno sotto l'altro (deciso con Mattia)
   page(
     h('h1', null, 'Panoramica'),
-    balanceCard(),
-    years.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'list piva-list' },
-      h('thead', null, h('tr', null,
-        h('th', null, 'Anno'), h('th', { class: 'num' }, 'Fatture'), h('th', { class: 'num' }, 'Imponibile'), h('th', { class: 'num' }, 'Cassa 4%'),
-        h('th', { class: 'num' }, 'Totale fatturato'), h('th', { class: 'num', title: 'Fatture incassate nell\'anno, qualunque sia la loro data' }, 'Incassato'),
-        h('th', { class: 'num', title: 'Fatture dell\'anno non ancora incassate' }, 'Da incassare'), h('th', { class: 'num', title: '2 € per fattura con il bollo, a tuo carico' }, 'Bolli'),
-        h('th', { class: 'num', title: 'Fatture previste, non ancora emesse: totale e numero' }, 'Previste'))),
-      h('tbody', null, years.map((y) => h('tr', null,
-        h('td', null, h('a', { href: '#/piva/fatture', onclick: () => remember('anno', String(y.year)) }, String(y.year))),
-        h('td', { class: 'num' }, y.count ? String(y.count) : ''),
-        h('td', { class: 'num' }, y.count ? fmtAmount(y.taxable) : ''),
-        h('td', { class: 'num' }, y.count ? fmtAmount(y.cassa) : ''),
-        h('td', { class: 'num' }, y.count ? fmtAmount(y.total) : ''),
-        h('td', { class: 'num' }, y.paid ? fmtAmount(y.paid) : ''),
-        h('td', { class: 'num' + (y.open ? ' warn' : '') }, y.open ? `${fmtAmount(y.open)} (${y.openCount})` : ''),
-        h('td', { class: 'num' }, y.stamps ? fmtAmount(y.stamps) : ''),
-        h('td', { class: 'num planned' }, y.plannedCount ? `${fmtAmount(y.plannedTotal)} (${y.plannedCount})` : ''))))))
-      : h('p', { class: 'muted' }, 'Nessuna fattura: inseriscile o caricale nella scheda ', h('a', { href: '#/piva/fatture' }, 'Fatture'), '.'));
+    S.extrasMissing ? h('p', { class: 'hint warn' }, 'Spese extra non disponibili.' + SQL_HINT) : '',
+    h('div', { class: 'pv-layout' },
+      balanceCard(),
+      h('div', { class: 'pv-side' }, netCard(), costsCard())));
+}
+
+// Selettore dell'anno dei riepiloghi, ricordato nel browser: { year, el }
+function overviewYear(key, onchange) {
+  const years = O.overviewYears(S.invoices, S.today);
+  const thisYear = Number(S.today.slice(0, 4));
+  let year = Number(recall(key, String(thisYear)));
+  if (!years.includes(year)) year = thisYear;
+  const select = h('select', { class: 'pv-year', 'aria-label': 'Anno',
+    onchange: (ev) => { remember(key, ev.target.value); onchange(Number(ev.target.value)); } },
+    years.map((y) => h('option', { value: y, selected: y === year }, String(y))));
+  return { year, el: select };
+}
+
+// Riepilogo per competenza: imponibile, contributi, imposte, costi, netto annuo e mensile
+function netCard() {
+  const box = h('section', { class: 'card pv-card' });
+  const paint = (year) => {
+    const cnYears = C.cnpadcYears(S.invoices, S.params, S.cnpadcPayments, S.today);
+    const taxYears = T.taxYears(S.invoices, S.params, cnYears, S.cnpadcPayments, S.taxPayments, S.today);
+    const y = O.netYear({ invoices: S.invoices, params: S.params, taxYears, expenses: S.expenses ?? [], year });
+    const sel = overviewYear('panoramica.netto', paint);
+    sel.el.value = String(year);
+    const line = (label, value, title, cls = '') => h('tr', { class: cls, title },
+      h('th', { scope: 'row' }, label), h('td', { class: 'num' }, value === null ? '—' : fmtAmount(value)));
+    box.replaceChildren(
+      h('div', { class: 'pv-head' }, h('h2', null, 'Netto residuo'), sel.el),
+      h('table', { class: 'pv-table' }, h('tbody', null,
+        line('Totale imponibile', y.taxable, `${y.invoices} fatture con data nel ${year}, previste comprese`),
+        line('Contributi di competenza', -y.contributions,
+          `Soggettivo sul reddito del ${year} ${fmtEuro(y.sogg)} (si versa nel ${year + 1}) + maternità ${year} ${fmtEuro(y.maternity)}; l'integrativo lo paga il cliente con la cassa 4%`),
+        line('Imposte di competenza', y.tax === null ? null : -y.tax, y.tax === null ? `Imposte del ${year} non ancora calcolate` : `Imposta sostitutiva del ${year} (scheda Imposte)`),
+        line('Costi sostenuti nell\'anno', -y.costs,
+          `Spese con data nel ${year}, previste comprese, ${fmtEuro(y.expenses)}` + (y.cardStamp ? ` + bollo carta ${fmtEuro(y.cardStamp)}` : '') + ` + bolli delle fatture ${fmtEuro(y.invoiceStamps)}`),
+        line('Netto residuo annuale', y.net, null, 'pv-total' + (y.net < 0 ? ' bad' : '')),
+        line('Netto residuo mensile', y.monthly, 'Annuale / 12, arrotondato all\'euro', 'pv-total' + (y.monthly < 0 ? ' bad' : '')))));
+  };
+  paint(overviewYear('panoramica.netto', () => {}).year);
+  return box;
+}
+
+// Voci di costo scelte per il riepilogo per cassa (ricordate nel browser; di base tutte)
+const chosenCategories = () => {
+  try { const v = JSON.parse(recall('panoramica.voci', 'null')); if (Array.isArray(v)) return v; } catch { /* niente */ }
+  return CF.EXPENSE_CATEGORIES.map((c) => c.key);
+};
+
+// Riepilogo per cassa delle voci scelte, con le spese extra
+function costsCard() {
+  const box = h('section', { class: 'card pv-card' });
+  const paint = (year) => {
+    const c = O.cashCosts({ flows: cashFlowsNow(), extras: S.extras ?? [], year, categories: chosenCategories() });
+    const sel = overviewYear('panoramica.costi', paint);
+    sel.el.value = String(year);
+    const extraRow = (x) => h('tr', { class: 'pv-extra' },
+      h('th', { scope: 'row' }, h('span', { class: 'badge' }, 'extra'), ' ', x.note ?? ''),
+      h('td', { class: 'num' }, fmtAmount(Number(x.amount)),
+        h('button', { type: 'button', class: 'icon-btn', title: 'Modifica', 'aria-label': `Modifica la spesa extra ${x.note ?? ''}`, onclick: () => openExtra(x, year) }, '✎'),
+        h('button', { type: 'button', class: 'icon-btn', title: 'Elimina', 'aria-label': `Elimina la spesa extra ${x.note ?? ''}`, onclick: () => removeExtra(x) }, '✕')));
+    box.replaceChildren(
+      h('div', { class: 'pv-head' }, h('h2', null, 'Costi per cassa'), sel.el),
+      h('div', { class: 'pv-actions' },
+        h('button', { type: 'button', class: 'quiet', onclick: () => openCategories() }, 'Seleziona voci di costo'),
+        h('button', { type: 'button', class: 'quiet', onclick: () => openExtra(null, year) }, 'Spesa extra')),
+      c.rows.length ? h('table', { class: 'pv-table' }, h('tbody', null,
+        // voci scelte senza spese nell'anno: solo contate, per non allungare il riquadro
+        c.rows.filter((r) => r.total || r.extras.length).flatMap((r) => [
+          h('tr', { title: r.extras.length ? `Da P.IVA ${fmtEuro(r.system)}, extra ${fmtEuro(r.total - r.system)}` : null },
+            h('th', { scope: 'row' }, r.label), h('td', { class: 'num' }, r.total ? fmtAmount(r.total) : '')),
+          ...r.extras.map(extraRow)]),
+        (() => {
+          const zero = c.rows.filter((r) => !r.total && !r.extras.length);
+          return zero.length ? h('tr', { class: 'pv-zero', title: zero.map((r) => r.label).join(', ') },
+            h('th', { scope: 'row' }, zero.length === 1 ? `1 altra voce scelta senza spese` : `${zero.length} altre voci scelte senza spese`), h('td')) : '';
+        })(),
+        h('tr', { class: 'pv-total' }, h('th', { scope: 'row' }, 'Totale'), h('td', { class: 'num' }, fmtAmount(c.total))),
+        h('tr', { class: 'pv-total', title: 'Totale / 12, arrotondato all\'euro' }, h('th', { scope: 'row' }, 'Al mese'), h('td', { class: 'num' }, fmtAmount(c.monthly)))))
+        : h('p', { class: 'muted' }, 'Nessuna voce scelta.'));
+  };
+  paint(overviewYear('panoramica.costi', () => {}).year);
+  return box;
+}
+
+// «Seleziona voci di costo»: categorie da spuntare
+function openCategories() {
+  const chosen = new Set(chosenCategories());
+  const boxes = CF.EXPENSE_CATEGORIES.map((c) => ({ key: c.key, el: h('input', { type: 'checkbox', checked: chosen.has(c.key) }) }));
+  const setAll = (v) => boxes.forEach((b) => { b.el.checked = v; });
+  const dlg = h('dialog', { class: 'sheet' },
+    h('form', { method: 'dialog' },
+      h('h2', null, 'Seleziona voci di costo'),
+      h('div', { class: 'pv-actions' },
+        h('button', { type: 'button', class: 'quiet', onclick: () => setAll(true) }, 'Tutte'),
+        h('button', { type: 'button', class: 'quiet', onclick: () => setAll(false) }, 'Nessuna')),
+      h('div', { class: 'pv-cats' }, boxes.map((b) => h('label', { class: 'check' }, b.el, ' ', CF.categoryLabel(b.key)))),
+      h('div', { class: 'actions' },
+        h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Annulla'),
+        h('button', { type: 'submit', onclick: (ev) => {
+          ev.preventDefault();
+          remember('panoramica.voci', JSON.stringify(boxes.filter((b) => b.el.checked).map((b) => b.key)));
+          dlg.close();
+          draw();
+        } }, 'Applica'))));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
+// Spesa extra: anno, tipologia (categoria delle spese), importo, note
+function openExtra(x, year) {
+  const editing = Boolean(x?.id);
+  const years = O.overviewYears(S.invoices, S.today);
+  const yearSel = h('select', { id: 'px-year' }, years.map((y) => h('option', { value: y, selected: y === Number(x?.year ?? year) }, String(y))));
+  const cat = h('select', { id: 'px-cat' }, h('option', { value: '' }, 'Scegli…'),
+    CF.EXPENSE_CATEGORIES.map((c) => h('option', { value: c.key, selected: c.key === (x?.category ?? recall('panoramica.extra', '')) }, c.label)));
+  const amount = h('input', { id: 'px-amount', inputmode: 'decimal', autocomplete: 'off', value: x ? fmtAmount(Number(x.amount)) : '' });
+  const note = h('input', { id: 'px-note', autocomplete: 'off', maxlength: 300, value: x?.note ?? '' });
+  const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
+  const dlg = h('dialog', { class: 'sheet' },
+    h('form', { method: 'dialog', novalidate: true },
+      h('h2', null, editing ? 'Modifica spesa extra' : 'Nuova spesa extra'),
+      field('Anno', yearSel, 'px-year'), field('Tipologia', cat, 'px-cat'), field('Importo', amount, 'px-amount'),
+      field('Note', note, 'px-note', h('p', { class: 'hint' }, 'Obbligatorie per «Altro».')),
+      error,
+      h('div', { class: 'actions' },
+        h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Annulla'),
+        h('button', { type: 'submit', onclick: async (ev) => {
+          ev.preventDefault();
+          const { errors, record } = O.validateExtra({ year: yearSel.value, category: cat.value, amount: amount.value, note: note.value }, parseAmount);
+          if (errors.length) { error.textContent = errors.join(' '); error.hidden = false; return; }
+          try {
+            if (editing) await rows(sb.from('piva_extra_costs').update(record).eq('id', x.id));
+            else await rows(sb.from('piva_extra_costs').insert(record));
+            remember('panoramica.extra', record.category);
+            remember('panoramica.costi', String(record.year));
+            dlg.close();
+            say(editing ? 'Spesa extra modificata.' : 'Spesa extra aggiunta.');
+            await reload();
+          } catch (e) { error.textContent = 'Spesa extra non salvata: ' + e.message + '.' + SQL_HINT; error.hidden = false; }
+        } }, editing ? 'Salva' : 'Aggiungi'))));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
+async function removeExtra(x) {
+  if (!await confirmBox({ title: 'Eliminare la spesa extra?', lines: [`${CF.categoryLabel(x.category)}${x.note ? ' · ' + x.note : ''}: ${fmtEuro(Number(x.amount))}.`], ok: 'Elimina', danger: true })) return;
+  try { await rows(sb.from('piva_extra_costs').delete().eq('id', x.id)); say('Spesa extra eliminata.'); await reload(); }
+  catch (e) { say('Spesa extra non eliminata: ' + e.message + '.', true); }
 }
 
 // ── Bollo: imposta di bollo sulle fatture elettroniche ───────────────────────
