@@ -13,6 +13,7 @@ import * as F from '../piva-training-model.js';
 import * as CF from '../piva-cashflow-model.js';
 import { readFile } from '../import-view.js';
 import { periodicDates } from '../journal-model.js';
+import { balanceChart } from '../charts.js';
 
 const SQL_HINT = ' Se le tabelle di P.IVA non ci sono ancora, esegui su Supabase l\'SQL più recente di contabilita_schema.sql.';
 const TABS = {
@@ -54,7 +55,7 @@ const loadTaxPayments = () => rowsAll(() => sb.from('piva_tax_payments').select(
 // Dati della scheda: fatture sempre, poi quello che serve alla scheda
 async function loadTab() {
   S.invoices = await load();
-  const cash = S.tab === 'cashflow';
+  const cash = S.tab === 'cashflow' || S.tab === 'panoramica';   // la Panoramica ha il saldo del conto (deciso con Mattia)
   if (S.tab === 'bollo' || cash) S.payments = await loadPayments();
   const taxes = S.tab === 'imposte' || S.tab === 'lm' || cash;
   if (cash) {
@@ -111,10 +112,42 @@ function seg(name, options, value, onchange = () => {}) {
 
 // ── Panoramica: un primo riepilogo per anno dalle fatture ────────────────────
 
+// Movimenti di cassa di tutti gli anni, previsti compresi (CashFlow e grafico della Panoramica)
+function cashFlowsNow() {
+  const cnYears = C.cnpadcYears(S.invoices, S.params, S.cnpadcPayments, S.today);
+  const taxYears = T.taxYears(S.invoices, S.params, cnYears, S.cnpadcPayments, S.taxPayments, S.today);
+  return CF.cashFlows({ invoices: S.invoices, stampPayments: S.payments, taxPayments: S.taxPayments, cnPayments: S.cnpadcPayments,
+    withdrawals: S.withdrawals, expenses: S.expenses, stampYears: M.stampYears(S.invoices, S.payments, S.today), taxYears, cnYears, today: S.today });
+}
+
+// Saldo del conto giorno per giorno nell'anno scelto, previsti compresi (deciso con Mattia)
+function balanceCard() {
+  const years = CF.cashflowYearList(S.today);
+  const thisYear = Number(S.today.slice(0, 4));
+  let year = Number(recall('panoramica.saldo', String(Math.max(thisYear, CF.FIRST_YEAR))));
+  if (!years.includes(year)) year = years.includes(thisYear) ? thisYear : years[0];
+  const box = h('div');
+  const tabs = h('nav', { class: 'tabs', 'aria-label': 'Anno del saldo' });
+  const paint = () => {
+    tabs.replaceChildren(...years.map((y) => h('a', { href: '#/piva/panoramica', 'aria-current': y === year ? 'page' : null,
+      onclick: (ev) => { ev.preventDefault(); year = y; remember('panoramica.saldo', String(y)); paint(); } }, String(y))));
+    const { days } = CF.dailyBalances(cashFlowsNow(), S.params, year);
+    box.replaceChildren(balanceChart({ title: `Saldo del conto ${year}`,
+      caption: 'a fine giornata, con i movimenti previsti alla loro data (carta e MT alla data di addebito)',
+      days, today: S.today,
+      describe: (d) => d.items.map((i) => h('div', { class: 'cf-tip-item' + (i.planned ? ' planned' : '') },
+        h('span', null, CF.kindLabel(i.kind) + (i.planned ? ' (previsto)' : '')), h('span', null, (i.amount > 0 ? '+' : '−') + fmtAmount(Math.abs(i.amount))))) }));
+  };
+  paint();
+  return h('section', { class: 'card piva-balance' }, tabs, box,
+    S.cashMissing || S.expensesMissing ? h('p', { class: 'hint warn' }, 'Prelievi o spese non disponibili.' + SQL_HINT) : '');
+}
+
 function drawOverview() {
   const years = M.yearSummary(S.invoices);
   page(
     h('h1', null, 'Panoramica'),
+    balanceCard(),
     years.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'list piva-list' },
       h('thead', null, h('tr', null,
         h('th', null, 'Anno'), h('th', { class: 'num' }, 'Fatture'), h('th', { class: 'num' }, 'Imponibile'), h('th', { class: 'num' }, 'Cassa 4%'),
@@ -682,10 +715,7 @@ function drawCashflow() {
   let year = Number(S.sub || recall('cashflow.anno', String(Math.max(thisYear, CF.FIRST_YEAR))));
   if (!years.includes(year)) year = years.includes(thisYear) ? thisYear : years[0];
   remember('cashflow.anno', String(year));
-  const cnYears = C.cnpadcYears(S.invoices, S.params, S.cnpadcPayments, S.today);
-  const taxYears = T.taxYears(S.invoices, S.params, cnYears, S.cnpadcPayments, S.taxPayments, S.today);
-  const flows = CF.cashFlows({ invoices: S.invoices, stampPayments: S.payments, taxPayments: S.taxPayments, cnPayments: S.cnpadcPayments,
-    withdrawals: S.withdrawals, expenses: S.expenses, stampYears: M.stampYears(S.invoices, S.payments, S.today), taxYears, cnYears, today: S.today });
+  const flows = cashFlowsNow();
   const cf = CF.cashflowYear(flows, S.params, year);
   const curMonth = year === thisYear ? Number(S.today.slice(5, 7)) - 1 : -1;
 

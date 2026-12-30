@@ -185,3 +185,94 @@ export function valueBars({ title, items, caption, cls = 'budget', seriesLabel =
   });
   return figure;
 }
+
+/**
+ * Saldo giorno per giorno di un anno (deciso con Mattia, Panoramica di P.IVA): una serie a gradini, piena fino a oggi
+ * e tratteggiata in lilla dopo (movimenti previsti); linea dello zero se il saldo scende sotto, segno di oggi,
+ * punto e valore a fine anno e al minimo dopo oggi. days: [{ date, balance, items }]; today: 'AAAA-MM-GG';
+ * describe(day) -> nodi del suggerimento (movimenti del giorno).
+ */
+export function balanceChart({ title, caption, days, today, describe = () => [] }) {
+  const n = days.length;
+  const values = days.map((d) => d.balance);
+  const min = Math.min(...values), max = Math.max(...values);
+  const ticks = niceTicks(Math.min(min, min < 0 ? 0 : min), Math.max(max, min < 0 ? 0 : max));
+  const y0 = ticks[0], y1 = ticks.at(-1);
+  // ultimo giorno passato o di oggi: fin lì la linea è piena
+  const past = days.reduce((last, d, i) => (d.date <= today ? i : last), -1);
+  const future = days.slice(past + 1);
+  const low = future.length ? future.reduce((a, d) => (d.balance < a.balance ? d : a), future[0]) : null;
+  const fmtDay = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+
+  const figure = h('figure', { class: 'chart-box' },
+    h('figcaption', null, h('strong', null, title), caption && h('span', { class: 'hint' }, caption)),
+    past < n - 1 ? legend([past >= 0 && { cls: 'actual', label: 'Fino a oggi' }, { cls: 'forecast dashed', label: 'Con i movimenti previsti' }].filter(Boolean)) : '');
+  const tip = tooltip(figure);
+
+  responsive(figure, (W) => {
+    const H = 280, L = 64, R = 60, T = 16, B = 28;
+    const x = (i) => L + (i * (W - L - R)) / Math.max(1, n - 1);
+    const y = (v) => T + ((y1 - v) * (H - T - B)) / (y1 - y0 || 1);
+    // gradini: il saldo cambia nel giorno del movimento
+    const steps = (from, to) => {
+      let d = '';
+      for (let i = from; i <= to; i++) {
+        if (i === from) d += `M${x(i)},${y(days[i].balance)}`;
+        else d += ` H${x(i)} V${y(days[i].balance)}`;
+      }
+      return d;
+    };
+    const starts = days.map((d, i) => (d.date.slice(8) === '01' ? i : null)).filter((i) => i != null);
+    const every = (W - L - R) / 12 < 34 ? 2 : 1;
+    const cross = s('line', { y1: T, y2: H - B, class: 'crosshair', visibility: 'hidden' });
+    const dot = s('circle', { r: 4, class: 'dot actual', visibility: 'hidden' });
+    const last = days[n - 1];
+    const svg = s('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img',
+      'aria-label': `${title}: saldo a fine anno ${whole(last.balance)} €` + (low ? `, minimo previsto ${whole(low.balance)} € il ${fmtDay(low.date)}` : '') },
+      ticks.map((t) => s('g', null,
+        s('line', { x1: L, x2: W - R, y1: y(t), y2: y(t), class: t === 0 && min < 0 ? 'zero-line' : 'grid-line' }),
+        s('text', { x: L - 8, y: y(t) + 4, class: 'axis', 'text-anchor': 'end' }, whole(t)))),
+      starts.map((i, m) => (m % every ? null : s('text', { x: x(Math.min(n - 1, i + 15)), y: H - 8, class: 'axis', 'text-anchor': 'middle' }, SHORT[m]))),
+      starts.slice(1).map((i) => s('line', { x1: x(i), x2: x(i), y1: H - B, y2: H - B + 4, class: 'grid-line' })),
+      past >= 0 && s('path', { d: steps(0, past), class: 'line actual' }),
+      past < n - 1 && s('path', { d: steps(Math.max(0, past), n - 1), class: 'line forecast' }),
+      // oggi
+      // oggi: etichetta in basso, dal lato con più spazio
+      past >= 0 && past < n - 1 && s('g', { class: 'today-mark' },
+        s('line', { x1: x(past), x2: x(past), y1: T, y2: H - B }),
+        s('text', { x: x(past) + (past > n / 2 ? -4 : 4), y: H - B - 5, 'text-anchor': past > n / 2 ? 'end' : 'start' }, 'oggi')),
+      // etichette dati selettive: minimo dopo oggi (sotto il punto, verso l'interno) e fine anno (a destra)
+      low && low !== last && (() => {
+        const lx = x(days.indexOf(low));
+        const left = lx - L > 90;
+        return s('g', null,
+          s('circle', { cx: lx, cy: y(low.balance), r: 4, class: 'dot forecast' }),
+          s('text', { x: lx + (left ? -6 : 6), y: y(low.balance) + 16, class: 'value', 'text-anchor': left ? 'end' : 'start' }, `minimo ${whole(low.balance)}`));
+      })(),
+      s('circle', { cx: x(n - 1), cy: y(last.balance), r: 4, class: 'dot ' + (past < n - 1 ? 'forecast' : 'actual') }),
+      s('text', { x: x(n - 1) + 8, y: y(last.balance) + 4, class: 'value', 'text-anchor': 'start' }, whole(last.balance)),
+      cross, dot);
+
+    const hit = s('rect', { x: L, y: T, width: W - L - R, height: H - T - B, class: 'hit' });
+    const show = (ev) => {
+      const box = svg.getBoundingClientRect();
+      const i = Math.max(0, Math.min(n - 1, Math.round(((ev.clientX - box.left - L) * (n - 1)) / (W - L - R))));
+      const d = days[i];
+      for (const a of ['x1', 'x2']) cross.setAttribute(a, x(i));
+      cross.setAttribute('visibility', 'visible');
+      dot.setAttribute('cx', x(i));
+      dot.setAttribute('cy', y(d.balance));
+      dot.setAttribute('class', 'dot ' + (i > past ? 'forecast' : 'actual'));
+      dot.setAttribute('visibility', 'visible');
+      tip.show([h('strong', null, fmtDay(d.date)),
+        h('div', null, h('span', { class: 'swatch ' + (i > past ? 'forecast dashed' : 'actual') }), 'Saldo ', fmtAmount(d.balance), ' €'),
+        ...describe(d)], ev.clientX, ev.clientY);
+    };
+    hit.addEventListener('pointermove', show);
+    hit.addEventListener('pointerenter', show);
+    hit.addEventListener('pointerleave', () => { cross.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); tip.hide(); });
+    svg.append(hit);
+    return svg;
+  });
+  return figure;
+}

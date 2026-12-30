@@ -48,6 +48,14 @@ test('CashFlow: saldi per mese, prelievi e saldo iniziale', () => {
   eq(CF.cashflowYear(flows, params, 2027).months[0].opening, 5500);
   // dopo il primo anno il saldo iniziale è sempre quello riportato, anche se c'è uno scritto a mano
   eq(CF.cashflowYear(flows, [...params, { year: 2027, cash_opening: 100 }], 2027).months[0].opening, 5500);
+  // saldo giorno per giorno (grafico della Panoramica): torna con il prospetto
+  const dd = CF.dailyBalances(flows, params, 2026);
+  const at = (d) => dd.days.find((x) => x.date === d);
+  eq([dd.opening, dd.days.length, at('2026-01-09').balance, at('2026-01-10').balance, at('2026-02-01').balance, at('2026-12-31').balance],
+    [5000, 365, 5000, 6000, 5700, y.months[11].closing]);
+  eq([at('2026-02-20').planned, at('2026-02-20').items, at('2026-02-03').items], [true, [{ kind: 'in', amount: 200, planned: true }], [{ kind: 'withdrawals', amount: -150, planned: false }]]);
+  eq(CF.dailyBalances(flows, params, 2027).days.at(-1).balance, 5550);
+  eq(CF.kindLabel('withdrawals'), 'Prelievi');
   // senza saldo iniziale il 2026 parte da 0
   eq(CF.cashflowYear([], [], 2026).months[0].opening, 0);
   // prelievi: elenco dell'anno per data e controlli

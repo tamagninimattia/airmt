@@ -240,6 +240,37 @@ export function validateExpense(input, parse) {
 }
 
 // Anni del prospetto: dal 2026 all'anno dopo quello di oggi
+export const kindLabel = (kind) => (kind === 'in' ? 'Incassi fatture' : OUT_ROWS.find((r) => r.key === kind)?.label ?? kind);
+
+/**
+ * Saldo del conto giorno per giorno di un anno (deciso con Mattia, grafico della Panoramica): dal saldo iniziale
+ * di gennaio del prospetto, ogni movimento alla sua data (previsti compresi; carta e MT alla data di addebito).
+ * { opening, days: [{ date, balance, items: [{ kind, amount (+ entrata, − uscita), planned }], planned }] }
+ */
+export function dailyBalances(flows, params, year) {
+  const cf = cashflowYear(flows, params, year);
+  const byDay = new Map();
+  for (const f of flows) {
+    if (Number(f.date.slice(0, 4)) !== year || !f.amount) continue;
+    if (!byDay.has(f.date)) byDay.set(f.date, new Map());
+    const day = byDay.get(f.date);
+    const key = f.kind + (f.planned ? ':p' : '');
+    const prev = day.get(key);
+    const amount = f.kind === 'in' ? f.amount : -f.amount;
+    day.set(key, { kind: f.kind, amount: round2((prev?.amount ?? 0) + amount), planned: Boolean(f.planned) });
+  }
+  let balance = cf.months[0].opening;
+  const days = [];
+  for (let d = new Date(Date.UTC(year, 0, 1)); d.getUTCFullYear() === year; d.setUTCDate(d.getUTCDate() + 1)) {
+    const date = d.toISOString().slice(0, 10);
+    const items = [...(byDay.get(date)?.values() ?? [])].filter((i) => i.amount)
+      .sort((a, b) => b.amount - a.amount);
+    for (const i of items) balance = round2(balance + i.amount);
+    days.push({ date, balance, items, planned: items.some((i) => i.planned) });
+  }
+  return { opening: cf.months[0].opening, days };
+}
+
 export function cashflowYearList(today) {
   const last = Number(today.slice(0, 4)) + 1;
   const out = [];
