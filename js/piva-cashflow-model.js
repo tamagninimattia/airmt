@@ -201,6 +201,26 @@ export function validateWithdrawal(input, parse) {
 export const expensesOf = (list, year) => list.filter((e) => Number(String(e.expense_date).slice(0, 4)) === year)
   .sort((a, b) => String(a.expense_date).localeCompare(String(b.expense_date)) || String(a.category).localeCompare(String(b.category)));
 
+// Filtri per colonna dell'elenco delle spese (deciso con Mattia): f = { month: 'AAAA-MM', category, description,
+// method, amount }; vuoti = tutti. Descrizione: tutte le parole, senza badare a maiuscole e accenti; importo: 12,5 trova
+// 12,50 e 112,50 (si confronta il testo dell'importo con la virgola).
+const foldText = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+export function filterExpenses(list, f = {}) {
+  const words = foldText(f.description).split(/\s+/).filter(Boolean);
+  const amount = String(f.amount ?? '').trim().replace(/\./g, '').replace(/\s|€/g, '');
+  return list.filter((e) => {
+    if (f.month && String(e.expense_date).slice(0, 7) !== f.month) return false;
+    if (f.category && e.category !== f.category) return false;
+    if (f.method && (e.method ?? 'conto') !== f.method) return false;
+    if (words.length) {
+      const text = foldText(e.description);
+      if (!words.every((w) => text.includes(w))) return false;
+    }
+    if (amount && !Number(e.amount).toFixed(2).replace('.', ',').includes(amount.replace('.', ','))) return false;
+    return true;
+  });
+}
+
 // Controllo di una spesa: { row, errors }. Carta e MT restano previste finché non si conferma l'addebito.
 export function validateExpense(input, parse) {
   const errors = [];

@@ -806,32 +806,69 @@ function withdrawalsCard(year) {
 }
 
 // Altre spese dell'anno (deciso con Mattia): categoria, descrizione, importo e pagamento (conto, carta, MT)
+// filtri delle spese per colonna (deciso con Mattia): restano finché la pagina è aperta
+let expenseFilter = {};
 function expensesCard(year) {
   const list = CF.expensesOf(S.expenses, year);
   const total = list.reduce((s, e) => s + Number(e.amount), 0);
   const label = (e) => `${CF.categoryLabel(e.category)} del ${fmtDate(e.expense_date)}`;
+  const tbody = h('tbody');
+  const foot = h('tfoot');
+  const opt = (value, text) => h('option', { value }, text);
+  const months = [...new Set(list.map((e) => String(e.expense_date).slice(0, 7)))].sort();
+  const cats = CF.EXPENSE_CATEGORIES.filter((c) => list.some((e) => e.category === c.key));
+  const methods = CF.METHODS.filter((m) => list.some((e) => (e.method ?? 'conto') === m.key));
+  const control = (key, el) => {
+    el.value = expenseFilter[key] ?? '';
+    if (el.value !== (expenseFilter[key] ?? '')) { el.value = ''; delete expenseFilter[key]; }   // valore che non c'è più
+    el.classList.add('cf-filter');
+    el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => { expenseFilter = { ...expenseFilter, [key]: el.value }; paint(); });
+    return el;
+  };
+  const fMonth = control('month', h('select', { 'aria-label': 'Filtra per mese' }, opt('', 'Tutti'), months.map((m) => opt(m, fmtMonth(m)))));
+  const fCat = control('category', h('select', { 'aria-label': 'Filtra per categoria' }, opt('', 'Tutte'), cats.map((c) => opt(c.key, c.label))));
+  const fDesc = control('description', h('input', { type: 'search', autocomplete: 'off', placeholder: 'Cerca…', 'aria-label': 'Filtra per descrizione' }));
+  const fMethod = control('method', h('select', { 'aria-label': 'Filtra per pagamento' }, opt('', 'Tutti'), methods.map((m) => opt(m.key, m.label))));
+  const fAmount = control('amount', h('input', { type: 'search', inputmode: 'decimal', autocomplete: 'off', placeholder: 'Cerca…', 'aria-label': 'Filtra per importo' }));
+  const clear = h('button', { type: 'button', class: 'quiet piva-pay', title: 'Togli tutti i filtri', onclick: () => {
+    expenseFilter = {};
+    for (const el of [fMonth, fCat, fDesc, fMethod, fAmount]) el.value = '';
+    paint();
+  } }, 'Togli i filtri');
+  function paint() {
+    const shown = CF.filterExpenses(list, expenseFilter);
+    const active = Object.values(expenseFilter).some((v) => v);
+    clear.hidden = !active;
+    const sum = shown.reduce((s, e) => s + Number(e.amount), 0);
+    tbody.replaceChildren(...(shown.length ? shown.map(expenseRow) : [h('tr', null, h('td', { colspan: 6, class: 'muted' }, 'Nessuna spesa con questi filtri.'))]));
+    foot.replaceChildren(h('tr', null, h('td', { colspan: 4 }, active ? `Totale filtrato (${shown.length} di ${list.length})` : `Totale (${list.length})`),
+      h('td', { class: 'num strong' }, fmtAmount(sum)), h('td', null, '')));
+  }
+  function expenseRow(e) {
+    const card = e.method === 'carta' || e.method === 'mt';
+    const debit = card ? `addebito ${CF.methodLabel(e.method).toLowerCase()} ${fmtMonth(CF.nextMonth(e.expense_date))}` : '';
+    return h('tr', { class: e.planned !== false ? 'planned' : null,
+      title: e.planned !== false ? (card ? `Prevista: si conferma con l'${debit}` : 'Prevista: da confermare') : null },
+      h('td', { class: 'nowrap' }, fmtDate(e.expense_date)),
+      h('td', null, CF.categoryLabel(e.category)),
+      h('td', null, e.description ?? ''),
+      h('td', { class: 'nowrap' }, CF.methodLabel(e.method ?? 'conto')),
+      h('td', { class: 'num' }, fmtAmount(Number(e.amount))),
+      h('td', { class: 'act' },
+        e.planned !== false && !card ? h('button', { type: 'button', class: 'quiet piva-pay', title: 'Conferma la spesa, con la sua data', 'aria-label': `Conferma ${label(e)}`, onclick: () => confirmExpense(e) }, 'Conferma') : '',
+        h('button', { type: 'button', class: 'icon-btn', title: 'Duplica', 'aria-label': `Duplica ${label(e)}`, onclick: () => openExpense({ ...e, id: undefined, planned: true, charged_on: null }, year) }, '⧉'),
+        h('button', { type: 'button', class: 'icon-btn', title: 'Modifica', 'aria-label': `Modifica ${label(e)}`, onclick: () => openExpense(e, year) }, '✎'),
+        h('button', { type: 'button', class: 'icon-btn', title: 'Elimina', 'aria-label': `Elimina ${label(e)}`, onclick: () => removeExpense(e) }, '✕')));
+  }
+  if (list.length) paint();
   return foldCard('spese', `Spese ${year}`, list.length ? `${list.length} · ${fmtEuro(total)}` : 'nessuna',
     h('button', { type: 'button', onclick: () => openExpense(null, year) }, 'Aggiungi spesa'),
-    list.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'list piva-list' },
+    list.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'list piva-list cf-expenses' },
       h('thead', null, h('tr', null, h('th', null, 'Data'), h('th', null, 'Categoria'), h('th', null, 'Descrizione'), h('th', null, 'Pagamento'),
-        h('th', { class: 'num' }, 'Importo'), h('th', null, ''))),
-      h('tbody', null, list.map((e) => {
-        const card = e.method === 'carta' || e.method === 'mt';
-        const debit = card ? `addebito ${CF.methodLabel(e.method).toLowerCase()} ${fmtMonth(CF.nextMonth(e.expense_date))}` : '';
-        return h('tr', { class: e.planned !== false ? 'planned' : null,
-          title: e.planned !== false ? (card ? `Prevista: si conferma con l'${debit}` : 'Prevista: da confermare') : null },
-          h('td', { class: 'nowrap' }, fmtDate(e.expense_date)),
-          h('td', null, CF.categoryLabel(e.category)),
-          h('td', null, e.description ?? ''),
-          h('td', { class: 'nowrap' }, CF.methodLabel(e.method ?? 'conto')),
-          h('td', { class: 'num' }, fmtAmount(Number(e.amount))),
-          h('td', { class: 'act' },
-            e.planned !== false && !card ? h('button', { type: 'button', class: 'quiet piva-pay', title: 'Conferma la spesa, con la sua data', 'aria-label': `Conferma ${label(e)}`, onclick: () => confirmExpense(e) }, 'Conferma') : '',
-            h('button', { type: 'button', class: 'icon-btn', title: 'Duplica', 'aria-label': `Duplica ${label(e)}`, onclick: () => openExpense({ ...e, id: undefined, planned: true, charged_on: null }, year) }, '⧉'),
-            h('button', { type: 'button', class: 'icon-btn', title: 'Modifica', 'aria-label': `Modifica ${label(e)}`, onclick: () => openExpense(e, year) }, '✎'),
-            h('button', { type: 'button', class: 'icon-btn', title: 'Elimina', 'aria-label': `Elimina ${label(e)}`, onclick: () => removeExpense(e) }, '✕')));
-      })),
-      h('tfoot', null, h('tr', null, h('td', { colspan: 4 }, `Totale (${list.length})`), h('td', { class: 'num strong' }, fmtAmount(total)), h('td', null, '')))))
+        h('th', { class: 'num' }, 'Importo'), h('th', null, '')),
+        h('tr', { class: 'cf-filters' }, h('th', null, fMonth), h('th', null, fCat), h('th', null, fDesc), h('th', null, fMethod),
+          h('th', null, fAmount), h('th', null, clear))),
+      tbody, foot))
       : h('p', { class: 'muted' }, 'Nessuna spesa nel ' + year + '.'));
 }
 

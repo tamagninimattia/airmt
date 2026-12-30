@@ -87,6 +87,14 @@ test('CashFlow: altre spese dal conto, con carta e anticipate da MT', () => {
 
 test('CashFlow: controlli delle spese', () => {
   eq(CF.validateExpense({ date: '2026-02-01', category: 'altro', description: '', amount: '5', method: 'conto' }, parseAmount).errors.length, 1);
+  // filtri per colonna
+  const fl = [{ id: 1, expense_date: '2026-02-03', category: 'pranzi', description: 'Pranzo Città', amount: 12.5, method: 'carta' },
+    { id: 2, expense_date: '2026-03-03', category: 'pec', description: null, amount: 112.5 },
+    { id: 3, expense_date: '2026-03-09', category: 'pranzi', description: 'cena cliente', amount: 40, method: 'mt' }];
+  const ids = (f) => CF.filterExpenses(fl, f).map((e) => e.id);
+  eq([ids({}), ids({ month: '2026-03' }), ids({ category: 'pranzi' }), ids({ method: 'conto' }), ids({ description: 'citta pranzo' }),
+    ids({ amount: '12,5' }), ids({ amount: '40' }), ids({ category: 'pranzi', month: '2026-03' })],
+    [[1, 2, 3], [2, 3], [1, 3], [2], [1], [1, 2], [3], [3]]);
   eq(CF.validateExpense({ date: '2026-02-01', category: 'bollo_carta', amount: '2' }, parseAmount).errors.length, 1);   // calcolata, non si sceglie
   // con carta o MT nuova: prevista finché non si conferma l'addebito
   eq(CF.validateExpense({ date: '2026-02-01', category: 'pranzi', amount: '12,50', method: 'carta' }, parseAmount).row,

@@ -1616,3 +1616,7 @@ dialog.sheet.piva-ded { width: min(64rem, calc(100vw - 2rem)); }
 /* Bollo: fatture previste nel trimestre (deciso con Mattia) */
 .cf-planned-note { color: var(--prov); font-size: .82rem; }
 .piva-detail li.planned { color: var(--prov); }
+/* CashFlow: filtri delle spese per colonna (deciso con Mattia) */
+.cf-expenses tr.cf-filters th { padding-top: .25rem; padding-bottom: .45rem; font-weight: 400; }
+.cf-expenses .cf-filter { width: 100%; min-width: 6rem; min-height: 0; padding: .25rem .4rem; font-size: .85rem; box-sizing: border-box; }
+.cf-expenses th:nth-child(5) .cf-filter { text-align: right; }
