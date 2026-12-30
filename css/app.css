@@ -1612,3 +1612,4 @@ dialog.sheet.piva-ded { width: min(64rem, calc(100vw - 2rem)); }
 .cf-lists { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 1.5rem; align-items: start; }
 .cf-lists .cf-withdrawals { max-width: none; }
 @media (max-width: 80rem) { .cf-lists { grid-template-columns: minmax(0, 1fr); } }
+.cf-confirmed { display: inline-flex; align-items: center; gap: .4rem; white-space: nowrap; }

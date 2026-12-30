@@ -852,7 +852,9 @@ function debitsCard(year, method) {
         h('td', { class: 'num strong' }, fmtAmount(d.amount)),
         h('td', { class: 'act' }, d.planned
           ? h('button', { type: 'button', class: 'quiet piva-pay', 'aria-label': `Conferma l'addebito di ${fmtMonth(d.month)}`, onclick: () => confirmDebit(d) }, 'Conferma')
-          : h('span', { class: 'badge ok' }, 'confermato'))))),
+          : h('span', { class: 'cf-confirmed' }, h('span', { class: 'badge ok' }, 'confermato'),
+            h('button', { type: 'button', class: 'quiet piva-pay', title: 'Togli la conferma: l\'addebito torna previsto',
+              'aria-label': `Togli la conferma dell'addebito di ${fmtMonth(d.month)}`, onclick: () => unconfirmDebit(d) }, 'Togli')))))),
       h('tfoot', null, h('tr', null, h('td', { colspan: card ? 5 : 4 }, `Totale (${list.length})`), h('td', { class: 'num strong' }, fmtAmount(total)), h('td', null, '')))))
       : h('p', { class: 'muted' }, 'Nessun addebito nel ' + year + '.'));
 }
@@ -900,6 +902,21 @@ function confirmDebit(d) {
       await rows(sb.from('piva_expenses').update({ planned: false, charged_on: date }).in('id', ids));
       say(`Addebito di ${fmtMonth(d.month)} (${fmtEuro(d.amount)}) confermato con data ${fmtDate(date)}.`);
     } });
+}
+
+// togli la conferma (deciso con Mattia): l'addebito e le sue spese tornano previsti, alla data fissa
+async function unconfirmDebit(d) {
+  const ids = d.expenses.map((e) => e.id);
+  if (!await confirmBox({ title: `Togliere la conferma dell'addebito di ${fmtMonth(d.month)}?`,
+    lines: [`${fmtEuro(d.amount)} del ${fmtDate(d.date)}: l'addebito e le sue spese tornano previsti.`], ok: 'Togli la conferma' })) return;
+  clearMsg();
+  try {
+    await rows(sb.from('piva_expenses').update({ planned: true, charged_on: null }).in('id', ids));
+    say(`Addebito di ${fmtMonth(d.month)} di nuovo previsto.`);
+    await reload();
+  } catch (e) {
+    say('Conferma non tolta: ' + e.message + '.', true);
+  }
 }
 
 function confirmExpense(e) {
