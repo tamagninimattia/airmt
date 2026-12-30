@@ -234,22 +234,16 @@ function costsCard() {
     const c = O.cashCosts({ flows: cashFlowsNow(), extras: S.extras ?? [], year, categories: chosenCategories() });
     const sel = overviewYear('panoramica.costi', paint);
     sel.el.value = String(year);
-    const extraRow = (x) => h('tr', { class: 'pv-extra' },
-      h('th', { scope: 'row' }, h('span', { class: 'badge' }, 'extra'), ' ', x.note ?? ''),
-      h('td', { class: 'num' }, fmtAmount(Number(x.amount)),
-        h('button', { type: 'button', class: 'icon-btn', title: 'Modifica', 'aria-label': `Modifica la spesa extra ${x.note ?? ''}`, onclick: () => openExtra(x, year) }, '✎'),
-        h('button', { type: 'button', class: 'icon-btn', title: 'Elimina', 'aria-label': `Elimina la spesa extra ${x.note ?? ''}`, onclick: () => removeExtra(x) }, '✕')));
+    const count = (S.extras ?? []).filter((x) => Number(x.year) === year).length;
     box.replaceChildren(
       h('div', { class: 'pv-head' }, h('h2', null, 'Costi per cassa'), sel.el),
       h('div', { class: 'pv-actions' },
         h('button', { type: 'button', class: 'quiet', onclick: () => openCategories() }, 'Seleziona voci di costo'),
-        h('button', { type: 'button', class: 'quiet', onclick: () => openExtra(null, year) }, 'Spesa extra')),
+        h('button', { type: 'button', class: 'quiet', onclick: () => openExtras(year) }, count ? `Spese extra (${count})` : 'Spese extra')),
       c.rows.length ? h('table', { class: 'pv-table' }, h('tbody', null,
-        // tutte le voci scelte, anche senza spese nell'anno (deciso con Mattia)
-        c.rows.flatMap((r) => [
-          h('tr', { title: r.extras.length ? `Da P.IVA ${fmtEuro(r.system)}, extra ${fmtEuro(r.total - r.system)}` : null },
-            h('th', { scope: 'row' }, r.label), h('td', { class: 'num' + (r.total ? '' : ' muted') }, fmtAmount(r.total))),
-          ...r.extras.map(extraRow)]),
+        // tutte le voci scelte, anche senza spese nell'anno; le spese extra solo nel totale della voce (deciso con Mattia)
+        c.rows.map((r) => h('tr', null,
+          h('th', { scope: 'row' }, r.label), h('td', { class: 'num' + (r.total ? '' : ' muted') }, fmtAmount(r.total)))),
         // totale arrotondato all'euro per difetto, con l'arrotondamento in negativo (deciso con Mattia)
         c.rounding ? h('tr', { class: 'pv-rounding', title: `Totale esatto ${fmtEuro(c.total)}` },
           h('th', { scope: 'row' }, 'Arrotondamento'), h('td', { class: 'num' }, fmtAmount(c.rounding))) : '',
@@ -317,6 +311,27 @@ function openExtra(x, year) {
             await reload();
           } catch (e) { error.textContent = 'Spesa extra non salvata: ' + e.message + '.' + SQL_HINT; error.hidden = false; }
         } }, editing ? 'Salva' : 'Aggiungi'))));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
+// Elenco delle spese extra dell'anno, da aggiungere, modificare ed eliminare (nel riepilogo solo nel totale della voce)
+function openExtras(year) {
+  const list = (S.extras ?? []).filter((x) => Number(x.year) === year)
+    .sort((a, b) => O.COST_ITEMS.findIndex((c) => c.key === a.category) - O.COST_ITEMS.findIndex((c) => c.key === b.category));
+  const act = (fn) => () => { dlg.close(); fn(); };
+  const dlg = h('dialog', { class: 'sheet' },
+    h('h2', null, `Spese extra ${year}`),
+    list.length ? h('table', { class: 'pv-table' }, h('tbody', null, list.map((x) => h('tr', null,
+      h('th', { scope: 'row' }, O.costLabel(x.category), x.note ? h('span', { class: 'muted' }, ' · ' + x.note) : ''),
+      h('td', { class: 'num' }, fmtAmount(Number(x.amount)),
+        h('button', { type: 'button', class: 'icon-btn', title: 'Modifica', 'aria-label': `Modifica la spesa extra ${O.costLabel(x.category)}`, onclick: act(() => openExtra(x, year)) }, '✎'),
+        h('button', { type: 'button', class: 'icon-btn', title: 'Elimina', 'aria-label': `Elimina la spesa extra ${O.costLabel(x.category)}`, onclick: act(() => removeExtra(x)) }, '✕'))))))
+      : h('p', { class: 'muted' }, `Nessuna spesa extra nel ${year}.`),
+    h('div', { class: 'actions' },
+      h('button', { type: 'button', class: 'quiet', onclick: () => dlg.close() }, 'Chiudi'),
+      h('button', { type: 'button', onclick: act(() => openExtra(null, year)) }, 'Aggiungi spesa extra')));
   dlg.addEventListener('close', () => dlg.remove());
   document.body.append(dlg);
   dlg.showModal();
