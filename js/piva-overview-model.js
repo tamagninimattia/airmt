@@ -77,7 +77,8 @@ export function validateExtra(input, parse) {
   if (!Number.isInteger(year) || year < 2000 || year > 2100) errors.push('Scegli l\'anno.');
   if (!COST_ITEMS.some((c) => c.key === input.category)) errors.push('Scegli la tipologia.');
   const amount = parse(String(input.amount ?? ''));
-  if (Number.isNaN(amount) || String(input.amount ?? '').trim() === '' || amount <= 0) errors.push('Scrivi l\'importo, maggiore di zero, come 120,00.');
+  // anche negativa (deciso con Mattia): riduce la voce, ad esempio un rimborso
+  if (Number.isNaN(amount) || String(input.amount ?? '').trim() === '' || round2(amount) === 0) errors.push('Scrivi l\'importo, diverso da zero, come 120,00 o −30,00.');
   const note = String(input.note ?? '').trim();
   if (input.category === 'altro' && !note) errors.push('Per «Altro» scrivi la descrizione nelle note.');
   return { errors, record: errors.length ? null : { year, category: input.category, amount: round2(amount), note: note || null } };

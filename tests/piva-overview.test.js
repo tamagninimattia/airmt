@@ -40,4 +40,7 @@ test('Panoramica: costi per cassa delle voci scelte, con le spese extra', () => 
   eq(O.cashCosts({ flows, extras, year: 2027, categories: ['stamp', 'quota_odcec'] }).rows.map((r) => [r.key, r.total]), [['stamp', 8], ['quota_odcec', 400]]);
   eq(O.validateExtra({ year: 2027, category: 'pec', amount: '12,50' }, parseAmount).record, { year: 2027, category: 'pec', amount: 12.5, note: null });
   eq(O.validateExtra({ year: 2027, category: 'altro', amount: '0' }, parseAmount).errors.length, 2);
+  eq(O.validateExtra({ year: 2027, category: 'pec', amount: '-30' }, parseAmount).record.amount, -30);
+  const neg = O.cashCosts({ flows, extras: [{ id: 9, year: 2027, category: 'pec', amount: -12.5 }], year: 2027, categories: ['pec'] });
+  eq([neg.rows[0].total, neg.rounded, neg.rounding], [17.5, 17, -0.5]);
 });

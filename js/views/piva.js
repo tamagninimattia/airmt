@@ -245,16 +245,11 @@ function costsCard() {
         h('button', { type: 'button', class: 'quiet', onclick: () => openCategories() }, 'Seleziona voci di costo'),
         h('button', { type: 'button', class: 'quiet', onclick: () => openExtra(null, year) }, 'Spesa extra')),
       c.rows.length ? h('table', { class: 'pv-table' }, h('tbody', null,
-        // voci scelte senza spese nell'anno: solo contate, per non allungare il riquadro
-        c.rows.filter((r) => r.total || r.extras.length).flatMap((r) => [
+        // tutte le voci scelte, anche senza spese nell'anno (deciso con Mattia)
+        c.rows.flatMap((r) => [
           h('tr', { title: r.extras.length ? `Da P.IVA ${fmtEuro(r.system)}, extra ${fmtEuro(r.total - r.system)}` : null },
-            h('th', { scope: 'row' }, r.label), h('td', { class: 'num' }, r.total ? fmtAmount(r.total) : '')),
+            h('th', { scope: 'row' }, r.label), h('td', { class: 'num' + (r.total ? '' : ' muted') }, fmtAmount(r.total))),
           ...r.extras.map(extraRow)]),
-        (() => {
-          const zero = c.rows.filter((r) => !r.total && !r.extras.length);
-          return zero.length ? h('tr', { class: 'pv-zero', title: zero.map((r) => r.label).join(', ') },
-            h('th', { scope: 'row' }, zero.length === 1 ? `1 altra voce scelta senza spese` : `${zero.length} altre voci scelte senza spese`), h('td')) : '';
-        })(),
         // totale arrotondato all'euro per difetto, con l'arrotondamento in negativo (deciso con Mattia)
         c.rounding ? h('tr', { class: 'pv-rounding', title: `Totale esatto ${fmtEuro(c.total)}` },
           h('th', { scope: 'row' }, 'Arrotondamento'), h('td', { class: 'num' }, fmtAmount(c.rounding))) : '',

@@ -1569,9 +1569,12 @@ create table if not exists public.piva_extra_costs (
   user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
   year int not null,
   category text not null,
-  amount numeric(14,2) not null check (amount > 0),
+  amount numeric(14,2) not null check (amount <> 0),
   note text,
   created_at timestamptz not null default now());
+-- anche negative (deciso con Mattia)
+alter table public.piva_extra_costs drop constraint if exists piva_extra_costs_amount_check;
+alter table public.piva_extra_costs add constraint piva_extra_costs_amount_check check (amount <> 0);
 alter table public.piva_extra_costs enable row level security;
 drop policy if exists "own rows" on public.piva_extra_costs;
 create policy "own rows" on public.piva_extra_costs for all to authenticated
