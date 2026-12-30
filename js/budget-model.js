@@ -2,6 +2,7 @@
 import { round2 } from './format.js';
 import { zeros, adjustmentsToAlign } from './engine/year.js';
 import { sortByOrder, groupBy, BUDGET_RULES } from './settings-model.js';
+import { isLinked, BUDGET_CALC } from './piva-airtm-model.js';
 
 export const CONTINGENCY_CALC = 'Calcolato: ricavi − costi esclusi imprevisti − target, diviso in parti uguali sui mesi non chiusi (0 nei mesi chiusi)';
 const ruleLabel = (rule) => BUDGET_RULES.find((r) => r.value === rule)?.label ?? rule;
@@ -64,10 +65,11 @@ export function buildRows(data, { actual, budget }, { showZero = false, alignCou
       if (!visible.length) continue;
       if (sections.size > 1) rows.push({ key: `sub-${kind}-${section}`, type: 'sub', label: section, group: econGroup });
       for (const a of visible) {
+        const piva = isLinked(a, data.year);   // budget dai prelievi di P.IVA, dal 2027 (deciso con Mattia)
         rows.push({ key: 'acc-' + a.id, type: 'line', label: a.name, kind, accountId: a.id,
                     budget: get(budget.econ, a.id), actual: get(actual.econ, a.id),
-                    edit: a.is_contingency ? null : { table: 'budget_accounts', id: a.id },
-                    contingency: a.is_contingency, calc: a.is_contingency ? CONTINGENCY_CALC : null,
+                    edit: a.is_contingency || piva ? null : { table: 'budget_accounts', id: a.id },
+                    contingency: a.is_contingency, calc: a.is_contingency ? CONTINGENCY_CALC : piva ? BUDGET_CALC : null,
                     noChannel: !a.standard_causale_id, inactive: !a.active, total: 'sum',
                     prev: prevOf(prevBudget?.econ.get(a.id)), group: econGroup });
       }

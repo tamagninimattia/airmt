@@ -1631,3 +1631,9 @@ dialog.sheet.piva-ded { width: min(64rem, calc(100vw - 2rem)); }
 .chart-tip .cf-tip-item.planned { color: var(--prov); }
 .piva-balance { margin-bottom: 1.5rem; }
 .piva-balance .tabs { margin: 0 0 .6rem; }
+/* CashFlow: voce di AirTM collegata ai prelievi (deciso con Mattia) */
+.cf-link { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .75rem; margin: 0 0 .75rem; }
+.cf-link label { font-weight: 600; font-size: .9rem; }
+.cf-link select { width: auto; min-height: 0; padding: .25rem .5rem; }
+.cf-link .hint { margin: 0; }
+.piva-list .badge.airtm { background: var(--good-soft); color: var(--good); margin-left: .4rem; }

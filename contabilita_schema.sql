@@ -1514,3 +1514,9 @@ drop policy if exists "own rows" on public.piva_cash_checks;
 create policy "own rows" on public.piva_cash_checks for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 grant select, insert, update, delete on public.piva_cash_checks to authenticated;
+
+-- Collegamento P.IVA -> AirTM, dal 2027 (deciso con Mattia): la voce di ricavo di AirTM che riceve i prelievi del
+-- CashFlow di P.IVA (budget = somma dei prelievi del mese) e la registrazione creata da ogni prelievo confermato.
+alter table public.accounts add column if not exists piva_withdrawals boolean not null default false;
+create unique index if not exists accounts_piva_withdrawals_one on public.accounts (user_id) where piva_withdrawals;
+alter table public.piva_withdrawals add column if not exists entry_id uuid references public.entries(id) on delete set null;

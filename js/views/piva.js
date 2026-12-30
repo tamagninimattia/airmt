@@ -14,6 +14,7 @@ import * as CF from '../piva-cashflow-model.js';
 import { readFile } from '../import-view.js';
 import { periodicDates } from '../journal-model.js';
 import { balanceChart } from '../charts.js';
+import * as PA from '../piva-airtm-model.js';
 
 const SQL_HINT = ' Se le tabelle di P.IVA non ci sono ancora, esegui su Supabase l\'SQL più recente di contabilita_schema.sql.';
 const TABS = {
@@ -65,6 +66,13 @@ async function loadTab() {
     catch { S.expenses = []; S.expensesMissing = true; }   // tabella non ancora creata
     try { S.cashChecks = await rowsAll(() => sb.from('piva_cash_checks').select('*').order('year').order('month')); S.checksMissing = false; }
     catch { S.cashChecks = []; S.checksMissing = true; }   // tabella non ancora creata
+    // voci di ricavo e causali di AirTM, per il collegamento dei prelievi (dal 2027, deciso con Mattia)
+    try {
+      [S.airtmAccounts, S.airtmCausali] = await Promise.all([
+        rows(sb.from('accounts').select('id, name, type, kind, active, sort_order, standard_causale_id, piva_withdrawals').eq('type', 'economico').order('sort_order').order('name')),
+        rows(sb.from('causali').select('id, code, kind, debit_account_id, credit_account_id'))]);
+      S.airtmMissing = false;
+    } catch { S.airtmAccounts = []; S.airtmCausali = []; S.airtmMissing = true; }   // colonna non ancora creata
   }
   if (S.tab === 'cnpadc' || taxes || S.tab === 'formazione') S.params = await loadParams();
   if (S.tab === 'formazione') {
@@ -819,12 +827,12 @@ function withdrawalsCard(year) {
   const total = list.reduce((s, w) => s + Number(w.amount), 0);
   return foldCard('prelievi', `Prelievi ${year}`, list.length ? `${list.length} · ${fmtEuro(total)}` : 'nessuno',
     h('button', { type: 'button', onclick: () => openWithdrawal(null, year) }, 'Aggiungi prelievo'),
-    list.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'list piva-list' },
+    h('div', null, linkRow(), list.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'list piva-list' },
       h('thead', null, h('tr', null, h('th', null, 'Data'), h('th', { class: 'num' }, 'Importo'), h('th', null, 'Note'), h('th', null, ''))),
       h('tbody', null, list.map((w) => h('tr', { class: w.planned ? 'planned' : null, title: w.planned ? 'Previsto: da confermare' : null },
         h('td', { class: 'nowrap' }, fmtDate(w.withdrawal_date)),
         h('td', { class: 'num' }, fmtAmount(Number(w.amount))),
-        h('td', null, w.note ?? ''),
+        h('td', null, w.note ?? '', w.entry_id ? h('span', { class: 'badge airtm', title: 'Registrato anche nel Giornale di AirTM' }, 'in AirTM') : ''),
         h('td', { class: 'act' },
           w.planned ? h('button', { type: 'button', class: 'quiet piva-pay', title: 'Conferma il prelievo, con la sua data', 'aria-label': `Conferma il prelievo del ${fmtDate(w.withdrawal_date)}`, onclick: () => confirmWithdrawal(w) }, 'Conferma')
             : h('button', { type: 'button', class: 'quiet piva-pay', title: 'Togli la conferma: il prelievo torna previsto', 'aria-label': `Togli la conferma del prelievo del ${fmtDate(w.withdrawal_date)}`, onclick: () => unconfirmWithdrawal(w) }, 'Togli'),
@@ -832,7 +840,7 @@ function withdrawalsCard(year) {
           h('button', { type: 'button', class: 'icon-btn', title: 'Modifica', 'aria-label': `Modifica il prelievo del ${fmtDate(w.withdrawal_date)}`, onclick: () => openWithdrawal(w, year) }, '✎'),
           h('button', { type: 'button', class: 'icon-btn', title: 'Elimina', 'aria-label': `Elimina il prelievo del ${fmtDate(w.withdrawal_date)}`, onclick: () => removeWithdrawal(w) }, '✕'))))),
       h('tfoot', null, h('tr', null, h('td', null, `Totale (${list.length})`), h('td', { class: 'num strong' }, fmtAmount(total)), h('td', { colspan: 2 }, '')))))
-      : h('p', { class: 'muted' }, 'Nessun prelievo nel ' + year + '.'));
+      : h('p', { class: 'muted' }, 'Nessun prelievo nel ' + year + '.')));
 }
 
 // Altre spese dell'anno (deciso con Mattia): categoria, descrizione, importo e pagamento (conto, carta, MT)
@@ -1084,14 +1092,87 @@ function openExpense(e, year) {
   (editing ? amount : date.input).focus();
 }
 
+// Collegamento con AirTM (deciso con Mattia, dal 2027): dopo ogni cambio di un prelievo crea, aggiorna o elimina la
+// sua registrazione confermata in AirTM. w = prelievo salvato (null se eliminato); entryId = registrazione di prima.
+// Restituisce il pezzo di messaggio da aggiungere.
+async function syncWithdrawal(w, entryId = w?.entry_id ?? null) {
+  if (S.airtmMissing) return '';
+  const account = PA.linkedAccount(S.airtmAccounts);
+  const causale = account ? S.airtmCausali.find((c) => c.id === account.standard_causale_id) : null;
+  const r = PA.withdrawalSync(w, { account, causale, entryId });
+  try {
+    let action = r.action;
+    if (action === 'update') {
+      const done = await rows(sb.from('entries').update(r.entry).eq('id', entryId).select('id'));
+      if (!done?.length) action = 'insert';   // eliminata a mano in AirTM: si ricrea
+    }
+    if (action === 'insert') {
+      const [e] = await rows(sb.from('entries').insert(r.entry).select('id'));
+      await rows(sb.from('piva_withdrawals').update({ entry_id: e.id }).eq('id', w.id));
+    } else if (action === 'delete') {
+      if (w) await rows(sb.from('piva_withdrawals').update({ entry_id: null }).eq('id', w.id));
+      await rows(sb.from('entries').delete().eq('id', entryId));
+    }
+    const msg = { insert: ' Registrato anche in AirTM.', update: ' Aggiornato anche in AirTM.', delete: ' Tolto da AirTM.' }[action] ?? '';
+    return msg + (r.error ? ` Attenzione: ${r.error}.` : '');
+  } catch (e) {
+    return ` Movimento in AirTM non aggiornato: ${e.message}.`;
+  }
+}
+
+// Scelta della voce di ricavo di AirTM collegata ai prelievi: i prelievi confermati dal 2027 si riallineano
+async function linkAccount(id) {
+  const old = PA.linkedAccount(S.airtmAccounts);
+  if ((old?.id ?? '') === id) return;
+  const acc = S.airtmAccounts.find((a) => a.id === id);
+  const touched = S.withdrawals.filter((w) => (!w.planned && w.withdrawal_date >= `${PA.LINK_FROM}-01-01`) || w.entry_id);
+  const ok = await confirmBox({ title: acc ? `Collegare i prelievi a «${acc.name}»?` : 'Scollegare i prelievi da AirTM?',
+    lines: [acc ? `Dal ${PA.LINK_FROM} il budget di «${acc.name}» in AirTM diventa la somma dei prelievi del mese e non si scrive più a mano; ogni prelievo confermato è anche una registrazione in AirTM.`
+      : `Il budget di «${old.name}» torna da scrivere in AirTM e le registrazioni create dai prelievi si eliminano.`,
+      touched.length ? `Prelievi confermati da riallineare in AirTM: ${touched.length}.` : ''].filter(Boolean),
+    ok: acc ? 'Collega' : 'Scollega' });
+  if (!ok) { draw(); return; }
+  clearMsg();
+  try {
+    if (old) await rows(sb.from('accounts').update({ piva_withdrawals: false }).eq('id', old.id));
+    if (acc) await rows(sb.from('accounts').update({ piva_withdrawals: true }).eq('id', acc.id));
+    for (const a of S.airtmAccounts) a.piva_withdrawals = a.id === id;
+    let problems = 0;
+    for (const w of touched) if (/non aggiornato|Attenzione/.test(await syncWithdrawal(w))) problems++;
+    say((acc ? `Prelievi collegati a «${acc.name}» dal ${PA.LINK_FROM}.` : 'Prelievi scollegati da AirTM.')
+      + (problems ? ` ${problems} prelievi non riallineati in AirTM: salvali di nuovo.` : ''), Boolean(problems));
+    await reload();
+  } catch (e) {
+    say('Collegamento non salvato: ' + e.message + '.' + SQL_HINT, true);
+    draw();
+  }
+}
+
+// Riga del collegamento sopra l'elenco dei prelievi
+function linkRow() {
+  if (S.airtmMissing) return h('p', { class: 'hint warn' }, 'Collegamento con AirTM non disponibile.' + SQL_HINT);
+  const ricavi = S.airtmAccounts.filter((a) => a.kind === 'ricavo' && (a.active || a.piva_withdrawals));
+  const linked = PA.linkedAccount(S.airtmAccounts);
+  const proposed = !linked && ricavi.find((a) => /emolument/i.test(a.name));
+  const sel = h('select', { id: 'cf-link', 'aria-label': 'Voce di AirTM collegata ai prelievi' },
+    h('option', { value: '' }, 'Nessuna'), ricavi.map((a) => h('option', { value: a.id }, a.name)));
+  sel.value = linked?.id ?? '';
+  sel.addEventListener('change', () => linkAccount(sel.value));
+  return h('div', { class: 'cf-link' },
+    h('label', { for: 'cf-link' }, `Voce di AirTM (dal ${PA.LINK_FROM})`), sel,
+    proposed ? h('button', { type: 'button', class: 'quiet piva-pay', onclick: () => linkAccount(proposed.id) }, `Collega «${proposed.name}»`)
+      : linked ? h('span', { class: 'hint' }, 'budget dai prelievi, registrazione alla conferma') : '');
+}
+
 // togli la conferma di un prelievo (deciso con Mattia): torna previsto, con la stessa data
 async function unconfirmWithdrawal(w) {
   if (!await confirmBox({ title: 'Togliere la conferma del prelievo?',
     lines: [`${fmtEuro(Number(w.amount))} del ${fmtDate(w.withdrawal_date)}: torna previsto.`], ok: 'Togli la conferma' })) return;
   clearMsg();
   try {
-    await rows(sb.from('piva_withdrawals').update({ planned: true }).eq('id', w.id));
-    say(`Prelievo del ${fmtDate(w.withdrawal_date)} di nuovo previsto.`);
+    const [saved] = await rows(sb.from('piva_withdrawals').update({ planned: true }).eq('id', w.id).select());
+    const extra = await syncWithdrawal(saved ?? { ...w, planned: true });
+    say(`Prelievo del ${fmtDate(w.withdrawal_date)} di nuovo previsto.` + extra);
     await reload();
   } catch (err) {
     say('Conferma non tolta: ' + err.message + '.' + SQL_HINT, true);
@@ -1165,9 +1246,10 @@ function periodicDialog(o) {
     if (problems.length) { err.textContent = problems.join(' · '); err.hidden = false; return; }
     count.disabled = true;
     try {
-      await rows(sb.from(o.table).insert(recs));
+      const saved = await rows(sb.from(o.table).insert(recs).select());
+      const extra = o.after ? await o.after(saved ?? []) : '';
       dlg.close();
-      say(o.done(recs));
+      say(o.done(recs) + extra);
       await reload();
     } catch (e2) {
       err.textContent = 'Movimenti non salvati: ' + e2.message + '.' + SQL_HINT;
@@ -1206,6 +1288,11 @@ function openWithdrawalPeriodic(base) {
     date: base.date, amount: base.amount, text: base.note, textLabel: 'Note', table: 'piva_withdrawals',
     count: (n) => (n === 1 ? 'Aggiungi 1 prelievo' : `Aggiungi ${n} prelievi`),
     build: (date, amount, text) => CF.validateWithdrawal({ date, amount, note: text, planned: !(base.confirmed && date <= S.today) }, parseAmount),
+    after: async (saved) => {
+      let extra = '';
+      for (const w of saved) extra = (await syncWithdrawal(w)) || extra;
+      return extra;
+    },
     done: (recs) => `${recs.length === 1 ? 'Aggiunto 1 prelievo' : `Aggiunti ${recs.length} prelievi`}, ${span(recs, 'withdrawal_date')}.` });
 }
 
@@ -1260,10 +1347,11 @@ function openWithdrawal(w, year) {
     if (errors.length) { error.textContent = errors.join(' '); error.hidden = false; return; }
     save.disabled = true;
     try {
-      if (editing) await rows(sb.from('piva_withdrawals').update(row).eq('id', w.id));
-      else await rows(sb.from('piva_withdrawals').insert(row));
+      const [saved] = editing ? await rows(sb.from('piva_withdrawals').update(row).eq('id', w.id).select())
+        : await rows(sb.from('piva_withdrawals').insert(row).select());
+      const extra = saved ? await syncWithdrawal(saved) : '';
       dlg.close();
-      say(`Prelievo del ${fmtDate(row.withdrawal_date)} ${editing ? 'modificato' : 'aggiunto'}.`);
+      say(`Prelievo del ${fmtDate(row.withdrawal_date)} ${editing ? 'modificato' : 'aggiunto'}.` + extra);
       await reload();
     } catch (e) {
       error.textContent = 'Prelievo non salvato: ' + e.message + '.' + SQL_HINT;
@@ -1296,9 +1384,10 @@ function confirmWithdrawal(w) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) { error.textContent = 'Scrivi la data del prelievo.'; error.hidden = false; return; }
     save.disabled = true;
     try {
-      await rows(sb.from('piva_withdrawals').update({ planned: false, withdrawal_date: d }).eq('id', w.id));
+      const [saved] = await rows(sb.from('piva_withdrawals').update({ planned: false, withdrawal_date: d }).eq('id', w.id).select());
+      const extra = await syncWithdrawal(saved ?? { ...w, planned: false, withdrawal_date: d });
       dlg.close();
-      say(`Prelievo di ${fmtEuro(Number(w.amount))} confermato con data ${fmtDate(d)}.`);
+      say(`Prelievo di ${fmtEuro(Number(w.amount))} confermato con data ${fmtDate(d)}.` + extra);
       await reload();
     } catch (e) {
       error.textContent = 'Prelievo non confermato: ' + e.message + '.' + SQL_HINT;
@@ -1315,7 +1404,8 @@ async function removeWithdrawal(w) {
   if (!await confirmBox({ title: 'Eliminare il prelievo?', lines: [`${fmtEuro(Number(w.amount))} del ${fmtDate(w.withdrawal_date)}`], ok: 'Elimina', danger: true })) return;
   try {
     await rows(sb.from('piva_withdrawals').delete().eq('id', w.id));
-    say(`Prelievo del ${fmtDate(w.withdrawal_date)} eliminato.`);
+    const extra = await syncWithdrawal(null, w.entry_id);
+    say(`Prelievo del ${fmtDate(w.withdrawal_date)} eliminato.` + extra);
     await reload();
   } catch (e) {
     say('Prelievo non eliminato: ' + e.message + '.', true);

@@ -3,6 +3,7 @@
 // non viene riscritto (lo allinea Mattia prima di chiudere). Questi controlli lo aiutano a farlo.
 import { round2 } from './format.js';
 import { sortByOrder, GROUPS } from './settings-model.js';
+import { isLinked } from './piva-airtm-model.js';
 
 const nonzero = (s) => Boolean(s?.some((v) => v !== 0));
 
@@ -48,8 +49,10 @@ export function monthChecks(data, { actual, budget }, month, alignItems = []) {
     const b = budget.econ.get(a.id)?.[m] ?? 0;
     const ac = actual.econ.get(a.id)?.[m] ?? 0;
     if (round2(b - ac) !== 0) {
-      budgetDiffs.push({ label: a.name, kind: a.kind, budget: b, actual: ac, diff: round2(ac - b),
-                         edit: { table: 'budget_accounts', id: a.id } });
+      // la voce collegata ai prelievi di P.IVA ha il budget calcolato: non si allinea (deciso con Mattia)
+      const piva = isLinked(a, data.year);
+      budgetDiffs.push({ label: a.name, kind: a.kind, budget: b, actual: ac, diff: round2(ac - b), calculated: piva,
+                         edit: piva ? null : { table: 'budget_accounts', id: a.id } });
     }
   }
   for (const c of sortByOrder(data.causali.filter((x) => x.kind === 'finanziaria'), 'code')) {

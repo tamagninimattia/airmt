@@ -125,3 +125,13 @@ test('riconciliazione: usa i saldi calcolati solo dove manca il saldo reale', ()
     ...out.map((r) => ({ month: 1, account_id: r.account_id, actual_balance: r.actual_balance, note: '' }))] }, computeActual(data), 1);
   ok(after.every((r) => r.status === 'ok' || r.account.id === 'Portafoglio'), 'coincidono');
 });
+
+test('chiusura: la voce collegata ai prelievi di P.IVA non si allinea (dal 2027)', () => {
+  const data = year2027();
+  const emo = data.accounts.find((a) => a.name === 'Emolumenti mensili');
+  data.accounts = data.accounts.map((a) => (a === emo ? { ...a, piva_withdrawals: true } : a));
+  const r = { actual: computeActual(data), budget: computeBudget(data) };
+  const d = monthChecks(data, r, 1).budgetDiffs.find((x) => x.label === 'Emolumenti mensili');
+  ok(d && d.calculated && d.edit === null, 'calcolata, senza allineamento');
+  eq(alignMonthRows([d], 'u', 2027, 1).budget_accounts, []);
+});

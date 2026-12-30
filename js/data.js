@@ -1,5 +1,6 @@
 // Carica da Supabase i dati di un anno nel formato che si aspetta il motore (js/engine/year.js)
 import { sb, rows, rowsAll } from './db.js';
+import { linkedAccount, isLinked, applyWithdrawalBudget } from './piva-airtm-model.js';
 
 export async function loadYear(year) {
   const byYear = (table, cols) => rowsAll(() => sb.from(table).select(cols).eq('year', year)
@@ -25,6 +26,16 @@ export async function loadYear(year) {
     ]);
   if (!yearRow) throw new Error(`l'anno ${year} non esiste: crealo dalle Chiusure dell'anno prima`);
 
+  // dal 2027 il budget della voce collegata ai prelievi di P.IVA è la somma dei prelievi del mese (deciso con Mattia)
+  let budgetRows = budgetAccounts;
+  if (isLinked(linkedAccount(accounts), year)) {
+    try {
+      const withdrawals = await rowsAll(() => sb.from('piva_withdrawals').select('id, withdrawal_date, amount')
+        .gte('withdrawal_date', `${year}-01-01`).lt('withdrawal_date', `${year + 1}-01-01`).order('withdrawal_date').order('id'));
+      budgetRows = applyWithdrawalBudget(budgetAccounts, accounts, withdrawals, year);
+    } catch { /* tabella dei prelievi non leggibile: resta il budget scritto */ }
+  }
+
   return {
     year,
     status: yearRow.status,
@@ -33,7 +44,7 @@ export async function loadYear(year) {
     causali,
     openings: Object.fromEntries(openings.map((o) => [o.account_id, Number(o.amount)])),
     entries,
-    budgetAccounts,
+    budgetAccounts: budgetRows,
     budgetCausali,
     adjustments,
     months,

@@ -193,7 +193,7 @@ function rowEl(row, ncols) {
       }
       cells.push(h('td', { class: 'num mstart' }, input, reg.sync[m]));
     } else {
-      reg.budget[m] = h('td', { class: 'num mstart' + (row.rule ? ' calc' : '') });
+      reg.budget[m] = h('td', { class: 'num mstart' + (row.rule || (row.calc && !row.contingency) ? ' calc' : '') });
       cells.push(reg.budget[m]);
     }
     if (open) {
@@ -223,8 +223,8 @@ function labelCell(row) {
     // le voci calcolate spiegano la regola passando sopra al nome
     // le voci economiche aprono il loro partitario (gli imprevisti no: sono solo budget, senza movimenti)
     row.accountId && !row.contingency
-      ? h('a', { class: 'name', href: '#/partitario/' + S.data.year + '/' + encodeURIComponent(row.accountId),
-                 title: 'Apri il partitario di ' + row.label }, row.label)
+      ? h('a', { class: 'name' + (row.calc ? ' calc-name' : ''), href: '#/partitario/' + S.data.year + '/' + encodeURIComponent(row.accountId),
+                 title: (row.calc ? row.calc + '. ' : '') + 'Apri il partitario di ' + row.label }, row.label)
       : h('span', { class: 'name' + (row.calc ? ' calc-name' : ''), title: row.calc || row.label }, row.label),
     row.noChannel && h('span', { class: 'badge warn-badge', title: 'Senza canale standard il budget di questa voce non muove nessun conto: impostalo nelle Impostazioni.' }, 'senza canale'),
     row.edit && row.type === 'line' && h('button', { type: 'button', class: 'row-menu',
